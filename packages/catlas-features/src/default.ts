@@ -8,6 +8,8 @@ export const DEFAULT_FEATURE_ICON_IDS = new Set([
   "chest",
   "farm",
   "nether-portal",
+  "railway-station",
+  "subway-station",
   "tree-farm",
 ]);
 

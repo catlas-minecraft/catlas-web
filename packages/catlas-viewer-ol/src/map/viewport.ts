@@ -25,6 +25,7 @@ export type RenderPath = {
   readonly feature: ResolvedFeature | null;
   readonly featureVisible: boolean;
   readonly accessibleName: string;
+  readonly tags: Readonly<Record<string, string>>;
 };
 
 export type RenderNode = {
@@ -246,6 +247,7 @@ export const projectViewport = (
       coordinate,
       feature,
       featureVisible,
+      tags: way.tags,
       accessibleName: pathAccessibleName(
         way.geometryKind,
         way.tags,

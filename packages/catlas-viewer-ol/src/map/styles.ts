@@ -1,4 +1,5 @@
 import Feature from "ol/Feature.js";
+import { isRailwayLine, railwayLineStyleForTags } from "@catlas/features";
 import Fill from "ol/style/Fill.js";
 import Icon from "ol/style/Icon.js";
 import Stroke from "ol/style/Stroke.js";
@@ -16,6 +17,10 @@ const ICON_PATHS: Readonly<Record<string, string>> = {
     '<path d="M4 6h7v6H4zM13 12h7v6h-7zM15 5h4v4M19 5l-5 5M9 19H5v-4M5 19l5-5"/>',
   farm: '<path d="M4 5h16M4 10h16M4 15h16M4 20h16M7 5v15M12 5v15M17 5v15"/>',
   "nether-portal": '<path d="M6 3h12v18H6zM9 6h6v12H9zM10.5 8.5l3 3-3 3"/>',
+  "railway-station":
+    '<path d="M7 18V8c0-2.2 2.2-4 5-4s5 1.8 5 4v10M7 11h10M9 8h.01M15 8h.01M9 15h6M9 18l-2 3M15 18l2 3M4 21h16"/>',
+  "subway-station":
+    '<circle cx="12" cy="12" r="8"/><path d="M8 15h8M9 9h6v6H9zM9 12h6M10 18l-2 2M14 18l2 2"/>',
   "tree-farm": '<path d="m12 4-7 9h4l-3 4h12l-3-4h4zM12 17v4"/>',
 };
 
@@ -34,6 +39,57 @@ const areaStyle = new Style({
 const lineStyle = new Style({
   stroke: new Stroke({ color: "#f97316", width: 3 }),
 });
+
+const expandHexColor = (color: string): [number, number, number] | null => {
+  const digits = color.slice(1);
+  if (digits.length !== 3 && digits.length !== 6) return null;
+  const expanded =
+    digits.length === 3
+      ? digits
+          .split("")
+          .map((digit) => `${digit}${digit}`)
+          .join("")
+      : digits;
+  const red = Number.parseInt(expanded.slice(0, 2), 16);
+  const green = Number.parseInt(expanded.slice(2, 4), 16);
+  const blue = Number.parseInt(expanded.slice(4, 6), 16);
+  return [red, green, blue];
+};
+
+const railwayColor = (color: string, opacity: number): string => {
+  const channels = expandHexColor(color);
+  return channels ? `rgba(${channels.join(",")},${opacity})` : color;
+};
+
+const railwayStyles = new Map<string, Style[]>();
+
+const railwayStylesFor = (path: RenderPath): Style[] => {
+  const railway = railwayLineStyleForTags(path.tags);
+  const cacheKey = `${railway.color}\u0000${railway.weight}\u0000${railway.opacity}`;
+  const cached = railwayStyles.get(cacheKey);
+  if (cached) return cached;
+
+  const styles = [
+    new Style({
+      stroke: new Stroke({
+        color: "rgba(255,255,255,0.9)",
+        lineCap: "round",
+        lineJoin: "round",
+        width: railway.weight + 4,
+      }),
+    }),
+    new Style({
+      stroke: new Stroke({
+        color: railwayColor(railway.color, railway.opacity),
+        lineCap: "round",
+        lineJoin: "round",
+        width: railway.weight,
+      }),
+    }),
+  ];
+  railwayStyles.set(cacheKey, styles);
+  return styles;
+};
 
 const pointStyle = new Style({
   image: new CircleStyle({
@@ -90,8 +146,10 @@ const labelStyleFor = (label: LabelCandidate): Style => {
 
 const iconIdFor = (feature: RenderPath["feature"]): string | null => feature?.viewer?.icon ?? null;
 
-export const styleForPath = (path: RenderPath): Style =>
-  path.geometryKind === "area" ? areaStyle : lineStyle;
+export const styleForPath = (path: RenderPath): Style | Style[] => {
+  if (path.geometryKind === "area") return areaStyle;
+  return isRailwayLine(path.tags) ? railwayStylesFor(path) : lineStyle;
+};
 
 export const styleForNode = (node: RenderNode): Style => {
   const iconId = iconIdFor(node.feature);

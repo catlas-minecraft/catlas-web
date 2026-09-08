@@ -30,6 +30,13 @@
         "ja": "場所",
         "en": "Place"
       }
+    },
+    {
+      "id": "transport",
+      "displayName": {
+        "ja": "交通",
+        "en": "Transport"
+      }
     }
   ],
   "features": [
@@ -487,6 +494,198 @@
           "tag": "name",
           "minZoom": 5,
           "collisionPriority": 100
+        }
+      }
+    },
+    {
+      "id": "transport.station",
+      "displayName": {
+        "ja": "鉄道駅",
+        "en": "Railway station"
+      },
+      "category": "transport",
+      "appliesTo": ["node"],
+      "match": {
+        "tags": {
+          "railway": "station"
+        }
+      },
+      "editor": {
+        "create": {
+          "kind": "node",
+          "tags": {
+            "railway": "station"
+          }
+        },
+        "snapPolicy": "half",
+        "fields": [
+          {
+            "type": "text",
+            "tag": "name",
+            "label": {
+              "ja": "名前",
+              "en": "Name"
+            }
+          }
+        ]
+      },
+      "viewer": {
+        "minZoom": 1,
+        "icon": "railway-station",
+        "label": {
+          "tag": "name",
+          "minZoom": 4,
+          "collisionPriority": 90
+        }
+      }
+    },
+    {
+      "id": "transport.subway_station",
+      "displayName": {
+        "ja": "地下鉄駅",
+        "en": "Subway station"
+      },
+      "category": "transport",
+      "appliesTo": ["node"],
+      "match": {
+        "tags": {
+          "railway": "station",
+          "station": "subway"
+        }
+      },
+      "editor": {
+        "create": {
+          "kind": "node",
+          "tags": {
+            "railway": "station",
+            "station": "subway"
+          }
+        },
+        "snapPolicy": "half",
+        "fields": [
+          {
+            "type": "text",
+            "tag": "name",
+            "label": {
+              "ja": "名前",
+              "en": "Name"
+            }
+          }
+        ]
+      },
+      "viewer": {
+        "minZoom": 1,
+        "icon": "subway-station",
+        "label": {
+          "tag": "name",
+          "minZoom": 4,
+          "collisionPriority": 100
+        }
+      }
+    },
+    {
+      "id": "transport.rail",
+      "displayName": {
+        "ja": "鉄道路線",
+        "en": "Railway line"
+      },
+      "category": "transport",
+      "appliesTo": ["line"],
+      "match": {
+        "tags": {
+          "railway": "rail"
+        }
+      },
+      "editor": {
+        "create": {
+          "kind": "line",
+          "tags": {
+            "railway": "rail"
+          }
+        },
+        "snapPolicy": "half",
+        "fields": [
+          {
+            "type": "text",
+            "tag": "name",
+            "label": {
+              "ja": "名前",
+              "en": "Name"
+            }
+          },
+          {
+            "type": "text",
+            "tag": "colour",
+            "label": {
+              "ja": "路線色",
+              "en": "Line colour"
+            },
+            "placeholder": {
+              "ja": "例: #4A93FF",
+              "en": "e.g. #4A93FF"
+            }
+          }
+        ]
+      },
+      "viewer": {
+        "minZoom": 0,
+        "label": {
+          "tag": "name",
+          "minZoom": 2,
+          "collisionPriority": 70
+        }
+      }
+    },
+    {
+      "id": "transport.subway",
+      "displayName": {
+        "ja": "地下鉄路線",
+        "en": "Subway line"
+      },
+      "category": "transport",
+      "appliesTo": ["line"],
+      "match": {
+        "tags": {
+          "railway": "subway"
+        }
+      },
+      "editor": {
+        "create": {
+          "kind": "line",
+          "tags": {
+            "railway": "subway"
+          }
+        },
+        "snapPolicy": "half",
+        "fields": [
+          {
+            "type": "text",
+            "tag": "name",
+            "label": {
+              "ja": "名前",
+              "en": "Name"
+            }
+          },
+          {
+            "type": "text",
+            "tag": "colour",
+            "label": {
+              "ja": "路線色",
+              "en": "Line colour"
+            },
+            "placeholder": {
+              "ja": "例: #4A93FF",
+              "en": "e.g. #4A93FF"
+            }
+          }
+        ]
+      },
+      "viewer": {
+        "minZoom": 0,
+        "label": {
+          "tag": "name",
+          "minZoom": 2,
+          "collisionPriority": 70
         }
       }
     }

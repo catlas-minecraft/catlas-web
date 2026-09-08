@@ -1,4 +1,4 @@
-import { createFeatureRegistry } from "@catlas/features";
+import { createFeatureRegistry, defaultFeatureRegistry } from "@catlas/features";
 import { describe, expect, test } from "vite-plus/test";
 import type { Viewport } from "@catlas/api-client";
 import { anchorForPath, labelWidth, labelsWithoutCollisions, projectViewport } from "./viewport.ts";
@@ -83,6 +83,32 @@ const viewport: Viewport = {
   relationMembers: [],
 };
 
+const railwayViewport: Viewport = {
+  nodes: [
+    node(11, 20, 20, { name: "テスト駅", railway: "station" }),
+    node(12, 40, 40, { name: "地下鉄駅", railway: "station", station: "subway" }),
+    node(13, 0, 0, {}),
+    node(14, 100, 0, {}),
+  ],
+  ways: [
+    {
+      id: 20,
+      version: 1,
+      geometryKind: "line",
+      tags: { colour: "#4A93FF", name: "テスト本線", railway: "rail" },
+      isClosed: false,
+      deletedAt: null,
+      changesetId: 1,
+    },
+  ],
+  wayNodes: [
+    { wayId: 20, seq: 0, nodeId: 13, changesetId: 1 },
+    { wayId: 20, seq: 1, nodeId: 14, changesetId: 1 },
+  ],
+  relations: [],
+  relationMembers: [],
+};
+
 describe("viewport projection", () => {
   test("keeps stable path anchors and projects world coordinates", () => {
     expect(
@@ -122,6 +148,36 @@ describe("viewport projection", () => {
     expect(result.markers[0]?.accessibleName).toBe("場所: 広場");
     expect(result.labels.map((label) => label.text)).toContain("広場");
     expect(result.labels.map((label) => label.text)).toContain("Trail");
+  });
+
+  test("projects railway features at their configured zoom levels", () => {
+    const overview = projectViewport(
+      railwayViewport,
+      [-10, -10, 110, 50],
+      2,
+      "ja",
+      defaultFeatureRegistry,
+    );
+    expect(overview.polylines[0]?.feature?.id).toBe("transport.rail");
+    expect(overview.polylines[0]?.tags.colour).toBe("#4A93FF");
+    expect(overview.markers.map((marker) => marker.feature?.id)).toEqual([
+      "transport.station",
+      "transport.subway_station",
+    ]);
+    expect(overview.labels.map((label) => label.text)).toEqual(["テスト本線"]);
+
+    const detailed = projectViewport(
+      railwayViewport,
+      [-10, -10, 110, 50],
+      4,
+      "ja",
+      defaultFeatureRegistry,
+    );
+    expect(detailed.labels.map((label) => label.text)).toEqual([
+      "地下鉄駅",
+      "テスト駅",
+      "テスト本線",
+    ]);
   });
 
   test("prefers higher collision priority deterministically", () => {
