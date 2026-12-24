@@ -388,6 +388,12 @@ impl Render for Map {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let this = cx.entity();
         div()
+            .id("map-surface")
+            .on_hover(cx.listener(|_, hovered: &bool, _, cx| {
+                if !hovered {
+                    cx.emit(MapEvent::CursorLeft)
+                }
+            }))
             .size_full()
             .overflow_hidden()
             .bg(rgb(0x263547))

@@ -649,7 +649,7 @@ impl Catlas {
         let hint = match kind {
             Kind::Node => "Click on the map to place a point.",
             Kind::Line => "Click vertices on the map. Press Enter to finish.",
-            Kind::Area => "Click vertices to outline an area. Press Enter to finish.",
+            Kind::Area => "Click the first vertex or press Enter to finish.",
         };
 
         let mut panel = col().gap_3().child(
@@ -734,7 +734,7 @@ impl Catlas {
                                     .on_click(cx.listener(|s, _, _, cx| {
                                         s.editor.preset = None;
                                         s.inspector.picking_feature = false;
-                                        cx.notify();
+                                        s.changed(cx);
                                     })),
                             ),
                     )

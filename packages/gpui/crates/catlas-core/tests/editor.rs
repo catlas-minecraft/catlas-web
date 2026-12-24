@@ -203,3 +203,74 @@ fn area_finishes_on_first_vertex_and_ignores_repeated_last() {
     assert_eq!(e.graph().0[&e.selected.unwrap()].node_refs, [1, -1, -2, 1]);
     assert_eq!(e.payload()["create"]["nodes"].as_array().unwrap().len(), 2);
 }
+
+#[test]
+fn draft_preview_uses_current_preset_and_matches_finished_geometry() {
+    let mut e = Editor::default();
+    for kind in [Kind::Node, Kind::Line] {
+        e.set_mode(Some(kind));
+        assert_eq!(e.draw_snap(), Some(Snap::Half));
+    }
+    e.set_mode(Some(Kind::Area));
+    let first = Vertex::New(point(-1.35, 0.4));
+    e.vertex(first);
+    assert_eq!(
+        e.vertex_point(first, e.draw_snap().unwrap()),
+        Some(point(-1., 0.))
+    );
+    e.preset = Some(
+        FEATURES
+            .iter()
+            .position(|f| f.id == "building.generic")
+            .unwrap(),
+    );
+    let preview = e.vertex_point(e.draft[0], e.draw_snap().unwrap()).unwrap();
+    assert_eq!(preview, point(-1.5, 0.5));
+    e.vertex(Vertex::New(point(4., 1.)));
+    e.vertex(Vertex::New(point(-1.4, 0.45)));
+    assert_eq!(e.draft.len(), 2);
+    e.vertex(Vertex::New(point(4., 5.)));
+    e.vertex(Vertex::New(point(-1.4, 0.45)));
+    assert_eq!(e.graph().0[&Id::Node(-1)].geom, preview);
+    assert_eq!(
+        e.graph().0[&e.selected.unwrap()].node_refs,
+        [-1, -2, -3, -1]
+    );
+    assert_eq!(e.graph().0.len(), 4);
+    e.undo();
+    assert!(!e.dirty());
+}
+
+#[test]
+fn drag_snap_matches_drop_for_shared_vertices_and_midpoints() {
+    let mut e = line();
+    let w = e.selected.unwrap();
+    assert_eq!(e.drag_snap(w), Some(Snap::Half));
+    assert_eq!(e.drag_snap(Id::Node(-1)), Some(Snap::Half));
+    e.set_mode(Some(Kind::Area));
+    e.vertex(Vertex::Existing(-1));
+    e.vertex(Vertex::New(point(8., 3.)));
+    e.vertex(Vertex::New(point(8., 8.)));
+    e.finish();
+    let area = e.selected.unwrap();
+    let p = Point3D {
+        x: -1.35,
+        y: 4.25,
+        z: 0.55,
+    };
+    let shared = e.drag_snap(Id::Node(-1)).unwrap();
+    assert_eq!(shared, Snap::Integer);
+    e.move_node(-1, p);
+    assert_eq!(
+        e.graph().0[&Id::Node(-1)].geom,
+        Point3D {
+            y: p.y,
+            ..shared.point(p)
+        }
+    );
+    for owner in [area, w] {
+        let preview = e.drag_snap(owner).unwrap().point(p);
+        e.insert(owner, 1, p);
+        assert_eq!(e.graph().0[&e.selected.unwrap()].geom, preview);
+    }
+}

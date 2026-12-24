@@ -529,14 +529,34 @@ impl Editor {
         self.preset = None;
         self.selected = None;
     }
-    pub fn vertex(&mut self, v: Vertex) {
-        if self.mode.is_none() {
-            return;
+    fn draw_entity(&self, kind: Kind) -> Entity {
+        let mut entity = Entity {
+            geometry_kind: kind,
+            ..Default::default()
+        };
+        if let Some(f) = self.preset.and_then(|i| FEATURES.get(i)) {
+            entity.assign(f)
         }
-        let same = |other: &Vertex| match (*other, v) {
-            (Vertex::Existing(a), Vertex::Existing(b)) => a == b,
-            (Vertex::New(a), Vertex::New(b)) => a.x == b.x && a.z == b.z,
-            _ => false,
+        entity
+    }
+    pub fn draw_snap(&self) -> Option<Snap> {
+        self.mode.map(|kind| self.draw_entity(kind).snap())
+    }
+    // Keep raw clicks in the draft so switching presets never rounds twice.
+    pub fn vertex_point(&self, vertex: Vertex, snap: Snap) -> Option<Point3D> {
+        match vertex {
+            Vertex::New(p) => Some(snap.point(p)),
+            Vertex::Existing(id) => self.graph.0.get(&Id::Node(id)).map(|n| n.geom),
+        }
+    }
+    pub fn vertex(&mut self, v: Vertex) {
+        let Some(snap) = self.draw_snap() else { return };
+        let Some(p) = self.vertex_point(v, snap) else {
+            return;
+        };
+        let same = |other: &Vertex| {
+            self.vertex_point(*other, snap)
+                .is_some_and(|q| p.x == q.x && p.z == q.z)
         };
         if self.draft.last().is_some_and(same) {
             if self.mode == Some(Kind::Line) {
@@ -544,7 +564,7 @@ impl Editor {
             }
             return;
         }
-        if self.mode == Some(Kind::Area) && self.draft.len() >= 3 && same(&self.draft[0]) {
+        if self.mode == Some(Kind::Area) && self.draft.first().is_some_and(same) {
             self.finish();
             return;
         }
@@ -571,13 +591,7 @@ impl Editor {
         {
             return;
         }
-        let mut entity = Entity {
-            geometry_kind: kind,
-            ..Default::default()
-        };
-        if let Some(f) = self.preset.and_then(|i| FEATURES.get(i)) {
-            entity.assign(f)
-        }
+        let mut entity = self.draw_entity(kind);
         let snap = entity.snap();
         let mut nodes = vec![];
         for v in std::mem::take(&mut self.draft) {
@@ -621,16 +635,23 @@ impl Editor {
         self.set_mode(None);
         self.selected = Some(id);
     }
+    pub fn drag_snap(&self, id: Id) -> Option<Snap> {
+        let entity = self.graph.0.get(&id)?;
+        Some(match id {
+            Id::Node(n) => self
+                .graph
+                .parents(n)
+                .map(Entity::snap)
+                .min()
+                .unwrap_or_else(|| entity.snap()),
+            Id::Way(_) => entity.snap(),
+        })
+    }
     pub fn move_node(&mut self, id: i64, p: Point3D) {
-        let Some(mut n) = self.graph.0.get(&Id::Node(id)).cloned() else {
+        let Some(policy) = self.drag_snap(Id::Node(id)) else {
             return;
         };
-        let policy = self
-            .graph
-            .parents(id)
-            .map(Entity::snap)
-            .min()
-            .unwrap_or_else(|| n.snap());
+        let mut n = self.graph.0[&Id::Node(id)].clone();
         n.geom = policy.point(p);
         n.geom.y = p.y;
         self.edit(|g| g.put(n));
@@ -642,7 +663,10 @@ impl Editor {
         if index == 0 || index >= w.node_refs.len() {
             return;
         }
-        let geom = w.snap().point(p);
+        let Some(policy) = self.drag_snap(way) else {
+            return;
+        };
+        let geom = policy.point(p);
         let id = self.alloc();
         self.edit(|g| {
             g.put(Entity {

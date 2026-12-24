@@ -379,6 +379,7 @@ pub enum MapEvent {
     CancelDrag,
     ViewChanged(Camera),
     Cursor(Point),
+    CursorLeft,
     Click(Point, Option<LayerId>),
     Context(Point, Option<LayerId>),
     Drag(LayerId, Point),

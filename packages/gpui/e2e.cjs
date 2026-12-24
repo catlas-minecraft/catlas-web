@@ -23,6 +23,7 @@ const colors = {
   empty: [38, 53, 71],
   selected: [255, 188, 83],
   line: [103, 196, 255],
+  area: [102, 216, 174],
   vertex: [243, 248, 255],
 };
 async function matchesFrame(page, samples) {
@@ -207,6 +208,55 @@ async function exercise(browser, backend, origin) {
     await expectMap([335, 215, "overview"], [135, 215, "overview"]);
     await click(43, 570);
     await expectMap([335, 215, "detail"], [135, 215, "detail"]);
+    // A near miss on the draft start closes only after three vertices.
+    await page.keyboard.press("3");
+    await frame();
+    await page.mouse.move(300, 220);
+    await expectMap([300, 220, "selected"]);
+    await click(300, 220);
+    await click(400, 220);
+    await click(308, 220);
+    await click(400, 320);
+    await page.mouse.move(308, 220);
+    await expectMap([293, 220, "selected"], [350, 270, "selected"]);
+    await capture("close-area");
+    await click(308, 220);
+    await expectMap([300, 220, "vertex"], [350, 270, "selected"]);
+    await click(150, 26);
+    await expectMap([300, 220, "detail"], [350, 270, "detail"]);
+    // At z22 an area grid cell spans 32px. Preview and commit its center.
+    for (let i = 0; i < 5; i++) await click(43, 570);
+    await page.keyboard.press("3");
+    await frame();
+    await page.mouse.move(313, 214);
+    await expectMap([300, 214, "selected"], [313, 214, "detail"]);
+    await click(313, 214);
+    await click(396, 214);
+    await click(396, 310);
+    await click(313, 214);
+    await expectMap([300, 214, "selected"]);
+    await click(308, 214);
+    await expectMap([300, 214, "vertex"]);
+    // Both midpoint insertion and vertex movement follow the grid before release.
+    await page.mouse.move(348, 214);
+    await page.mouse.down();
+    await page.mouse.move(345, 152, { steps: 4 });
+    await expectMap([332, 150, "selected"], [345, 152, "detail"]);
+    await page.mouse.up();
+    await expectMap([332, 150, "selected"], [345, 152, "detail"]);
+    await click(150, 26);
+    await expectMap([332, 150, "detail"]);
+    await page.mouse.move(300, 214);
+    await page.mouse.down();
+    await page.mouse.move(281, 195, { steps: 4 });
+    await expectMap([268, 182, "vertex"], [300, 189, "area"]);
+    await capture("snapped-drag");
+    await page.mouse.up();
+    await expectMap([268, 182, "selected"], [300, 189, "area"]);
+    await click(150, 26);
+    await expectMap([300, 214, "selected"]);
+    await click(150, 26);
+    for (let i = 0; i < 5; i++) await click(43, 616);
     await page.keyboard.press("2");
     await frame();
     await capture("draw-line-picker");
@@ -241,6 +291,12 @@ async function exercise(browser, backend, origin) {
     // One undo for the entire drag, then one for line creation.
     await click(150, 26);
     await expectMap([415, 295, "line"], [415, 220, "detail"]);
+    await page.keyboard.press("3");
+    await frame();
+    await page.mouse.move(374, 280);
+    await expectMap([383, 280, "selected"]);
+    await page.keyboard.press("Escape");
+    await frame();
     await click(150, 26);
     await page.keyboard.press("1");
     await frame();

@@ -6,6 +6,13 @@ fn position(p: Point3D) -> Point {
 fn world(p: Point, y: f64) -> Point3D {
     Point3D { x: p.x, y, z: p.y }
 }
+enum Placement {
+    Add(Vertex, Point),
+    Close(Point),
+    Select(Id),
+    Blocked,
+}
+
 impl Catlas {
     pub fn layers(&mut self, cx: &mut Context<Self>) {
         if let Some(data) = self.pending_viewport.take() {
@@ -13,6 +20,7 @@ impl Catlas {
         }
         let graph = self.editor.graph();
         let mut group = LayerGroup::default();
+        self.drag_snap = None;
         self.targets.clear();
         let can_drag = self.editor.mode.is_none();
         for kind in [Kind::Area, Kind::Line, Kind::Node] {
@@ -69,37 +77,111 @@ impl Catlas {
         });
         self.overlay(cx)
     }
+    fn placement(&self, p: Point, target: Option<Target>, snap: catlas_core::Snap) -> Placement {
+        let editor = &self.editor;
+        let start = editor
+            .draft
+            .first()
+            .filter(|_| editor.mode == Some(Kind::Area))
+            .and_then(|&v| editor.vertex_point(v, snap))
+            .map(position);
+        if let Some(start) = start
+            && (p - start).length() * self.camera.scale() <= 10.
+        {
+            return if editor.draft.len() >= 3 {
+                Placement::Close(start)
+            } else {
+                Placement::Blocked
+            };
+        }
+        if let Some(Target::Item(id)) = target {
+            if editor.mode == Some(Kind::Node) {
+                return Placement::Select(id);
+            }
+            return match id {
+                Id::Node(n) => {
+                    Placement::Add(Vertex::Existing(n), position(editor.graph().0[&id].geom))
+                }
+                Id::Way(_) => Placement::Blocked,
+            };
+        }
+        let raw = world(p, 0.);
+        let point = position(snap.point(raw));
+        // At high zoom a grid cell can extend past the start marker's hit radius.
+        if start == Some(point) {
+            return Placement::Blocked;
+        }
+        Placement::Add(Vertex::New(raw), point)
+    }
+
     fn overlay(&self, cx: &mut Context<Self>) {
         let mut items = LayerGroup::default();
-        let mut pts = vec![];
-        for vertex in &self.editor.draft {
-            let p = match vertex {
-                Vertex::New(p) => position(*p),
-                Vertex::Existing(n) => {
-                    let Some(e) = self.editor.graph().0.get(&Id::Node(*n)) else {
-                        continue;
-                    };
-                    position(e.geom)
+        let cursor = self.cursor.map(|pixel| self.camera.world(pixel));
+        let mut coords = cursor;
+        if let Some(snap) = self.editor.draw_snap() {
+            let mut pts: Vec<_> = self
+                .editor
+                .draft
+                .iter()
+                .filter_map(|&v| self.editor.vertex_point(v, snap).map(position))
+                .collect();
+            for &p in &pts {
+                items.add(Marker::layer(0, p).color(GOLD));
+            }
+            if let Some(pixel) = self.cursor {
+                let map = self.map.read(cx);
+                let target = map
+                    .scene
+                    .hit(self.camera, pixel)
+                    .and_then(|g| self.targets.get(g.id as usize))
+                    .copied();
+                let preview = match self.placement(self.camera.world(pixel), target, snap) {
+                    Placement::Add(_, p) => Some((p, 5.)),
+                    Placement::Close(p) => Some((p, 9.)),
+                    Placement::Select(id @ Id::Node(_)) => {
+                        Some((position(self.editor.graph().0[&id].geom), 7.))
+                    }
+                    _ => None,
+                };
+                if let Some((p, r)) = preview {
+                    coords = Some(p);
+                    if pts.last() != Some(&p) {
+                        pts.push(p);
+                    }
+                    items.add(CircleMarker::layer(0, (p, r)).color(GOLD));
                 }
-            };
-            pts.push(p);
-            items.add(Marker::layer(0, p).color(GOLD));
+            }
+            if pts.len() >= 2 {
+                items.add(Polyline::layer(0, pts).color(GOLD));
+            }
         }
-        if !pts.is_empty() {
-            pts.push(self.cursor);
-            items.add(Polyline::layer(0, pts).color(GOLD))
+        if let Some(p) = coords {
+            self.coords.update(cx, |c, cx| {
+                c.0 = p;
+                cx.notify()
+            });
         }
         self.map.update(cx, |m, cx| {
             m.overlay = items;
             cx.notify()
         })
     }
-    fn preview_drag(&self, key: u64, p: Point, cx: &mut Context<Self>) {
-        let (moving, inserting) = match self.targets.get(key as usize).copied() {
-            Some(Target::Item(Id::Node(n))) => (Some(n), None),
-            Some(Target::Midpoint(id, i)) => (None, Some((id, i))),
+    fn preview_drag(&mut self, key: u64, p: Point, cx: &mut Context<Self>) {
+        let (owner, moving, inserting) = match self.targets.get(key as usize).copied() {
+            Some(Target::Item(id @ Id::Node(n))) => (id, Some(n), None),
+            Some(Target::Midpoint(id, i)) => (id, None, Some((id, i))),
             _ => return,
         };
+        // Finding every parent of a shared vertex only needs to happen once per drag.
+        let Some(snap) = self.drag_snap.or_else(|| self.editor.drag_snap(owner)) else {
+            return;
+        };
+        self.drag_snap = Some(snap);
+        let p = position(snap.point(world(p, 0.)));
+        self.coords.update(cx, |c, cx| {
+            c.0 = p;
+            cx.notify()
+        });
         let graph = self.editor.graph();
         let point = |n: i64| {
             if moving == Some(n) {
@@ -157,22 +239,16 @@ impl Catlas {
         });
     }
     fn place(&mut self, target: Option<Target>, p: Point, drag: bool) {
-        if self.editor.mode.is_some() {
-            if let Some(Target::Item(id)) = target {
-                if self.editor.mode == Some(Kind::Node) {
+        if let Some(snap) = self.editor.draw_snap() {
+            match self.placement(p, target, snap) {
+                Placement::Add(v, _) => self.editor.vertex(v),
+                Placement::Close(_) => self.editor.finish(),
+                Placement::Select(id) => {
                     self.editor.set_mode(None);
                     self.editor.selected = Some(id);
-                    return;
                 }
-                if matches!(id, Id::Way(_)) {
-                    return;
-                }
+                Placement::Blocked => {}
             }
-            let vertex = match target {
-                Some(Target::Item(Id::Node(id))) => Vertex::Existing(id),
-                _ => Vertex::New(world(p, 0.)),
-            };
-            self.editor.vertex(vertex);
             return;
         }
         match target {
@@ -204,6 +280,9 @@ impl Catlas {
     pub fn handle_map(&mut self, event: MapEvent, cx: &mut Context<Self>) {
         if let MapEvent::ViewChanged(c) = event {
             self.camera = c;
+            if self.editor.mode.is_some() {
+                self.overlay(cx);
+            }
             self.viewport(cx);
             cx.notify();
             return;
@@ -215,13 +294,21 @@ impl Catlas {
         match event {
             MapEvent::ViewChanged(_) => {}
             MapEvent::Cursor(p) => {
-                self.cursor = p;
-                self.coords.update(cx, |c, cx| {
-                    c.0 = p;
-                    cx.notify()
-                });
-                if !self.editor.draft.is_empty() {
-                    self.overlay(cx)
+                self.cursor = Some(self.camera.screen(p));
+                if self.editor.mode.is_some() {
+                    self.overlay(cx);
+                } else if self.drag_snap.is_none() {
+                    self.coords.update(cx, |c, cx| {
+                        c.0 = p;
+                        cx.notify()
+                    });
+                }
+                return;
+            }
+            MapEvent::CursorLeft => {
+                self.cursor = None;
+                if self.editor.mode.is_some() {
+                    self.overlay(cx);
                 }
                 return;
             }
@@ -230,6 +317,7 @@ impl Catlas {
                 return;
             }
             MapEvent::CancelDrag => {
+                self.drag_snap = None;
                 if self.pending_viewport.is_some() {
                     self.layers(cx);
                 }
@@ -239,12 +327,14 @@ impl Catlas {
                 self.panel = Panel::Inspect
             }
             MapEvent::Click(p, hit) => {
+                self.cursor = Some(self.camera.screen(p));
                 let resolved = hit.and_then(target);
                 self.flush_inspector_drafts(cx);
                 self.place(resolved, p, false);
                 self.changed(cx)
             }
             MapEvent::Drop(i, p) => {
+                self.cursor = Some(self.camera.screen(p));
                 let resolved = target(i);
                 self.flush_inspector_drafts(cx);
                 self.place(resolved, p, true);
