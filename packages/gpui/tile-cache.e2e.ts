@@ -8,15 +8,15 @@ export async function checkTiles(browser: Browser, origin: string, png: Buffer) 
   await context.route("**/api/**", (route) => route.fulfill({ json: {} }));
   const tags: string[] = [];
   let status = 200;
+  let headers: Record<string, string> = {};
   let tag = '"one"';
   await context.route("**/test-raster", (route) => {
     const etag = route.request().headers()["if-none-match"] || "";
     tags.push(etag);
     return route.fulfill({
       status: status === 200 && etag === tag ? 304 : status,
-      ...(status === 200 && etag !== tag
-        ? { body: png, contentType: "image/png", headers: { etag: tag } }
-        : {}),
+      headers: status === 200 ? { ...headers, etag: tag } : headers,
+      ...(status === 200 && etag !== tag ? { body: png, contentType: "image/png" } : {}),
     });
   });
   const tile = (reload = false, template = "a") =>
@@ -33,6 +33,7 @@ export async function checkTiles(browser: Browser, origin: string, png: Buffer) 
               ";q=0",
           },
         });
+        if (response.status === 503) return "unavailable";
         if (response.status === 404) return "missing";
         const bitmap = await createImageBitmap(await response.blob());
         bitmap.close();
@@ -76,6 +77,46 @@ export async function checkTiles(browser: Browser, origin: string, png: Buffer) 
     assert.equal(await tile(), "image");
     await tile(false, "b");
     assert.equal(tags.length, 7);
+    const remaining = () =>
+      page.evaluate(async () => {
+        const key = (await caches.keys()).find((k) => k.endsWith("a".repeat(64)))!;
+        const response = await (await caches.open(key)).match("/test-raster");
+        return response ? Number(response.headers.get("X-Catlas-Until")) - Date.now() : null;
+      });
+    const within = async (seconds: number) => {
+      const ttl = await remaining();
+      assert.ok(ttl !== null && Math.abs(ttl - seconds * 1000) < 5000, "Remaining time: " + ttl);
+    };
+    headers = { "cache-control": "max-age=120, s-maxage=1", age: "30", expires: "0" };
+    await tile(true);
+    await within(90);
+    const calls = tags.length;
+    await tile();
+    assert.equal(tags.length, calls);
+    headers = { "cache-control": "no-cache" };
+    await tile(true);
+    headers = { "cache-control": "max-age=600" };
+    await tile();
+    assert.equal(tags.length, calls + 2);
+    assert.equal(tags.at(-1), tag);
+    await within(600);
+    headers = { "cache-control": "max-age=0, must-revalidate" };
+    await tile(true);
+    status = 503;
+    assert.equal(await tile(), "unavailable");
+    status = 404;
+    headers = { "cache-control": "max-age=300", date: new Date(Date.now() - 60000).toUTCString() };
+    assert.equal(await tile(), "missing");
+    await within(240);
+    headers = { expires: new Date(Date.now() + 120000).toUTCString() };
+    await tile(true);
+    await within(120);
+    status = 200;
+    for (const directive of ["private", "no-store"]) {
+      headers = { "cache-control": directive };
+      assert.equal(await tile(true), "image");
+      assert.equal(await remaining(), null);
+    }
     const names = await page.evaluate(() => caches.keys());
     assert.equal(names.length, 2);
     await context.route("**/tiles/**", (route) =>

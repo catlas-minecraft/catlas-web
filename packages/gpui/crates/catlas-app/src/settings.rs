@@ -36,7 +36,7 @@ impl SettingsPage {
     fn description(self) -> &'static str {
         match self {
             Self::General => "Customize how Catlas looks and behaves.",
-            Self::Cache => "Inspect and clear locally cached map tiles.",
+            Self::Cache => "Tiles follow the server’s cache policy. Clear stored tiles here.",
         }
     }
 

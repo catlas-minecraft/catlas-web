@@ -32,7 +32,7 @@ function installTiles(server) {
         redirect: "error",
         signal: AbortSignal.timeout(15000),
       });
-      for (const header of ["etag", "cache-control"]) {
+      for (const header of ["etag", "cache-control", "date", "age", "expires", "last-modified"]) {
         const value = tile.headers.get(header);
         if (value) res.setHeader(header, value);
       }

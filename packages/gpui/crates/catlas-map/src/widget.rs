@@ -20,9 +20,9 @@ extern "C" {
     fn now_ms() -> f64;
 }
 
-enum RasterTile {
-    Image(ImageBitmap),
-    Missing(f64),
+struct RasterTile {
+    bitmap: Option<ImageBitmap>,
+    until: f64,
 }
 
 pub fn template_id(template: &str) -> String {
@@ -49,14 +49,25 @@ async fn load(template: &str, url: &str, reload: bool) -> Result<RasterTile, JsV
     let response: Response = JsFuture::from(window.fetch_with_str_and_init(url, &init))
         .await?
         .dyn_into()?;
+    let headers = response.headers();
+    // With no worker and no origin policy, retain the existing decoded tile defaults.
+    let fallback = if headers.has("Cache-Control")? || headers.has("Expires")? {
+        0.
+    } else if response.status() == 404 {
+        now_ms() + 900_000.
+    } else {
+        f64::INFINITY
+    };
+    let until = headers
+        .get("X-Catlas-Until")?
+        .and_then(|s| s.parse::<f64>().ok())
+        .filter(|v| v.is_finite())
+        .unwrap_or(fallback);
     if response.status() == 404 {
-        let until = response
-            .headers()
-            .get("X-Catlas-Until")?
-            .and_then(|s| s.parse::<f64>().ok())
-            .filter(|v| v.is_finite())
-            .unwrap_or_else(|| now_ms() + 900_000.);
-        return Ok(RasterTile::Missing(until));
+        return Ok(RasterTile {
+            bitmap: None,
+            until,
+        });
     }
     if !response.ok() {
         return Err(response.status().into());
@@ -65,7 +76,10 @@ async fn load(template: &str, url: &str, reload: bool) -> Result<RasterTile, JsV
     let bitmap = JsFuture::from(window.create_image_bitmap_with_blob(&blob)?)
         .await?
         .dyn_into()?;
-    Ok(RasterTile::Image(bitmap))
+    Ok(RasterTile {
+        bitmap: Some(bitmap),
+        until,
+    })
 }
 struct Press {
     start: Point,
@@ -230,9 +244,6 @@ impl Map {
         cx.notify()
     }
     fn request(&mut self, t: Tile, cx: &mut Context<Self>) {
-        if matches!(self.tiles.peek(&t), Some(RasterTile::Missing(until)) if *until <= now_ms()) {
-            self.tiles.pop(&t);
-        }
         if self.pending.len() >= 8
             || self.tiles.contains(&t)
             || self.failed.contains(&t)
@@ -253,7 +264,11 @@ impl Map {
                 }
                 map.pending.remove(&t);
                 match result {
-                    Ok(img) => {
+                    Ok(mut img) => {
+                        // Immediately stale entries remain drawable for this visit only.
+                        if img.until <= now_ms() {
+                            img.until = 0.;
+                        }
                         map.tiles.put(t, img);
                         map.signature = None;
                     }
@@ -298,6 +313,18 @@ impl Map {
             self.tiles.resize(capacity.try_into().unwrap());
         }
         self.failed.retain(|tile| tiles.contains(tile));
+        // Avoid a fetch/redraw loop for no-cache, no-store and max-age=0.
+        let now = now_ms();
+        let discard: Vec<_> = self
+            .tiles
+            .iter()
+            .filter(|(t, entry)| entry.until <= now && (entry.until != 0. || !tiles.contains(t)))
+            .map(|(t, _)| *t)
+            .collect();
+        for t in discard {
+            self.tiles.pop(&t);
+            self.signature = None;
+        }
         if self.cleared_view.is_none() {
             for t in &tiles {
                 self.request(*t, cx)
@@ -334,8 +361,8 @@ impl Map {
             // Scan the bounded cache, never enumerate 4^levels possible children.
             if !missing.is_empty() {
                 let start = draws.len();
-                for (child, bitmap) in self.tiles.iter() {
-                    if matches!(bitmap, RasterTile::Image(_))
+                for (child, entry) in self.tiles.iter() {
+                    if entry.bitmap.is_some()
                         && child.z > target_zoom
                         && child
                             .ancestor(target_zoom)
@@ -347,7 +374,11 @@ impl Map {
                 draws[start..].sort_unstable_by_key(|(tile, _)| tile.z);
             }
             for (t, source) in draws {
-                let Some(RasterTile::Image(bitmap)) = self.tiles.get(&source) else {
+                let Some(bitmap) = self
+                    .tiles
+                    .get(&source)
+                    .and_then(|tile| tile.bitmap.as_ref())
+                else {
                     continue;
                 };
                 let (a, b) = self.layer.rect(c, t);

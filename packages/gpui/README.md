@@ -34,9 +34,9 @@ vp install
 
 Vite は `web/tile-worker.ts?worker&url` を通じてモジュール形式の Service Worker をビルドします。本番では `/tile-worker.js` を HTTPS で JavaScript として配信してください。開発時は localhost または 127.0.0.1 を使います。
 
-公開タイルは Cookie なしで取得し、ワールドと URL テンプレート別に Cache Storage に保存します。画像は自動失効せず、404 は15分経過後の次回取得時に再確認します。ブラウザによるストレージ削除や容量制限を受けます。設定ファイルと API は対象外です。
+公開タイルは Cookie なしで取得し、ワールドと URL テンプレート別に Cache Storage に保存します。画像と 404 は配信元の `Cache-Control: max-age`、次いで `Expires` に従い、期限後の次回取得時に再検証します。明示的な期限がなければ画像は手動更新、404 は15分です。`no-cache` は再利用時に検証し、`no-store` と `private` は永続保存しません。`must-revalidate` または `no-cache` がある場合、検証が必要な画像は通信失敗時にも再利用しません。ブラウザによるストレージ削除や容量制限を受けます。設定ファイルと API は対象外です。
 
-地図の Reload は表示範囲を再確認します。ETag がある画像は `If-None-Match` を送信し、304 なら保存済み画像を使います。外部配信では CORS で `ETag` を公開し、`If-None-Match` を許可してください。配信側 CDN のキャッシュは残ります。
+地図の Reload は表示範囲を再確認します。ETag がある画像は `If-None-Match` を送信し、304 なら保存済み画像を使います。外部配信では CORS で `ETag`、`Age`、`Date` を公開し、`If-None-Match` を許可してください。配信側 CDN のキャッシュは残ります。
 
 左バー下の歯車（Settings）の Cache ページで画像と 404 の件数を確認し、現在の地図または全地図のタイルを削除できます。削除後の表示は移動・ズームまたは Reload まで維持されます。
 
