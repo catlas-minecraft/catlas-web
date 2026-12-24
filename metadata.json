@@ -1,0 +1,78 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01MAM0FAZCFH2GM8BFG8NAHR28",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "files_touched": [
+    ".github/workflows/check.yml",
+    "AGENTS.md",
+    "Cargo.lock",
+    "Cargo.toml",
+    "gpui/.gitignore",
+    "gpui/Cargo.lock",
+    "gpui/Cargo.toml",
+    "gpui/README.md",
+    "gpui/build.sh",
+    "gpui/crates/catlas-app/Cargo.toml",
+    "gpui/crates/catlas-app/src/api.rs",
+    "gpui/crates/catlas-app/src/editor.rs",
+    "gpui/crates/catlas-app/src/input.rs",
+    "gpui/crates/catlas-app/src/inspector.rs",
+    "gpui/crates/catlas-app/src/lib.rs",
+    "gpui/crates/catlas-app/src/sample.rs",
+    "gpui/crates/catlas-app/src/ui.rs",
+    "gpui/crates/catlas-core/Cargo.toml",
+    "gpui/crates/catlas-core/features.json",
+    "gpui/crates/catlas-core/features.schema.json",
+    "gpui/crates/catlas-core/src/lib.rs",
+    "gpui/crates/catlas-core/src/sync.rs",
+    "gpui/crates/catlas-core/tests/editor.rs",
+    "gpui/crates/catlas-map/Cargo.toml",
+    "gpui/crates/catlas-map/src/lib.rs",
+    "gpui/crates/catlas-map/src/widget.rs",
+    "gpui/crates/catlas-map/tests/map.rs",
+    "gpui/e2e.cjs",
+    "gpui/vite.config.mjs",
+    "gpui/web/fonts/IBMPlexSans-Regular.ttf",
+    "gpui/web/fonts/IBMPlexSans-SemiBold.ttf",
+    "gpui/web/index.html",
+    "gpui/web/main.js",
+    "gpui/web/public/IBM-Plex-LICENSE.txt",
+    "package.json",
+    "packages/gpui/README.md",
+    "packages/gpui/build.sh",
+    "packages/gpui/crates/catlas-app/src/inspector.rs",
+    "packages/gpui/crates/catlas-core/tests/editor.rs"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 54703,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 2333294,
+    "output_tokens": 7465,
+    "api_call_count": 49
+  },
+  "redaction": {
+    "replacements": 144,
+    "layers": {
+      "betterleaks": 108,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 12,
+      "entropy": 59,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}
