@@ -50,7 +50,6 @@ The creator can update the required public HTTP(S) URL or root-relative path wit
 Existing worlds have no background until configured. Register URLs after migration.
 Clients resolve tiles.path relative to the fetched document. Cross-origin hosts must allow CORS for both files.
 
-
 ## Coordinates
 
 Coordinates use X/Y/Z, with XZ as the ground plane and Y as height. Nodes store

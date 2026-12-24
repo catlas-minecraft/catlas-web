@@ -56,11 +56,10 @@ vp run gpui:dev
 CLI と Paper が出力する設定の例です。
 
 ```json
-{"version":1,"tiles":{"path":"{z}/{x}/{y}.gif","size":512,"minZoom":8,"maxZoom":17}}
+{ "version": 1, "tiles": { "path": "{z}/{x}/{y}.gif", "size": 512, "minZoom": 8, "maxZoom": 17 } }
 ```
 
 画像パスは設定ファイルの URL を基準に解決します。配信元が異なる場合は JSON と画像の両方で CORS を許可してください。取得失敗時はマップの更新ボタンで再試行できます。
-
 
 ## 配信と設定
 
@@ -81,14 +80,14 @@ location /catlas/tiles/ {
 
 `vp run gpui:build` が出力する `gpui/dist` を HTTPS で配信し、Wasm の MIME タイプを `application/wasm` にします。アプリの各ルートは index.html にフォールバックし、`/api` と `/tiles` は各サービスに転送します。ブラウザは WebGPU を優先し WebGL2 にフォールバックします。URL 末尾の `?webgl` で WebGL2 を指定できます。GPUI の WebPlatform をシングルスレッドで初期化し、ブラウザの日本語フォントを併用します。
 
-| 環境変数             | 既定値と用途                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| CATLAS_API_ORIGIN    | 開発用の API 転送先。既定は http://127.0.0.1:3000                                   |
-| CATLAS_TILE_ORIGIN   | 開発用のタイル転送先。/tiles 以下のパスをそのまま転送                               |
-| CATLAS_TILE_DIR      | 開発用のローカル PNG ディレクトリ。直下に 17、16 などのズームディレクトリがあるもの |
-| CATLAS_TILE_WORLD    | ローカル PNG に割り当てる slug。既定は world                                        |
-| CATLAS_TILE_TEMPLATE | サンプル用のテンプレート。既定は `/tiles/{worldSlug}/{z}/{x}/{y}.png`                 |
-| CATLAS_MIN_ZOOM      | サンプル・Catlast 用の最小ズーム。0〜17、既定は 8。z16 と z17 のみの出力なら 16 を指定          |
+| 環境変数             | 既定値と用途                                                                           |
+| -------------------- | -------------------------------------------------------------------------------------- |
+| CATLAS_API_ORIGIN    | 開発用の API 転送先。既定は http://127.0.0.1:3000                                      |
+| CATLAS_TILE_ORIGIN   | 開発用のタイル転送先。/tiles 以下のパスをそのまま転送                                  |
+| CATLAS_TILE_DIR      | 開発用のローカル PNG ディレクトリ。直下に 17、16 などのズームディレクトリがあるもの    |
+| CATLAS_TILE_WORLD    | ローカル PNG に割り当てる slug。既定は world                                           |
+| CATLAS_TILE_TEMPLATE | サンプル用のテンプレート。既定は `/tiles/{worldSlug}/{z}/{x}/{y}.png`                  |
+| CATLAS_MIN_ZOOM      | サンプル・Catlast 用の最小ズーム。0〜17、既定は 8。z16 と z17 のみの出力なら 16 を指定 |
 
 ワールドの X が右、Z が下です。タイル URL の z はズーム、y はワールド Z 方向の符号付きインデックスです。各画像は 512px 四方で、z17 では 1 ブロックが 1 論理ピクセルです。z22 までの拡大は z17 の画像を使います。404 は透明として扱います。別オリジンから直接画像を読む場合はタイル側で CORS を許可してください。
 
@@ -105,7 +104,7 @@ location /catlas/tiles/ {
 
 ## ライブラリ
 
-- `catlas-core` は描画に依存しないグラフ、履歴、検証と API データ変換です。フィーチャーは `packages/catlas-features/features.json` をコンパイル時に読み込みます。
+- `catlas-core` は描画に依存しないグラフ、履歴、検証と API データ変換です。フィーチャーは `gpui/crates/catlas-core/features.json` をコンパイル時に読み込みます。
 - `catlas-map` は独立した平面地図ライブラリです。計算と空間検索はホスト上でも利用でき、GPUI の Map ウィジェットと PNG 読み込みは wasm32 用です。ネイティブ用の描画バックエンドは含みません。
 - `catlas-app` はブラウザ画面、API と認証を担当します。[サンプル](crates/catlas-app/src/sample.rs) は catlas-map と GPUI だけで図形を配置し、ドラッグに応答します。
 

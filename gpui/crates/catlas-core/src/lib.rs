@@ -143,11 +143,9 @@ pub static FEATURES: LazyLock<Vec<Feature>> = LazyLock::new(|| {
     struct Registry {
         features: Vec<Feature>,
     }
-    serde_json::from_str::<Registry>(include_str!(
-        "../../../../packages/catlas-features/features.json"
-    ))
-    .expect("feature registry")
-    .features
+    serde_json::from_str::<Registry>(include_str!("../features.json"))
+        .expect("feature registry")
+        .features
 });
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
