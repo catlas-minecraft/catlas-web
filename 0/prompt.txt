@@ -1,0 +1,51 @@
+ServiceWorkerでcacheを管理させたい。
+
+---
+
+特にtiles
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"外部や独自パスのタイル画像も含める","question":"Service Worker で管理する範囲はどこまでにしますか？","questionItemId":"[\"request_user_input_async\",\"call_548698242fa14534ab02b7f3f29b2702\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"基本キャッシュクリアせず、設定画面を作ってそこでキャッシュをクリアをコントロールできたら良いかなって","question":"同じ URL の地形が更新されたとき、どの程度の遅れまで許容できますか？","questionItemId":"[\"request_user_input_async\",\"call_548698242fa14534ab02b7f3f29b2702\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"公開タイルのみ。Cookie なしで取得できる画像を保存する（推奨）","question":"外部・独自パスのタイルには、ログインユーザーごとに内容が変わるものがありますか？","questionItemId":"[\"request_user_input_async\",\"call_bbec8d3d9dbe4b949c531c2205ac54c8\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"現在の地図の配信元・ワールド分と、全タイルの2種類（推奨）","question":"設定画面ではどの単位でタイルを削除できるようにしますか？","questionItemId":"[\"request_user_input_async\",\"call_83d764b7260348b0835f72dc265d8f0a\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"SWで保存した、キャッシュって管理管理できなかったっけ","question":"地図の「Reload」はキャッシュをどう扱いますか？","questionItemId":"[\"request_user_input_async\",\"call_83d764b7260348b0835f72dc265d8f0a\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+worldごとにキャッシュの分類って分けれるっけ
+
+---
+
+タイルに限っては404もキャッシュできるようにしてほしいかな。
+
+R2ってetagうまく利用できなかったっけ？
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"画像は「Reload」時だけ確認。404 は15分経過後の次回取得時にも確認","question":"タイルの更新確認はいつ行いますか？　今回の 404 には ETag がないので、更新確認時に通常の GET で再取得します。","questionItemId":"[\"request_user_input_async\",\"call_9ca56323be2e4140a86867d9176f52c1\",0]"}]
+</send_user_message_question_reply>
