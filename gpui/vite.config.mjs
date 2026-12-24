@@ -10,7 +10,12 @@ const dir =
   (!process.env.CATLAS_TILE_ORIGIN && world === "world"
     ? fileURLToPath(new URL("target/tiles/world", import.meta.url))
     : undefined);
-const tilePath = /^\/([a-z0-9-]+)\/(\d+\/-?\d+\/-?\d+\.png)$/;
+const tilePath = /^\/([a-z0-9-]+)\/(world\.json|\d+\/-?\d+\/-?\d+\.(?:gif|png))$/;
+
+function tileType(path) {
+  if (path.endsWith(".json")) return "application/json";
+  return path.endsWith(".gif") ? "image/gif" : "image/png";
+}
 
 function installTiles(server) {
   server.middlewares.use("/catlas/tiles", async (req, res, next) => {
@@ -25,27 +30,20 @@ function installTiles(server) {
         signal: AbortSignal.timeout(15000),
       });
       if (!tile.ok) return res.writeHead(tile.status).end();
-      if (tile.headers.get("content-type")?.split(";")[0] !== "image/png")
+      if (tile.headers.get("content-type")?.split(";")[0] !== tileType(req.url))
         return res.writeHead(502).end();
       const bytes = await tile.arrayBuffer();
-      res.writeHead(200, { "Content-Type": "image/png" }).end(Buffer.from(bytes));
+      res.writeHead(200, { "Content-Type": tileType(req.url) }).end(Buffer.from(bytes));
     } catch (error) {
       next(Object.assign(error, { status: 502 }));
     }
   });
   server.middlewares.use("/tiles", (req, res, next) => {
-    const match = req.url.match(/^\/([a-z0-9-]+)\/(world\.json|\d+\/-?\d+\/-?\d+\.(?:gif|png))$/);
+    const match = req.url.match(tilePath);
     if (dir && match?.[1] === world) {
       const file = resolve(dir, match[2]);
       if (statSync(file, { throwIfNoEntry: false })?.isFile()) {
-        res.setHeader(
-          "Content-Type",
-          match[2] === "world.json"
-            ? "application/json"
-            : match[2].endsWith(".gif")
-              ? "image/gif"
-              : "image/png",
-        );
+        res.setHeader("Content-Type", tileType(match[2]));
         createReadStream(file).on("error", next).pipe(res);
         return;
       }
