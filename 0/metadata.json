@@ -1,0 +1,55 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01MAM5WA76AN620AP42A521ZRY",
+  "session_id": "01a2a81a-dedd-7af3-aeb1-9487a10b8a2d",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-24T14:04:33.494645Z",
+  "branch": "main",
+  "checkpoints_count": 3,
+  "save_step_count": 1,
+  "files_touched": [
+    "packages/gpui/README.md",
+    "packages/gpui/crates/catlas-app/src/settings.rs",
+    "packages/gpui/crates/catlas-map/src/widget.rs",
+    "packages/gpui/tile-cache.e2e.ts",
+    "packages/gpui/vite.config.mjs",
+    "packages/gpui/web/tile-worker.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "1173b11e6cd3",
+  "checkpoint_transcript_start": 1016,
+  "transcript_lines_at_start": 1016,
+  "compact_transcript_start": 180,
+  "token_usage": {
+    "input_tokens": 33653,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 6172264,
+    "output_tokens": 9714,
+    "api_call_count": 46
+  },
+  "session_token_usage": {
+    "input_tokens": 138386,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 14626834,
+    "output_tokens": 40139,
+    "api_call_count": 172
+  },
+  "redaction": {
+    "replacements": 78,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 85,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 11
+  }
+}
