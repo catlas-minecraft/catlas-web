@@ -1,0 +1,23 @@
+❯ vp check --fix
+error: Lint or type issues found
+× typescript(TS2321): Excessive stack depth comparing types 'Plugin<any>[]' and 'Plugin<any>[]'.
+    ╭─[packages/catlas-viewer/vite.config.ts:21:12]
+ 20 │       },
+ 21 │ ╭─▶   plugins: [
+ 22 │ │       devtools(),
+ 23 │ │       tsconfigPaths({ projects: ["./tsconfig.json"] }),
+ 24 │ │       tailwindcss(),
+ 25 │ │       tanstackRouter({
+ 26 │ │         target: "react",
+ 27 │ │         autoCodeSplitting: true,
+ 28 │ │         quoteStyle: "double",
+ 29 │ │         semicolons: true,
+ 30 │ │       }),
+ 31 │ │       viteReact(),
+ 32 │ ╰─▶   ],
+ 33 │     });
+    ╰────
+
+これどうすればいいよ
+
+vite plusの方不一致で怒られてるから直せる？
