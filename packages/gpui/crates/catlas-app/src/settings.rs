@@ -10,6 +10,34 @@ use gpui_kit::{
     },
 };
 
+#[derive(Default, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
+pub(super) struct Preferences {
+    pub(super) light: bool,
+    pub(super) debug_grid: bool,
+}
+
+impl Preferences {
+    const KEY: &str = "catlas:preferences:v1";
+
+    pub(super) fn load() -> Self {
+        browser()
+            .local_storage()
+            .ok()
+            .flatten()
+            .and_then(|store| store.get_item(Self::KEY).ok().flatten())
+            .and_then(|raw| serde_json::from_str(&raw).ok())
+            .unwrap_or_default()
+    }
+
+    fn save(&self) {
+        if let (Ok(Some(store)), Ok(raw)) = (browser().local_storage(), serde_json::to_string(self))
+        {
+            let _ = store.set_item(Self::KEY, &raw);
+        }
+    }
+}
+
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 pub(super) enum SettingsPage {
     #[default]
@@ -270,18 +298,28 @@ fn metric_tile(t: &'static Theme, title: &'static str, value: u64) -> Div {
 }
 
 impl Catlas {
+    fn save_preferences(&self, cx: &App) {
+        Preferences {
+            light: self.light,
+            debug_grid: self.map.read(cx).debug_grid(),
+        }
+        .save();
+    }
+
     pub(super) fn set_theme(&mut self, light: bool, cx: &mut Context<Self>) {
         if self.light == light {
             return;
         }
         self.light = light;
         apply_theme(self.light, cx);
+        self.save_preferences(cx);
         cx.notify();
     }
 
     pub(super) fn set_debug_grid(&mut self, enabled: bool, cx: &mut Context<Self>) {
         self.map
             .update(cx, |map, cx| map.set_debug_grid(enabled, cx));
+        self.save_preferences(cx);
         cx.notify();
     }
 

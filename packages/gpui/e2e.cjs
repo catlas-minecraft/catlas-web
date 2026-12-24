@@ -26,6 +26,8 @@ const colors = {
   area: [102, 216, 174],
   vertex: [243, 248, 255],
   grid: [154, 164, 176],
+  dark: [25, 30, 36],
+  light: [255, 255, 255],
 };
 async function matchesFrame(page, samples) {
   const frame = await page.screenshot();
@@ -371,7 +373,6 @@ async function exercise(browser, backend, origin) {
     await frame();
     await capture("settings-cache-light");
     await click(304, 149);
-    await click(555, 310);
     // Toggle debug tile grid on from Settings, verify it paints on the map, then toggle off.
     await click(904, 525);
     await capture("settings-grid-on");
@@ -379,7 +380,12 @@ async function exercise(browser, backend, origin) {
     await frame();
     await expectMap([460, 500, "grid"]);
     await capture("debug-grid");
+    await page.reload();
+    await expectMap([5, 5, "light"], [460, 500, "grid"]);
+    await page.goto(origin + "/worlds/test-map" + backend);
+    await expectMap([5, 5, "light"], [460, 500, "grid"]);
     await click(32, 668);
+    await click(555, 310);
     await click(904, 525);
     await click(304, 189);
     await page.waitForTimeout(200);
@@ -396,6 +402,22 @@ async function exercise(browser, backend, origin) {
     await expectMap([460, 500, "empty"]);
     await capture("settings-closed");
     if (!backend) {
+      await page.evaluate(() => localStorage.setItem("catlas:preferences:v1", "{"));
+      await page.reload();
+      await expectMap([5, 5, "dark"], [460, 500, "empty"], [335, 215, "detail"]);
+      await page.addInitScript(() => {
+        Object.defineProperty(window, "localStorage", {
+          get() {
+            throw new DOMException("Storage blocked", "SecurityError");
+          },
+        });
+      });
+      await page.reload();
+      await expectMap([5, 5, "dark"], [335, 215, "detail"]);
+      await click(32, 668);
+      await click(813, 310);
+      await page.keyboard.press("Escape");
+      await expectMap([5, 5, "light"]);
       const previous = tiles.length;
       const calls = requests.length;
       await page.goto(origin + "/sample");

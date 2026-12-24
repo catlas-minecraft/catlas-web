@@ -157,7 +157,11 @@ impl Catlas {
         })
         .detach();
     }
-    fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
+    fn new(
+        window: &mut Window,
+        cx: &mut Context<Self>,
+        preferences: settings::Preferences,
+    ) -> Self {
         let location = browser().location();
         let path = location.pathname().unwrap_or_default();
         let sample = path == "/sample";
@@ -176,6 +180,7 @@ impl Catlas {
             TileLayer::new("").native_zoom_range(8..=17).tile_size(512)
         };
         let map = cx.new(|_| Map::new(tiles, projection));
+        map.update(cx, |m, cx| m.set_debug_grid(preferences.debug_grid, cx));
         if !sample {
             map.update(cx, |m, cx| m.clear_tile_layer(cx));
         }
@@ -217,7 +222,7 @@ impl Catlas {
             history: vec![],
             request_id: 0,
             busy: false,
-            light: false,
+            light: preferences.light,
             sidebar: 300.,
             show_sidebar: None,
             resizing: false,
@@ -251,7 +256,8 @@ pub fn start() {
         .with_assets(ui::Icons)
         .run(|cx: &mut App| {
             gpui_kit::init(cx);
-            ui::apply_theme(false, cx);
+            let preferences = settings::Preferences::load();
+            ui::apply_theme(preferences.light, cx);
             cx.text_system()
                 .add_fonts(vec![
                     Cow::Borrowed(
@@ -268,7 +274,7 @@ pub fn start() {
                     ..Default::default()
                 },
                 |w, cx| {
-                    let view = cx.new(|cx| Catlas::new(w, cx));
+                    let view = cx.new(|cx| Catlas::new(w, cx, preferences));
                     cx.new(|cx| gpui_kit::component::Root::new(view, w, cx))
                 },
             )

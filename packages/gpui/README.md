@@ -24,6 +24,10 @@ cargo install wasm-bindgen-cli --locked --version 0.2.130
 vp install
 ```
 
+### 表示設定
+
+テーマとタイルグリッドの表示設定は、変更時にブラウザの `localStorage` に自動保存されます。同じオリジンの全ワールドと `/sample` で共通です。初期値はダークテーマ、グリッド非表示です。保存が制限されている場合も、開いている画面では設定を変更できます。
+
 ### タイルキャッシュ
 
 Vite は `web/tile-worker.ts?worker&url` を通じてモジュール形式の Service Worker をビルドします。本番では `/tile-worker.js` を HTTPS で JavaScript として配信してください。開発時は localhost または 127.0.0.1 を使います。
