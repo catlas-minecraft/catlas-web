@@ -3,15 +3,48 @@
   "checkpoint_id": "01MAKK9KA84MNVEP8Y5N8GVHJC",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 75,
+  "checkpoints_count": 84,
   "files_touched": [
+    ".github/workflows/check.yml",
+    ".gitignore",
+    "flake.lock",
+    "flake.nix",
+    "gpui/.gitignore",
+    "gpui/Cargo.lock",
+    "gpui/Cargo.toml",
+    "gpui/README.md",
+    "gpui/build.sh",
+    "gpui/crates/catlas-app/Cargo.toml",
+    "gpui/crates/catlas-app/src/api.rs",
+    "gpui/crates/catlas-app/src/editor.rs",
+    "gpui/crates/catlas-app/src/input.rs",
+    "gpui/crates/catlas-app/src/lib.rs",
+    "gpui/crates/catlas-app/src/sample.rs",
+    "gpui/crates/catlas-app/src/ui.rs",
+    "gpui/crates/catlas-core/Cargo.toml",
+    "gpui/crates/catlas-core/src/lib.rs",
+    "gpui/crates/catlas-core/src/sync.rs",
+    "gpui/crates/catlas-core/tests/editor.rs",
+    "gpui/crates/catlas-map/Cargo.toml",
+    "gpui/crates/catlas-map/src/lib.rs",
+    "gpui/crates/catlas-map/src/widget.rs",
+    "gpui/crates/catlas-map/tests/map.rs",
+    "gpui/e2e.cjs",
+    "gpui/vite.config.mjs",
+    "gpui/web/fonts/IBMPlexSans-Regular.ttf",
+    "gpui/web/fonts/IBMPlexSans-SemiBold.ttf",
+    "gpui/web/index.html",
+    "gpui/web/main.js",
+    "gpui/web/public/IBM-Plex-LICENSE.txt",
+    "package.json",
     "packages/api_rs/src/modules/auth/oidc.rs",
     "packages/catlas-editor/README.md",
     "packages/catlas-editor/src/components/editor/editor-map-overlays.tsx",
     "packages/catlas-editor/src/components/editor/use-editor-snapshot.ts",
     "packages/catlas-editor/src/lib/editor.ts",
     "packages/catlas-editor/src/lib/editor/types.ts",
-    "packages/catlas-editor/test/tiles.test.ts"
+    "packages/catlas-editor/test/tiles.test.ts",
+    "pnpm-lock.yaml"
   ],
   "sessions": [
     {
@@ -48,14 +81,21 @@
       "compact_transcript": "/4/transcript.jsonl",
       "content_hash": "/4/content_hash.txt",
       "prompt": "/4/prompt.txt"
+    },
+    {
+      "metadata": "/5/metadata.json",
+      "transcript": "/5/full.jsonl",
+      "compact_transcript": "/5/transcript.jsonl",
+      "content_hash": "/5/content_hash.txt",
+      "prompt": "/5/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 370903,
+    "input_tokens": 1434468,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 11268890,
-    "output_tokens": 80465,
-    "api_call_count": 173
+    "cache_read_tokens": 92694786,
+    "output_tokens": 267194,
+    "api_call_count": 513
   },
   "redaction": {
     "replacements": 64,

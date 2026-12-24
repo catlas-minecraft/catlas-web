@@ -1,0 +1,102 @@
+gpuiで現在のエディタを作り直したい
+
+---
+
+あとcatlas側のtileが変わったからそれにも対応。
+
+---
+
+mapレンダラー側は汎用ライブラリとして設計して。
+
+---
+
+名前はcatlas-mapで
+
+---
+
+Implement the plan.
+
+---
+
+tileってどっからきてる？
+
+---
+
+[Image #1]うまく読み込めてないかも
+
+---
+
+[Image #1]
+
+---
+
+あと、catlast.tsutori.ngoのtileを読み込めるように
+
+---
+
+して
+
+---
+
+https://catlast.tsutori.ngo/catlas/tiles/world/10/-1/-1.png
+パスはこんな感じ
+
+---
+
+do
+
+---
+
+画像読み込み、初回ロードから引いたときサイズが切り替わるときにすぐ消えてしまうと、一瞬画像が表示されないタイミングができちゃうからそこをなんとか。
+
+Lineの点をドラッグしているときに、ドラッグ中でもついてくるようにして
+
+---
+
+サーバーの起動方法は？
+
+---
+
+vp run gpui:dev
+$ bash gpui/build.sh ⊘ cache disabled
+   Compiling wgpu-types v31.0.1
+   Compiling glow v0.18.0
+   Compiling gpui_scheduler v0.3.0 (https://github.com/zed-industries/gpui?rev=c267f389bcaee615f712d2dfcd9c6154471852d7#c267f389)
+   Compiling backtrace v0.3.77
+   Compiling lyon_path v1.0.19
+   Compiling accesskit v0.25.2
+   Compiling gpui_refineable v0.3.0 (https://github.com/zed-industries/gpui?rev=c267f389bcaee615f712d2dfcd9c6154471852d7#c267f389)
+   Compiling wgpu-core v31.0.1
+   Compiling resvg v0.51.0
+   Compiling gpui_sum_tree v0.3.0 (https://github.com/zed-industries/gpui?rev=c267f389bcaee615f712d2dfcd9c6154471852d7#c267f389)
+error[E0658]: use of unstable library feature `drop_guard`
+   --> /Users/tsutoringo/.cargo/git/checkouts/gpui-1c75a3804e14d2ca/c267f38/crates/gpui_scheduler/src/executor.rs:648:23
+    |
+648 | ...   let untrack = mem::DropGuard::new(self.tasks.0.clone(), move |tasks| {
+    |                     ^^^^^^^^^^^^^^
+    |
+    = note: see issue #144426 <https://github.com/rust-lang/rust/issues/144426> for more information
+
+error[E0658]: use of unstable library feature `drop_guard`
+   --> /Users/tsutoringo/.cargo/git/checkouts/gpui-1c75a3804e14d2ca/c267f38/crates/gpui_scheduler/src/executor.rs:648:23
+    |
+648 | ...   let untrack = mem::DropGuard::new(self.tasks.0.clone(), move |tasks| {
+    |                     ^^^^^^^^^^^^^^^^^^^
+    |
+    = note: see issue #144426 <https://github.com/rust-lang/rust/issues/144426> for more information
+
+For more information about this error, try `rustc --explain E0658`.
+error: could not compile `gpui_scheduler` (lib) due to 2 previous errors
+warning: build failed, waiting for other jobs to finish...
+
+---
+
+nixのほうあげちゃおう
+
+---
+
+FPがめっちゃ落ちたよ。
+
+---
+
+FPSがめっちゃ落ちたよ。
