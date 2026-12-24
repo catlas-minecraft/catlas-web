@@ -209,10 +209,15 @@ async function exercise(browser, backend, origin) {
     await expectMap([335, 215, "detail"], [135, 215, "detail"]);
     await page.keyboard.press("2");
     await frame();
+    await capture("draw-line-picker");
+    // Select 鉄道路線 in Draw Line mode; picker collapses to selected feature card.
+    await click(980, 315);
+    await capture("draw-line-selected");
     await click(380, 280);
     await click(520, 340);
     await page.keyboard.press("Enter");
     await frame();
+    await capture("feature-editor");
     // Check the segment itself, away from the dragged handle and the midpoint.
     await expectMap([380, 280, "vertex"], [415, 295, "selected"]);
     // A dragged midpoint splits the preview in two. Releasing outside cancels it.
@@ -241,8 +246,23 @@ async function exercise(browser, backend, origin) {
     await frame();
     await click(420, 340);
     await capture("point");
-    await click(965, 243);
+    // Filter presets via search, then clear and choose Generic Point to add a raw tag inline.
+    await click(980, 138);
+    await page.keyboard.insertText("鉄道");
+    await frame();
+    await capture("picker-search");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Backspace");
+    await page.keyboard.press("Escape");
+    await frame();
+    await page.mouse.move(980, 400);
+    await page.mouse.wheel(0, 600);
+    await frame();
+    await capture("point-scrolled");
+    await click(980, 602);
     await capture("form");
+    // Focus inline new-tag key input, type key, Enter moves focus to value input.
+    await click(920, 355);
     await page.keyboard.type("name");
     await frame();
     await capture("name");

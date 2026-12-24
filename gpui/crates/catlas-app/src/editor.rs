@@ -239,11 +239,15 @@ impl Catlas {
                 self.panel = Panel::Inspect
             }
             MapEvent::Click(p, hit) => {
-                self.place(hit.and_then(target), p, false);
+                let resolved = hit.and_then(target);
+                self.flush_inspector_drafts(cx);
+                self.place(resolved, p, false);
                 self.changed(cx)
             }
             MapEvent::Drop(i, p) => {
-                self.place(target(i), p, true);
+                let resolved = target(i);
+                self.flush_inspector_drafts(cx);
+                self.place(resolved, p, true);
                 self.changed(cx)
             }
         }

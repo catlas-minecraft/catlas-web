@@ -135,6 +135,41 @@ fn presets_and_reserved_keys() {
     assert_eq!(g.validate().len(), 1);
 }
 #[test]
+fn registry_categories_fields_search_and_colors() {
+    assert_eq!(REGISTRY.default_locale, "ja");
+    assert!(CATEGORIES.iter().any(|c| c.id == "transport" && c.label("ja-JP") == "交通"));
+    let rail = FEATURES.iter().find(|f| f.id == "transport.rail").unwrap();
+    assert_eq!(rail.category, "transport");
+    assert_eq!(rail.label("ja-JP"), "鉄道路線");
+    assert_eq!(rail.label("en-US"), "Railway line");
+    assert_eq!(rail.label("fr"), "鉄道路線");
+    assert_eq!(rail.primary_tag_summary(), "railway=rail");
+    let colour = rail.editor.fields.iter().find(|f| f.tag == "colour").unwrap();
+    assert_eq!(colour.kind, FieldKind::Text);
+    assert_eq!(colour.label("ja"), "路線色");
+    assert_eq!(colour.placeholder("ja"), Some("例: #4A93FF"));
+
+    let farm = FEATURES.iter().find(|f| f.id == "facility.farm").unwrap();
+    let crop = farm.editor.fields.iter().find(|f| f.tag == "crop").unwrap();
+    assert_eq!(crop.kind, FieldKind::Select);
+    assert!(crop.allow_unset);
+    assert_eq!(crop.label("ja"), "作物");
+    assert!(crop.options.iter().any(|o| o.value == "wheat" && o.label("ja") == "小麦"));
+
+    let transport = CATEGORIES.iter().find(|c| c.id == "transport");
+    assert!(rail.matches_query("", transport));
+    assert!(rail.matches_query("鉄道", transport));
+    assert!(rail.matches_query("RAILWAY=RAIL", transport));
+    assert!(rail.matches_query("交通", transport));
+    assert!(!rail.matches_query("ポータル", transport));
+
+    assert_eq!(parse_hex_color("#4A93FF"), Some(0x4a93ff));
+    assert_eq!(parse_hex_color(" #0f8 "), Some(0x00ff88));
+    assert_eq!(parse_hex_color("4A93FF"), None);
+    assert_eq!(parse_hex_color("#12345"), None);
+    assert_eq!(parse_hex_color("#zzzzzz"), None);
+}
+#[test]
 fn viewport_sorts_way_nodes() {
     let data = json!({"nodes":[],"ways":[{"id":9,"version":1,"geometryKind":"line","tags":{}}],"wayNodes":[{"wayId":9,"seq":2,"nodeId":7},{"wayId":9,"seq":1,"nodeId":8}]});
     let graph = serde_json::from_value::<Viewport>(data).unwrap().graph();

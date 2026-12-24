@@ -101,6 +101,12 @@ impl Entity {
     }
 }
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Category {
+    pub id: String,
+    pub display_name: Tags,
+}
+#[derive(Deserialize)]
 pub struct Matcher {
     pub tags: Tags,
     #[serde(default)]
@@ -111,13 +117,29 @@ pub struct FieldOption {
     pub value: String,
     pub label: Tags,
 }
+#[derive(Default, Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum FieldKind {
+    #[default]
+    Text,
+    Select,
+}
 #[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Field {
+    #[serde(rename = "type", default)]
+    pub kind: FieldKind,
     #[serde(default)]
     pub options: Vec<FieldOption>,
     pub tag: String,
     #[serde(default)]
+    pub label: Tags,
+    #[serde(default)]
+    pub placeholder: Tags,
+    #[serde(default)]
     pub required: bool,
+    #[serde(default)]
+    pub allow_unset: bool,
 }
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -127,26 +149,122 @@ pub struct Preset {
     #[serde(default)]
     pub fields: Vec<Field>,
 }
+#[derive(Default, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ViewerMeta {
+    pub icon: Option<String>,
+}
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Feature {
     pub id: String,
     pub display_name: Tags,
+    #[serde(default)]
+    pub category: String,
     pub applies_to: Vec<Kind>,
     #[serde(rename = "match")]
     pub matcher: Matcher,
     #[serde(default)]
     pub editor: Preset,
+    #[serde(default)]
+    pub viewer: ViewerMeta,
 }
-pub static FEATURES: LazyLock<Vec<Feature>> = LazyLock::new(|| {
-    #[derive(Deserialize)]
-    struct Registry {
-        features: Vec<Feature>,
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct FeatureRegistry {
+    #[serde(default = "default_locale")]
+    pub default_locale: String,
+    #[serde(default)]
+    pub categories: Vec<Category>,
+    pub features: Vec<Feature>,
+}
+fn default_locale() -> String {
+    "ja".into()
+}
+pub fn localized_text<'a>(map: &'a Tags, locale: &str, default_locale: &str) -> Option<&'a str> {
+    if let Some(v) = map.get(locale) {
+        return Some(v.as_str());
     }
-    serde_json::from_str::<Registry>(include_str!("../features.json"))
+    if let Some((base, _)) = locale.split_once(['-', '_'])
+        && let Some(v) = map.get(base)
+    {
+        return Some(v.as_str());
+    }
+    if let Some(v) = map.get(default_locale) {
+        return Some(v.as_str());
+    }
+    if let Some(v) = map.get("en") {
+        return Some(v.as_str());
+    }
+    map.values().next().map(String::as_str)
+}
+pub fn parse_hex_color(value: &str) -> Option<u32> {
+    let hex = value.trim().strip_prefix('#')?;
+    match hex.len() {
+        3 => {
+            let mut rgb = 0u32;
+            for b in hex.bytes() {
+                let nibble = (b as char).to_digit(16)?;
+                rgb = (rgb << 8) | (nibble << 4) | nibble;
+            }
+            Some(rgb)
+        }
+        6 => u32::from_str_radix(hex, 16).ok(),
+        _ => None,
+    }
+}
+impl Feature {
+    pub fn label(&self, locale: &str) -> &str {
+        localized_text(&self.display_name, locale, &REGISTRY.default_locale).unwrap_or(&self.id)
+    }
+    pub fn primary_tag_summary(&self) -> String {
+        self.matcher
+            .tags
+            .iter()
+            .map(|(k, v)| format!("{k}={v}"))
+            .collect::<Vec<_>>()
+            .join(" · ")
+    }
+    pub fn matches_query(&self, query: &str, category: Option<&Category>) -> bool {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            return true;
+        }
+        let has = |s: &str| s.to_lowercase().contains(&q);
+        has(&self.id)
+            || self.display_name.values().any(|v| has(v))
+            || category.is_some_and(|c| has(&c.id) || c.display_name.values().any(|v| has(v)))
+            || self
+                .matcher
+                .tags
+                .iter()
+                .any(|(k, v)| has(k) || has(v) || has(&format!("{k}={v}")))
+    }
+}
+impl Category {
+    pub fn label(&self, locale: &str) -> &str {
+        localized_text(&self.display_name, locale, &REGISTRY.default_locale).unwrap_or(&self.id)
+    }
+}
+impl Field {
+    pub fn label(&self, locale: &str) -> &str {
+        localized_text(&self.label, locale, &REGISTRY.default_locale).unwrap_or(&self.tag)
+    }
+    pub fn placeholder(&self, locale: &str) -> Option<&str> {
+        localized_text(&self.placeholder, locale, &REGISTRY.default_locale)
+    }
+}
+impl FieldOption {
+    pub fn label(&self, locale: &str) -> &str {
+        localized_text(&self.label, locale, &REGISTRY.default_locale).unwrap_or(&self.value)
+    }
+}
+pub static REGISTRY: LazyLock<FeatureRegistry> = LazyLock::new(|| {
+    serde_json::from_str::<FeatureRegistry>(include_str!("../features.json"))
         .expect("feature registry")
-        .features
 });
+pub static CATEGORIES: LazyLock<&'static [Category]> = LazyLock::new(|| &REGISTRY.categories);
+pub static FEATURES: LazyLock<&'static [Feature]> = LazyLock::new(|| &REGISTRY.features);
 #[derive(Clone, Copy, Debug, Deserialize, PartialEq, Eq, PartialOrd, Ord)]
 #[serde(rename_all = "lowercase")]
 pub enum Snap {

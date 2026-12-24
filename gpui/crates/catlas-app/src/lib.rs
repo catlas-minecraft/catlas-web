@@ -2,9 +2,10 @@
 mod api;
 mod editor;
 mod input;
+mod inspector;
 mod sample;
 mod ui;
-use catlas_core::{Editor, FEATURES, Id, Kind, Point3D, Vertex};
+use catlas_core::{Editor, Id, Kind, Point3D, Vertex};
 use catlas_map::{
     Camera, CircleMarker, LayerGroup, Map, MapEvent, Marker, Point, Polygon, Polyline, Projection,
     Shape, TileLayer,
@@ -16,6 +17,14 @@ use wasm_bindgen::prelude::*;
 
 fn browser() -> web_sys::Window {
     web_sys::window().unwrap()
+}
+fn browser_locale() -> String {
+    js_sys::Reflect::get(&browser(), &"navigator".into())
+        .ok()
+        .and_then(|nav| js_sys::Reflect::get(&nav, &"language".into()).ok())
+        .and_then(|lang| lang.as_string())
+        .filter(|s| !s.is_empty())
+        .unwrap_or_else(|| "ja".into())
 }
 fn page_url() -> web_sys::Url {
     web_sys::Url::new(&browser().location().href().unwrap()).unwrap()
@@ -66,6 +75,8 @@ struct Catlas {
     focus: FocusHandle,
     input: Option<input::Input>,
     world_form: Option<ui::WorldForm>,
+    inspector: inspector::InspectorState,
+    locale: String,
     slug: String,
     catlast: bool,
     map: gpui::Entity<Map>,
@@ -194,6 +205,8 @@ impl Catlas {
             focus,
             input: None,
             world_form: None,
+            inspector: inspector::InspectorState::new(window, cx),
+            locale: browser_locale(),
             map,
             slug,
             catlast,
@@ -212,7 +225,7 @@ impl Catlas {
             request_id: 0,
             busy: false,
             light: false,
-            sidebar: 276.,
+            sidebar: 300.,
             show_sidebar: None,
             resizing: false,
             sample,

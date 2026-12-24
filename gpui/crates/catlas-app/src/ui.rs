@@ -5,12 +5,54 @@ use gpui::{Anchor, Div, KeyDownEvent, MouseButton, MouseMoveEvent, SharedString,
 use gpui_kit::{
     assets::IconName as I,
     component::{
-        Theme as KitTheme, ThemeMode,
+        Theme as KitTheme, ThemeMode, WindowExt as _,
         button::{Button, ButtonVariants},
         menu::{DropdownMenu, PopupMenuItem},
     },
 };
-gpui_kit::assets::icon_assets!(pub(super) Icons, [Map, MapPin, MousePointer2, Pentagon, Route, Plus, Minus, RefreshCw, Undo2, Redo2, Layers, Clock, Sun, Moon, ArrowRight, Compass, PanelRight, Check, Trash, UserRoundCheck, UserRound, LogOut]);
+gpui_kit::assets::icon_assets!(
+    pub(super) Icons,
+    [
+        Map,
+        MapPin,
+        MousePointer2,
+        Pentagon,
+        Route,
+        Plus,
+        Minus,
+        RefreshCw,
+        Undo2,
+        Redo2,
+        Layers,
+        Clock,
+        Sun,
+        Moon,
+        ArrowRight,
+        ArrowLeft,
+        Compass,
+        PanelRight,
+        Check,
+        Trash,
+        UserRoundCheck,
+        UserRound,
+        LogOut,
+        Search,
+        ChevronRight,
+        ChevronDown,
+        X,
+        Tags,
+        Sparkles,
+        Building2,
+        Cpu,
+        Warehouse,
+        Wheat,
+        Trees,
+        House,
+        TrainFront,
+        TrainFrontTunnel,
+        TrainTrack
+    ]
+);
 
 pub(super) fn apply_theme(light: bool, cx: &mut App) {
     KitTheme::change(
@@ -31,19 +73,26 @@ pub(super) fn apply_theme(light: bool, cx: &mut App) {
         kit.colors.popover = rgb(t.panel).into();
         kit.colors.popover_foreground = rgb(t.text).into();
         kit.colors.border = rgb(t.line).into();
+        kit.colors.input = rgb(t.line).into();
+        kit.colors.ring = rgb(t.accent).into();
+        kit.colors.background = rgb(t.panel).into();
+        kit.colors.secondary = rgb(t.control).into();
+        kit.colors.secondary_hover = rgb(t.hover).into();
+        kit.colors.secondary_foreground = rgb(t.text).into();
+        kit.colors.list_hover = rgb(t.hover).into();
         kit.colors.muted_foreground = rgb(t.muted).into();
     });
 }
 
-struct Theme {
-    bg: u32,
-    panel: u32,
-    text: u32,
-    muted: u32,
-    control: u32,
-    hover: u32,
-    line: u32,
-    accent: u32,
+pub(super) struct Theme {
+    pub(super) bg: u32,
+    pub(super) panel: u32,
+    pub(super) text: u32,
+    pub(super) muted: u32,
+    pub(super) control: u32,
+    pub(super) hover: u32,
+    pub(super) line: u32,
+    pub(super) accent: u32,
 }
 const DARK: Theme = Theme {
     bg: 0x101317,
@@ -66,16 +115,16 @@ const LIGHT: Theme = Theme {
     accent: 0x087761,
 };
 
-fn row() -> Div {
+pub(super) fn row() -> Div {
     div().flex().items_center().gap_2()
 }
-fn col() -> Div {
+pub(super) fn col() -> Div {
     div().flex().flex_col().gap_2()
 }
-fn label(t: &'static Theme, text: impl Into<SharedString>) -> Div {
+pub(super) fn label(t: &'static Theme, text: impl Into<SharedString>) -> Div {
     div().text_xs().text_color(rgb(t.muted)).child(text.into())
 }
-fn button(
+pub(super) fn button(
     cx: &mut Context<Catlas>,
     t: &'static Theme,
     title: impl Into<SharedString>,
@@ -193,7 +242,7 @@ impl WorldForm {
     }
 }
 impl Catlas {
-    fn theme(&self) -> &'static Theme {
+    pub(super) fn theme(&self) -> &'static Theme {
         if self.light { &LIGHT } else { &DARK }
     }
     fn auth(&self, cx: &mut Context<Self>) -> Div {
@@ -423,10 +472,11 @@ impl Catlas {
                     .child(cards),
             )
     }
-    fn command(&mut self, key: &str, cx: &mut Context<Self>) {
+    pub(super) fn command(&mut self, key: &str, cx: &mut Context<Self>) {
         if self.busy {
             return;
         }
+        self.flush_inspector_drafts(cx);
         match key {
             "1" => self.editor.set_mode(Some(Kind::Node)),
             "2" => self.editor.set_mode(Some(Kind::Line)),
@@ -498,215 +548,7 @@ impl Catlas {
         }
         bar
     }
-    fn inspector(&self, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let mut panel = col().gap_3();
-        let item = self
-            .editor
-            .selected
-            .and_then(|id| self.editor.graph().0.get(&id));
-        let kind = item.map(|e| e.geometry_kind).or(self.editor.mode);
-        if let Some(e) = item {
-            let id = e.key();
-            panel = panel.child(
-                div()
-                    .text_lg()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(format!("{:?}  #{}", e.geometry_kind, e.id)),
-            );
-            if let (Id::Way(_), Some(Target::Item(target))) = (id, self.hover) {
-                match target {
-                    Id::Way(_) if id != target => {
-                        panel = panel.child(button(cx, t, "Join lines", false, move |s, cx| {
-                            s.editor.edit(|g| g.join(id, target));
-                            s.changed(cx);
-                            if s.editor.graph().0.contains_key(&target) {
-                                s.status = "Select lines that share exactly one endpoint.".into()
-                            }
-                        }))
-                    }
-                    Id::Node(n) => {
-                        panel =
-                            panel.child(button(cx, t, "Split at vertex", false, move |s, cx| {
-                                let next = s.editor.alloc();
-                                s.editor.edit(|g| g.split(id, n, next));
-                                s.changed(cx);
-                                if !s.editor.graph().0.contains_key(&Id::Way(next)) {
-                                    s.status = "Select a single interior vertex on the line.".into()
-                                }
-                            }))
-                    }
-                    _ => {}
-                }
-            }
-            if e.geometry_kind == Kind::Node {
-                panel = panel
-                    .child(label(t, format!("X {}    Z {}", e.geom.x, e.geom.z)))
-                    .child(button(
-                        cx,
-                        t,
-                        format!("Height Y   {}", e.geom.y),
-                        false,
-                        move |s, _| {
-                            let old = s.editor.graph().0[&id].geom.y;
-                            s.ask("Height Y", &old.to_string(), move |s, v, cx| {
-                                if let Ok(y) = v.parse::<f64>()
-                                    && y.is_finite()
-                                {
-                                    s.editor.edit(|g| g.0.get_mut(&id).unwrap().geom.y = y);
-                                    s.changed(cx)
-                                } else {
-                                    s.status = "Height must be a number.".into()
-                                }
-                            });
-                        },
-                    ));
-            } else {
-                panel = panel.child(label(
-                    t,
-                    "Right-click another line to join, or an interior vertex to split.",
-                ))
-            }
-            panel = panel.child(label(t, "TAGS").mt_4());
-            let mut tags = e.tags.clone();
-            if let Some(feature) = e.feature() {
-                for f in &feature.editor.fields {
-                    tags.entry(f.tag.clone()).or_default();
-                    if !f.options.is_empty() {
-                        panel = panel.child(label(t, f.tag.clone()));
-                        let mut options = row().flex_wrap();
-                        for opt in &f.options {
-                            let key = f.tag.clone();
-                            let value = opt.value.clone();
-                            let active = tags.get(&key) == Some(&value);
-                            options = options.child(button(
-                                cx,
-                                t,
-                                opt.label.get("ja").unwrap_or(&opt.value).clone(),
-                                active,
-                                move |s, cx| {
-                                    s.tag(
-                                        id,
-                                        key.clone(),
-                                        if active { String::new() } else { value.clone() },
-                                        cx,
-                                    )
-                                },
-                            ))
-                        }
-                        panel = panel.child(options)
-                    }
-                }
-            }
-            for (k, v) in tags {
-                panel = panel.child(button(cx, t, format!("{k}   {v}"), false, move |s, _| {
-                    let key = k.clone();
-                    s.ask(format!("{k} (empty to remove)"), &v, move |s, value, cx| {
-                        s.tag(id, key, value, cx)
-                    });
-                }));
-            }
-            panel = panel
-                .child(button(cx, t, "+ Add tag", false, move |s, _| {
-                    s.ask("Tag name", "", move |s, k, _| {
-                        if !k.is_empty() {
-                            s.ask(k.clone(), "", move |s, v, cx| s.tag(id, k, v, cx))
-                        }
-                    });
-                }))
-                .child(
-                    button(cx, t, "Delete feature", false, |s, cx| {
-                        s.command("delete", cx)
-                    })
-                    .danger()
-                    .icon(I::Trash),
-                );
-        } else if let Some(k) = kind {
-            panel = panel.child(
-                div()
-                    .text_lg()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(format!("Draw {k:?}")),
-            );
-            if k != Kind::Node {
-                panel = panel
-                    .child(label(
-                        t,
-                        "Choose vertices on the map. Press Enter to finish.",
-                    ))
-                    .child(button(cx, t, "Finish", true, |s, cx| {
-                        s.command("enter", cx)
-                    }))
-            }
-            panel = panel.child(button(cx, t, "Cancel", false, |s, cx| {
-                s.command("escape", cx)
-            }));
-        } else {
-            panel = panel
-                .child(
-                    div()
-                        .text_lg()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
-                        .child("Inspector"),
-                )
-                .child(
-                    col()
-                        .gap_3()
-                        .p_4()
-                        .rounded_lg()
-                        .bg(rgb(t.control))
-                        .child(
-                            div()
-                                .text_color(rgb(t.accent))
-                                .text_xl()
-                                .child(I::MousePointer2),
-                        )
-                        .child("Select a feature")
-                        .child(label(t, "Click a point, line or area to edit its details.")),
-                )
-                .child(label(t, "DRAW").mt_4());
-            for (name, key) in [("Point", "1"), ("Line", "2"), ("Area", "3")] {
-                panel = panel.child(
-                    row()
-                        .justify_between()
-                        .child(name)
-                        .child(label(t, key).px_2().py_1().rounded_sm().bg(rgb(t.control))),
-                );
-            }
-            panel = panel.child(label(t, "NAVIGATION").mt_4()).child(label(
-                t,
-                "Drag to pan. Scroll to zoom. Shift-scroll to pan.",
-            ));
-        }
-        if let Some(kind) = kind {
-            panel = panel.child(label(t, "FEATURE TYPE").mt_4());
-            for (i, f) in FEATURES
-                .iter()
-                .enumerate()
-                .filter(|(_, f)| f.applies_to.contains(&kind))
-            {
-                let active = item
-                    .and_then(FeatureEntity::feature)
-                    .map_or(self.editor.preset == Some(i), |current| current.id == f.id);
-                panel = panel.child(button(
-                    cx,
-                    t,
-                    f.display_name["ja"].clone(),
-                    active,
-                    move |s, cx| {
-                        if let Some(id) = s.editor.selected {
-                            s.editor.edit(|g| g.0.get_mut(&id).unwrap().assign(f))
-                        } else {
-                            s.editor.preset = if active { None } else { Some(i) }
-                        }
-                        s.changed(cx)
-                    },
-                ));
-            }
-        }
-        panel
-    }
-    fn tag(&mut self, id: Id, k: String, v: String, cx: &mut Context<Self>) {
+    pub(super) fn tag(&mut self, id: Id, k: String, v: String, cx: &mut Context<Self>) {
         self.editor.edit(|g| {
             let tags = &mut g.0.get_mut(&id).unwrap().tags;
             if v.is_empty() {
@@ -791,6 +633,7 @@ impl Catlas {
             .child(div().flex_1())
             .child(
                 button(cx, t, "History", self.panel == Panel::History, |s, cx| {
+                    s.flush_inspector_drafts(cx);
                     s.show_sidebar = Some(true);
                     s.changesets(cx)
                 })
@@ -802,7 +645,8 @@ impl Catlas {
                     t,
                     "Review",
                     self.panel == Panel::Review || self.editor.dirty(),
-                    |s, _| {
+                    |s, cx| {
+                        s.flush_inspector_drafts(cx);
                         s.show_sidebar = Some(true);
                         s.panel = Panel::Review
                     },
@@ -822,7 +666,7 @@ impl Catlas {
             )
             .child(self.auth(cx));
         let body = match self.panel {
-            Panel::Inspect => self.inspector(cx),
+            Panel::Inspect => self.render_inspector(cx),
             Panel::Review => self.review(cx),
             Panel::History => {
                 let mut list = col().child("Changesets");
@@ -873,7 +717,20 @@ impl Catlas {
             .flex_1()
             .min_h_0()
             .child(self.tools(cx))
-            .child(div().flex_1().min_w_0().child(self.map.clone()))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
+                    )
+                    .on_mouse_down(
+                        MouseButton::Right,
+                        cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
+                    )
+                    .child(self.map.clone()),
+            )
             .relative()
             .when(visible, |d| {
                 if compact {
@@ -967,6 +824,7 @@ impl Render for Catlas {
         } else if self.slug.is_empty() {
             self.home(cx)
         } else {
+            self.sync_inspector(window, cx);
             self.workspace(window.viewport_size().width.into(), cx)
         };
         div()
@@ -979,6 +837,13 @@ impl Render for Catlas {
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 if s.input.is_some() {
                     s.input_key(e, w, cx);
+                    return;
+                }
+                if w.has_focused_input(cx) {
+                    if e.keystroke.key == "escape" {
+                        s.focus.focus(w, cx);
+                        cx.notify();
+                    }
                     return;
                 }
                 if s.slug.is_empty() || s.sample {
