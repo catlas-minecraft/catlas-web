@@ -164,11 +164,7 @@ fn category_for(feature: &Feature) -> Option<&'static Category> {
 }
 
 fn format_y(y: f64) -> String {
-    if y == 0.0 {
-        "0".into()
-    } else {
-        y.to_string()
-    }
+    if y == 0.0 { "0".into() } else { y.to_string() }
 }
 
 impl Catlas {
@@ -269,8 +265,7 @@ impl Catlas {
             for (k, v) in &entity.tags {
                 if let Some(bound) = self.inspector.tag_inputs.get(k) {
                     let prev = self.inspector.synced_tags.get(k);
-                    if prev != Some(v)
-                        && !bound.state.read(cx).focus_handle(cx).is_focused(window)
+                    if prev != Some(v) && !bound.state.read(cx).focus_handle(cx).is_focused(window)
                     {
                         bound
                             .state
@@ -328,21 +323,24 @@ impl Catlas {
                 input
             });
             let commit_tag = tag.clone();
-            let sub = cx.subscribe_in(&state, window, move |s, input, ev: &InputEvent, w, cx| {
-                match ev {
-                    InputEvent::Change if is_colour => cx.notify(),
-                    InputEvent::Blur => {
-                        let val = input.read(cx).value().to_string();
-                        s.commit_tag_if_changed(id, &commit_tag, val, cx);
-                    }
-                    InputEvent::PressEnter { .. } => {
-                        let val = input.read(cx).value().to_string();
-                        s.commit_tag_if_changed(id, &commit_tag, val, cx);
-                        s.focus.focus(w, cx);
-                    }
-                    _ => {}
-                }
-            });
+            let sub =
+                cx.subscribe_in(
+                    &state,
+                    window,
+                    move |s, input, ev: &InputEvent, w, cx| match ev {
+                        InputEvent::Change if is_colour => cx.notify(),
+                        InputEvent::Blur => {
+                            let val = input.read(cx).value().to_string();
+                            s.commit_tag_if_changed(id, &commit_tag, val, cx);
+                        }
+                        InputEvent::PressEnter { .. } => {
+                            let val = input.read(cx).value().to_string();
+                            s.commit_tag_if_changed(id, &commit_tag, val, cx);
+                            s.focus.focus(w, cx);
+                        }
+                        _ => {}
+                    },
+                );
             self.inspector
                 .field_inputs
                 .insert(tag, BoundInput { state, _sub: sub });
@@ -357,8 +355,10 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> BoundInput {
         let state = cx.new(|cx| InputState::new(window, cx).default_value(format_y(y)));
-        let sub = cx.subscribe_in(&state, window, move |s, input, ev: &InputEvent, w, cx| {
-            match ev {
+        let sub = cx.subscribe_in(
+            &state,
+            window,
+            move |s, input, ev: &InputEvent, w, cx| match ev {
                 InputEvent::Blur => {
                     let raw = input.read(cx).value().to_string();
                     s.commit_height(id, &raw, Some((input.clone(), w)), cx);
@@ -369,8 +369,8 @@ impl Catlas {
                     s.focus.focus(w, cx);
                 }
                 _ => {}
-            }
-        });
+            },
+        );
         BoundInput { state, _sub: sub }
     }
 
@@ -383,8 +383,10 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> BoundInput {
         let state = cx.new(|cx| InputState::new(window, cx).default_value(val));
-        let sub = cx.subscribe_in(&state, window, move |s, input, ev: &InputEvent, w, cx| {
-            match ev {
+        let sub = cx.subscribe_in(
+            &state,
+            window,
+            move |s, input, ev: &InputEvent, w, cx| match ev {
                 InputEvent::Blur => {
                     let next = input.read(cx).value().to_string();
                     s.commit_tag_if_changed(id, &key, next, cx);
@@ -395,18 +397,12 @@ impl Catlas {
                     s.focus.focus(w, cx);
                 }
                 _ => {}
-            }
-        });
+            },
+        );
         BoundInput { state, _sub: sub }
     }
 
-    fn commit_tag_if_changed(
-        &mut self,
-        id: Id,
-        key: &str,
-        value: String,
-        cx: &mut Context<Self>,
-    ) {
+    fn commit_tag_if_changed(&mut self, id: Id, key: &str, value: String, cx: &mut Context<Self>) {
         let Some(entity) = self.editor.graph().0.get(&id) else {
             return;
         };
@@ -453,7 +449,13 @@ impl Catlas {
         let Some(id) = self.editor.selected else {
             return;
         };
-        let key = self.inspector.new_tag_key.read(cx).value().trim().to_owned();
+        let key = self
+            .inspector
+            .new_tag_key
+            .read(cx)
+            .value()
+            .trim()
+            .to_owned();
         let val = self.inspector.new_tag_value.read(cx).value().to_string();
         if key.is_empty() || val.is_empty() {
             return;
@@ -527,8 +529,8 @@ impl Catlas {
             .and_then(|id| self.editor.graph().0.get(&id));
         if let Some(e) = item {
             let feature = e.feature();
-            let show_picker =
-                self.inspector.picking_feature || (feature.is_none() && !self.inspector.editing_generic);
+            let show_picker = self.inspector.picking_feature
+                || (feature.is_none() && !self.inspector.editing_generic);
             if show_picker {
                 self.render_feature_picker(e, feature, cx)
             } else {
@@ -650,26 +652,24 @@ impl Catlas {
             Kind::Area => "Click vertices to outline an area. Press Enter to finish.",
         };
 
-        let mut panel = col()
-            .gap_3()
-            .child(
-                row()
-                    .gap_2p5()
-                    .child(icon_badge(t, kind_icon(kind), 32.))
-                    .child(
-                        col()
-                            .gap_0()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .text_base()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child(format!("Draw {}", kind_name(kind))),
-                            )
-                            .child(label(t, hint)),
-                    ),
-            );
+        let mut panel = col().gap_3().child(
+            row()
+                .gap_2p5()
+                .child(icon_badge(t, kind_icon(kind), 32.))
+                .child(
+                    col()
+                        .gap_0()
+                        .flex_1()
+                        .min_w_0()
+                        .child(
+                            div()
+                                .text_base()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child(format!("Draw {}", kind_name(kind))),
+                        )
+                        .child(label(t, hint)),
+                ),
+        );
 
         let mut actions = row().gap_2();
         if kind != Kind::Node {
@@ -679,12 +679,9 @@ impl Catlas {
                     .disabled(!can_finish),
             );
         }
-        actions = actions.child(
-            button(cx, t, "Cancel", false, |s, cx| s.command("escape", cx)).flex_1(),
-        );
-        panel = panel
-            .child(actions)
-            .child(div().h(px(1.)).bg(rgb(t.line)));
+        actions =
+            actions.child(button(cx, t, "Cancel", false, |s, cx| s.command("escape", cx)).flex_1());
+        panel = panel.child(actions).child(div().h(px(1.)).bg(rgb(t.line)));
 
         let chosen = self
             .editor
@@ -695,71 +692,67 @@ impl Catlas {
         if let Some(f) = chosen
             && !self.inspector.picking_feature
         {
-            let cat = category_for(f)
-                .map(|c| c.label(locale))
-                .unwrap_or_default();
+            let cat = category_for(f).map(|c| c.label(locale)).unwrap_or_default();
             let sub = if cat.is_empty() {
                 f.primary_tag_summary()
             } else {
                 format!("{cat} · {}", f.primary_tag_summary())
             };
-            panel = panel
-                .child(label(t, "FEATURE TYPE"))
-                .child(
-                    col()
-                        .gap_2p5()
-                        .p_3()
-                        .rounded_lg()
-                        .bg(rgb(t.control))
-                        .border_1()
-                        .border_color(rgb(t.accent))
-                        .child(
-                            row()
-                                .gap_2p5()
-                                .child(icon_badge(t, feature_icon(f), 32.))
-                                .child(
-                                    col()
-                                        .gap_0()
-                                        .flex_1()
-                                        .min_w_0()
-                                        .child(
-                                            div()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .truncate()
-                                                .child(f.label(locale).to_owned()),
-                                        )
-                                        .child(label(t, sub).truncate()),
-                                )
-                                .child(
-                                    Button::new("clear-draw-preset")
-                                        .icon(I::X)
-                                        .ghost()
-                                        .w(px(28.))
-                                        .h(px(28.))
-                                        .tooltip("Clear feature type")
-                                        .accessibility_label("Clear feature type")
-                                        .on_click(cx.listener(|s, _, _, cx| {
-                                            s.editor.preset = None;
-                                            s.inspector.picking_feature = false;
-                                            cx.notify();
-                                        })),
-                                ),
-                        )
-                        .child(
-                            Button::new("change-draw-preset")
-                                .label("Change feature type")
-                                .ghost()
-                                .bg(rgb(t.panel))
-                                .border_1()
-                                .border_color(rgb(t.line))
-                                .w_full()
-                                .h(px(30.))
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    s.inspector.picking_feature = true;
-                                    cx.notify();
-                                })),
-                        ),
-                );
+            panel = panel.child(label(t, "FEATURE TYPE")).child(
+                col()
+                    .gap_2p5()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.accent))
+                    .child(
+                        row()
+                            .gap_2p5()
+                            .child(icon_badge(t, feature_icon(f), 32.))
+                            .child(
+                                col()
+                                    .gap_0()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .truncate()
+                                            .child(f.label(locale).to_owned()),
+                                    )
+                                    .child(label(t, sub).truncate()),
+                            )
+                            .child(
+                                Button::new("clear-draw-preset")
+                                    .icon(I::X)
+                                    .ghost()
+                                    .w(px(28.))
+                                    .h(px(28.))
+                                    .tooltip("Clear feature type")
+                                    .accessibility_label("Clear feature type")
+                                    .on_click(cx.listener(|s, _, _, cx| {
+                                        s.editor.preset = None;
+                                        s.inspector.picking_feature = false;
+                                        cx.notify();
+                                    })),
+                            ),
+                    )
+                    .child(
+                        Button::new("change-draw-preset")
+                            .label("Change feature type")
+                            .ghost()
+                            .bg(rgb(t.panel))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .w_full()
+                            .h(px(30.))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.inspector.picking_feature = true;
+                                cx.notify();
+                            })),
+                    ),
+            );
         } else {
             panel = panel
                 .child(
@@ -826,10 +819,11 @@ impl Catlas {
                 .child(label(t, format!("{} · #{}", kind_name(kind), e.id))),
         );
 
-        let mut panel = col()
-            .gap_3()
-            .child(header)
-            .child(self.render_feature_list(kind, current.map(|f| f.id.as_str()), cx));
+        let mut panel = col().gap_3().child(header).child(self.render_feature_list(
+            kind,
+            current.map(|f| f.id.as_str()),
+            cx,
+        ));
 
         // Escape hatch to edit raw tags without a preset
         if current.is_none() {
@@ -929,7 +923,11 @@ impl Catlas {
                     .bg(rgb(t.control))
                     .border_1()
                     .border_color(rgb(t.line))
-                    .child(div().font_weight(FontWeight::MEDIUM).child("No matching features"))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::MEDIUM)
+                            .child("No matching features"),
+                    )
                     .child(label(t, "Try another keyword or clear search.")),
             );
         }
@@ -1149,15 +1147,13 @@ impl Catlas {
         panel = panel.child(self.render_all_tags_section(e, cx));
 
         // 5. Delete button
-        panel = panel
-            .child(div().h(px(1.)).bg(rgb(t.line)).my_1())
-            .child(
-                button(cx, t, "Delete feature", false, |s, cx| {
-                    s.command("delete", cx)
-                })
-                .danger()
-                .icon(I::Trash),
-            );
+        panel = panel.child(div().h(px(1.)).bg(rgb(t.line)).my_1()).child(
+            button(cx, t, "Delete feature", false, |s, cx| {
+                s.command("delete", cx)
+            })
+            .danger()
+            .icon(I::Trash),
+        );
 
         let _ = id;
         panel
@@ -1314,20 +1310,15 @@ impl Catlas {
                     }));
                 }
                 Id::Node(n) => {
-                    section = section.child(button(
-                        cx,
-                        t,
-                        "Split at vertex",
-                        true,
-                        move |s, cx| {
+                    section =
+                        section.child(button(cx, t, "Split at vertex", true, move |s, cx| {
                             let next = s.editor.alloc();
                             s.editor.edit(|g| g.split(id, n, next));
                             s.changed(cx);
                             if !s.editor.graph().0.contains_key(&Id::Way(next)) {
                                 s.status = "Select a single interior vertex on the line.".into()
                             }
-                        },
-                    ));
+                        }));
                 }
                 _ => {}
             }
@@ -1422,11 +1413,11 @@ impl Catlas {
             .child(
                 row()
                     .gap_1p5()
-                    .child(
-                        div()
-                            .text_color(rgb(t.muted))
-                            .child(if open { I::ChevronDown } else { I::ChevronRight }),
-                    )
+                    .child(div().text_color(rgb(t.muted)).child(if open {
+                        I::ChevronDown
+                    } else {
+                        I::ChevronRight
+                    }))
                     .child(div().text_color(rgb(t.muted)).child(I::Tags))
                     .child(label(t, "ALL TAGS")),
             )

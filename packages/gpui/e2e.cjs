@@ -344,7 +344,7 @@ async function exercise(browser, backend, origin) {
     server = await preview({
       // The test server must never proxy a request to a running development API.
       configFile: false,
-      build: { outDir: "gpui/dist" },
+      build: { outDir: require("node:path").join(__dirname, "dist") },
       preview: { port: 0, host: "127.0.0.1" },
     });
     const url = "http://127.0.0.1:" + server.httpServer.address().port;

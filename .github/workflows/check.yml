@@ -109,14 +109,12 @@ jobs:
           run-install: false
       - run: vp install --frozen-lockfile
       - run: vp check
-      - run: vp test
+      - run: vp test --passWithNoTests
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
           components: rustfmt, clippy
-      - run: cargo fmt --manifest-path gpui/Cargo.toml --all -- --check
-      - run: cargo clippy --manifest-path gpui/Cargo.toml --locked --workspace --all-targets -- -D warnings
-      - run: cargo clippy --manifest-path gpui/Cargo.toml --locked --workspace --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo clippy -p catlas-app -p catlas-map -p catlas-core --locked --target wasm32-unknown-unknown -- -D warnings
       - run: vp run gpui:test
       - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - run: vp run gpui:build

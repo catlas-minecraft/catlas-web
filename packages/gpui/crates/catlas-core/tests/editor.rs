@@ -137,14 +137,23 @@ fn presets_and_reserved_keys() {
 #[test]
 fn registry_categories_fields_search_and_colors() {
     assert_eq!(REGISTRY.default_locale, "ja");
-    assert!(CATEGORIES.iter().any(|c| c.id == "transport" && c.label("ja-JP") == "交通"));
+    assert!(
+        CATEGORIES
+            .iter()
+            .any(|c| c.id == "transport" && c.label("ja-JP") == "交通")
+    );
     let rail = FEATURES.iter().find(|f| f.id == "transport.rail").unwrap();
     assert_eq!(rail.category, "transport");
     assert_eq!(rail.label("ja-JP"), "鉄道路線");
     assert_eq!(rail.label("en-US"), "Railway line");
     assert_eq!(rail.label("fr"), "鉄道路線");
     assert_eq!(rail.primary_tag_summary(), "railway=rail");
-    let colour = rail.editor.fields.iter().find(|f| f.tag == "colour").unwrap();
+    let colour = rail
+        .editor
+        .fields
+        .iter()
+        .find(|f| f.tag == "colour")
+        .unwrap();
     assert_eq!(colour.kind, FieldKind::Text);
     assert_eq!(colour.label("ja"), "路線色");
     assert_eq!(colour.placeholder("ja"), Some("例: #4A93FF"));
@@ -154,7 +163,11 @@ fn registry_categories_fields_search_and_colors() {
     assert_eq!(crop.kind, FieldKind::Select);
     assert!(crop.allow_unset);
     assert_eq!(crop.label("ja"), "作物");
-    assert!(crop.options.iter().any(|o| o.value == "wheat" && o.label("ja") == "小麦"));
+    assert!(
+        crop.options
+            .iter()
+            .any(|o| o.value == "wheat" && o.label("ja") == "小麦")
+    );
 
     let transport = CATEGORIES.iter().find(|c| c.id == "transport");
     assert!(rail.matches_query("", transport));

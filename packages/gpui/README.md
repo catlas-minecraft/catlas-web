@@ -1,6 +1,6 @@
 # Catlas GPUI Web Editor
 
-既存の React 版と並行して使える WebAssembly アプリ。ここは親の Rust API から独立した Cargo workspace です。以下のコマンドはリポジトリのルートで実行します。
+GPUI と WebAssembly を使った地図エディタです。Rust API とルートの Cargo ワークスペースおよび Cargo.lock を共有します。以下のコマンドはリポジトリのルートで実行します。
 
 ## 起動
 
@@ -11,7 +11,7 @@ nix develop --command vp install
 nix develop --command vp run gpui:dev
 ```
 
-`gpui:dev` は描画速度のため Rust の release プロファイルで Wasm を生成し、Vite の開発サーバーで配信します。初回のコンパイルには時間がかかります。デバッグ用の最適化なしの Wasm は `vp run gpui:debug` で起動できます。両コマンドは同じ `web/pkg` を更新するため、切り替える際はサーバーを停止してください。
+`gpui:dev` は描画速度のため Rust の gpui-release プロファイルで Wasm を生成し、Vite の開発サーバーで配信します。初回のコンパイルには時間がかかります。デバッグ用の最適化なしの Wasm は `vp run gpui:debug` で起動できます。両コマンドは同じ `web/pkg` を更新するため、切り替える際はサーバーを停止してください。
 
 すでに開発シェルに入っている場合は、`flake.lock` の更新後に入り直してください。direnv を使っている場合は `direnv reload` で反映します。古い Rust 1.97.1 では GPUI の `DropGuard` で E0658 が発生します。
 
@@ -32,11 +32,11 @@ vp install
 
 ### ローカルのタイル
 
-開発サーバーは既定で `gpui/target/tiles/world` を配信します。隣の catlas にある survivalworld から生成する例です。初回または `cargo clean` 後に、全リージョンを含むディレクトリから生成してください。
+開発サーバーは既定で `packages/gpui/target/tiles/world` を配信します。隣の catlas にある survivalworld から生成する例です。初回は、全リージョンを含むディレクトリから生成してください。
 
 ```sh
 cargo run --release --manifest-path ../catlas/Cargo.toml -p catlas -- render \
-  ../catlas/assets/survivalworld/region --min-zoom 8 --out gpui/target/tiles/world
+  ../catlas/assets/survivalworld/region --min-zoom 8 --out packages/gpui/target/tiles/world
 vp run gpui:dev
 ```
 
@@ -78,7 +78,7 @@ location /catlas/tiles/ {
 }
 ```
 
-`vp run gpui:build` が出力する `gpui/dist` を HTTPS で配信し、Wasm の MIME タイプを `application/wasm` にします。アプリの各ルートは index.html にフォールバックし、`/api` と `/tiles` は各サービスに転送します。ブラウザは WebGPU を優先し WebGL2 にフォールバックします。URL 末尾の `?webgl` で WebGL2 を指定できます。GPUI の WebPlatform をシングルスレッドで初期化し、ブラウザの日本語フォントを併用します。
+`vp run gpui:build` が出力する `packages/gpui/dist` を HTTPS で配信し、Wasm の MIME タイプを `application/wasm` にします。アプリの各ルートは index.html にフォールバックし、`/api` と `/tiles` は各サービスに転送します。ブラウザは WebGPU を優先し WebGL2 にフォールバックします。URL 末尾の `?webgl` で WebGL2 を指定できます。GPUI の WebPlatform をシングルスレッドで初期化し、ブラウザの日本語フォントを併用します。
 
 | 環境変数             | 既定値と用途                                                                           |
 | -------------------- | -------------------------------------------------------------------------------------- |
@@ -104,7 +104,7 @@ location /catlas/tiles/ {
 
 ## ライブラリ
 
-- `catlas-core` は描画に依存しないグラフ、履歴、検証と API データ変換です。フィーチャーは `gpui/crates/catlas-core/features.json` をコンパイル時に読み込みます。
+- `catlas-core` は描画に依存しないグラフ、履歴、検証と API データ変換です。フィーチャーは `packages/gpui/crates/catlas-core/features.json` をコンパイル時に読み込みます。
 - `catlas-map` は独立した平面地図ライブラリです。計算と空間検索はホスト上でも利用でき、GPUI の Map ウィジェットと PNG 読み込みは wasm32 用です。ネイティブ用の描画バックエンドは含みません。
 - `catlas-app` はブラウザ画面、API と認証を担当します。[サンプル](crates/catlas-app/src/sample.rs) は catlas-map と GPUI だけで図形を配置し、ドラッグに応答します。
 
@@ -128,8 +128,8 @@ GPUI の `Context<Map>` から `map.set_layers(layers, cx)` でまとめて反�
 
 ```sh
 vp run gpui:test
-cargo clippy --manifest-path gpui/Cargo.toml --workspace --all-targets --locked -- -D warnings
-cargo clippy --manifest-path gpui/Cargo.toml --workspace --target wasm32-unknown-unknown --locked -- -D warnings
+cargo clippy -p catlas-app -p catlas-map -p catlas-core --all-targets --locked -- -D warnings
+cargo clippy -p catlas-app -p catlas-map -p catlas-core --target wasm32-unknown-unknown --locked -- -D warnings
 vp run gpui:build
 vp exec playwright install chromium firefox webkit
 vp run gpui:e2e
