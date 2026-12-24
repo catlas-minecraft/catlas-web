@@ -40,6 +40,7 @@ pub struct Map {
     pub scene: Scene,
     pub overlay: LayerGroup,
     range: RangeInclusive<f64>,
+    enabled: bool,
     layer: TileLayer,
     tile_generation: u64,
     origin: Point,
@@ -74,6 +75,7 @@ impl Map {
             scene: Scene::default(),
             overlay: LayerGroup::default(),
             range: *layer.native.start() as f64..=(*layer.native.end() as f64 + 5.),
+            enabled: true,
             layer,
             tile_generation: 0,
             origin: Point::default(),
@@ -139,7 +141,17 @@ impl Map {
     }
     /// Replace the basemap without changing the camera or vector layers.
     pub fn set_tile_layer(&mut self, layer: TileLayer, cx: &mut Context<Self>) {
+        self.enabled = true;
+        self.range = *layer.native.start() as f64..=(*layer.native.end() as f64 + 5.);
+        self.camera.zoom = self
+            .camera
+            .zoom
+            .clamp(*self.range.start(), *self.range.end());
         self.layer = layer;
+        self.retry(cx);
+    }
+    pub fn clear_tile_layer(&mut self, cx: &mut Context<Self>) {
+        self.enabled = false;
         self.retry(cx);
     }
     pub fn retry(&mut self, cx: &mut Context<Self>) {
@@ -206,7 +218,11 @@ impl Map {
         if width == 0 || height == 0 {
             return Ok(());
         }
-        let tiles = self.layer.visible(c);
+        let tiles = if self.enabled {
+            self.layer.visible(c)
+        } else {
+            vec![]
+        };
         // The visible set must fit even on an ultrawide display, otherwise
         // evicting an on-screen tile schedules another download every frame.
         let capacity = 128.max(tiles.len() + 8);

@@ -265,6 +265,9 @@ importers:
 
   packages/catlas-viewer:
     dependencies:
+      '@catlas/api-client':
+        specifier: workspace:^
+        version: link:../catlas-api-client
       '@catlas/features':
         specifier: workspace:^
         version: link:../catlas-features

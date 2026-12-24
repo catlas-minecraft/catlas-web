@@ -105,6 +105,7 @@ function WorldCreateForm() {
   const authConfig = useQuery({ queryKey: ["auth-config"], queryFn: getAuthConfig });
   const [userId, setUserId] = useState("demo-user");
   const [slug, setSlug] = useState("");
+  const [configUrl, setConfigUrl] = useState("");
   const [name, setName] = useState("");
   const [formError, setFormError] = useState<string | null>(null);
   const [submitAttempted, setSubmitAttempted] = useState(false);
@@ -156,7 +157,7 @@ function WorldCreateForm() {
       return;
     }
     setFormError(null);
-    mutation.mutate({ slug, name: normalizedName });
+    mutation.mutate({ slug, name: normalizedName, configUrl: configUrl.trim() });
   };
 
   return (
@@ -223,6 +224,16 @@ function WorldCreateForm() {
           </div>
           <form className="mt-4 grid gap-4" onSubmit={submit}>
             <FieldGroup>
+              <Field>
+                <FieldLabel htmlFor="config-url">Config URL</FieldLabel>
+                <Input
+                  id="config-url"
+                  required
+                  value={configUrl}
+                  onChange={(e) => setConfigUrl(e.target.value)}
+                  placeholder="/tiles/world/world.json"
+                />
+              </Field>
               <Field data-invalid={submitAttempted && !validWorldSlug(slug)}>
                 <FieldLabel htmlFor="world-slug">Slug</FieldLabel>
                 <Input

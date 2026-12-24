@@ -31,11 +31,9 @@ fn update_tile_query(catlast: bool) {
         let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&url.href()));
     }
 }
-fn tile_layer(slug: &str, catlast: bool, world_url: Option<&str>) -> TileLayer {
+fn demo_layer(slug: &str, catlast: bool) -> TileLayer {
     let template = if catlast {
         "/catlas/tiles/{worldSlug}/{z}/{x}/{y}.png"
-    } else if let Some(url) = world_url {
-        url
     } else {
         option_env!("CATLAS_TILE_TEMPLATE").unwrap_or("/tiles/{worldSlug}/{z}/{x}/{y}.png")
     };
@@ -77,6 +75,7 @@ struct Catlas {
     camera: Camera,
     panel: Panel,
     status: String,
+    config_generation: u64,
     worlds: Vec<Value>,
     user: Option<String>,
     oidc: bool,
@@ -111,13 +110,37 @@ impl Catlas {
         self.refresh_tile_layer(cx);
         update_tile_query(self.catlast);
     }
-    fn refresh_tile_layer(&self, cx: &mut Context<Self>) {
-        let url = self
+    fn refresh_tile_layer(&mut self, cx: &mut Context<Self>) {
+        self.config_generation += 1;
+        let generation = self.config_generation;
+        if self.catlast || self.sample {
+            let layer = demo_layer(&self.slug, self.catlast);
+            self.map.update(cx, |m, cx| m.set_tile_layer(layer, cx));
+            return;
+        }
+        self.map.update(cx, |m, cx| m.clear_tile_layer(cx));
+        let Some(url) = self
             .worlds
             .first()
-            .and_then(|world| world["tileUrl"].as_str());
-        let layer = tile_layer(&self.slug, self.catlast, url);
-        self.map.update(cx, |map, cx| map.set_tile_layer(layer, cx));
+            .and_then(|w| w["configUrl"].as_str())
+            .map(str::to_owned)
+        else {
+            return;
+        };
+        cx.spawn(async move |this, cx| {
+            let result = api::load_layer(&url).await;
+            let _ = this.update(cx, |s, cx| {
+                if generation != s.config_generation {
+                    return;
+                }
+                match result {
+                    Ok(layer) => s.map.update(cx, |m, cx| m.set_tile_layer(layer, cx)),
+                    Err(e) => s.status = format!("World config: {e}. Retry with refresh."),
+                }
+                cx.notify()
+            });
+        })
+        .detach();
     }
     fn new(window: &mut Window, cx: &mut Context<Self>) -> Self {
         let location = browser().location();
@@ -145,8 +168,15 @@ impl Catlas {
             update_tile_query(true);
         }
         let catlast = page_url().search_params().get("tiles").as_deref() == Some("catlast");
-        let tiles = tile_layer(&slug, catlast, None);
+        let tiles = if sample || catlast {
+            demo_layer(&slug, catlast)
+        } else {
+            TileLayer::new("").native_zoom_range(8..=17)
+        };
         let map = cx.new(|_| Map::new(tiles, projection));
+        if !sample && !catlast {
+            map.update(cx, |m, cx| m.clear_tile_layer(cx));
+        }
         if sample {
             map.update(cx, sample::attach)
         } else {
@@ -173,6 +203,7 @@ impl Catlas {
             camera: Camera::new(projection),
             panel: Panel::Inspect,
             status: String::new(),
+            config_generation: 0,
             worlds: vec![],
             user: None,
             oidc: false,

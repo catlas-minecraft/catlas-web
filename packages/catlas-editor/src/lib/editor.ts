@@ -47,7 +47,6 @@ export type CatlasEditorOptions = {
   readonly worldSlug: string;
   readonly apiBaseUrl?: string;
   readonly featureRegistry?: FeatureRegistry;
-  readonly tileUrl: string;
 };
 
 type ActiveDrag = {
@@ -151,7 +150,7 @@ export class CatlasEditor {
     this.worldSlug = options.worldSlug;
     this.#api = createEditorApi(options.apiBaseUrl ?? window.location.origin, options.worldSlug);
     this.#featureRegistry = options.featureRegistry ?? defaultFeatureRegistry;
-    this.#tiles = new TileCanvasLayer(root, options.tileUrl);
+    this.#tiles = new TileCanvasLayer(root);
 
     const overlay = createSvgElement();
     overlay.setAttribute("aria-label", "Catlas game map editor");
@@ -563,6 +562,11 @@ export class CatlasEditor {
 
   reload() {
     void this.#loadViewport();
+  }
+
+  setTiles(config: import("@catlas/api-client").TileConfig | undefined) {
+    this.#tiles.configure(config);
+    this.#tiles.setTransform(this.#transform);
   }
 
   dispose() {

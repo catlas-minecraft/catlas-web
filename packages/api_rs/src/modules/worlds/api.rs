@@ -1,6 +1,6 @@
 use super::{
     WorldsModule,
-    models::{World, WorldInput, WorldTileUpdate},
+    models::{World, WorldConfigUpdate, WorldInput},
 };
 use crate::modules::common::types::User;
 use crate::{
@@ -27,7 +27,7 @@ impl WorldsModule {
                     core::worlds::id,
                     core::worlds::slug,
                     core::worlds::name,
-                    core::worlds::tile_url,
+                    core::worlds::config_url,
                     core::worlds::created_at,
                     core::users::id,
                     core::users::user_id,
@@ -63,7 +63,7 @@ impl WorldsModule {
         Data(pool): Data<&DatabasePool>,
     ) -> Result<Json<World>> {
         let user = session_user(session, pool).await?;
-        let tile_url = input.tile_url.map(validate_tile_url).transpose()?;
+        let config_url = validate_config_url(input.config_url)?;
         let slug = input.slug;
         let name = input.name.trim().to_owned();
         if !valid_slug(&slug) || name.chars().count() == 0 || name.chars().count() > 128 {
@@ -74,7 +74,7 @@ impl WorldsModule {
                 .values((
                     core::worlds::slug.eq(&slug),
                     core::worlds::name.eq(name),
-                    core::worlds::tile_url.eq(tile_url),
+                    core::worlds::config_url.eq(config_url),
                     core::worlds::created_by_user_id.eq(user),
                 ))
                 .execute(c)?;
@@ -88,22 +88,22 @@ impl WorldsModule {
     }
 
     #[oai(path = "/worlds/:worldSlug", method = "patch")]
-    async fn update_world_tiles(
+    async fn update_world_config(
         &self,
         #[oai(name = "worldSlug")] Path(slug): Path<String>,
-        Json(input): Json<WorldTileUpdate>,
+        Json(input): Json<WorldConfigUpdate>,
         session: &Session,
         Data(pool): Data<&DatabasePool>,
     ) -> Result<Json<World>> {
         let user = session_user(session, pool).await?;
-        let tile_url = validate_tile_url(input.tile_url)?;
+        let config_url = validate_config_url(input.config_url)?;
         let row = database::blocking(pool, move |c| {
             let updated = diesel::update(
                 core::worlds::table
                     .filter(core::worlds::slug.eq(&slug))
                     .filter(core::worlds::created_by_user_id.eq(user)),
             )
-            .set(core::worlds::tile_url.eq(tile_url))
+            .set(core::worlds::config_url.eq(config_url))
             .execute(c)?;
             if updated == 0 {
                 return Ok(None);
@@ -118,22 +118,14 @@ impl WorldsModule {
     }
 }
 
-fn validate_tile_url(value: String) -> Result<String> {
+fn validate_config_url(value: String) -> Result<String> {
     let template = value.trim();
-    let url = template
-        .replace("{x}", "0")
-        .replace("{y}", "0")
-        .replace("{z}", "0");
+    let url = template;
     let valid = url.parse::<poem::http::Uri>().is_ok_and(|uri| {
         (url.starts_with('/') && !url.starts_with("//"))
             || (matches!(uri.scheme_str(), Some("https" | "http")) && uri.host().is_some())
     });
-    if !valid
-        || !template.contains("{x}")
-        || !template.contains("{y}")
-        || url.contains(['{', '}', '\\'])
-        || template.len() > 2048
-    {
+    if !valid || url.contains(['{', '}', '\\']) || template.len() > 2048 {
         return Err(poem::Error::from_status(StatusCode::BAD_REQUEST));
     }
     Ok(template.to_owned())
@@ -179,7 +171,7 @@ fn world_query(
             core::worlds::id,
             core::worlds::slug,
             core::worlds::name,
-            core::worlds::tile_url,
+            core::worlds::config_url,
             core::worlds::created_at,
             core::users::id,
             core::users::user_id,
@@ -192,9 +184,7 @@ fn world_query(
 fn world_from_row(row: WorldRow) -> World {
     World {
         id: row.0,
-        tile_url: row
-            .3
-            .unwrap_or_else(|| format!("/tiles/{}/{{z}}/{{x}}/{{y}}.png", row.1)),
+        config_url: row.3,
         slug: row.1,
         name: row.2,
         created_at: row.4,
@@ -208,7 +198,7 @@ fn world_from_row(row: WorldRow) -> World {
 
 #[cfg(test)]
 mod tests {
-    use super::{valid_slug, validate_tile_url, world_from_row};
+    use super::{valid_slug, validate_config_url, world_from_row};
 
     #[test]
     fn world_tiles_are_independent() {
@@ -225,32 +215,25 @@ mod tests {
             ))
         };
         assert_eq!(
-            world("alpha", Some("https://example.org/{x}.{y}.gif")).tile_url,
-            "https://example.org/{x}.{y}.gif"
+            world("alpha", Some("/world.json")).config_url.as_deref(),
+            Some("/world.json")
         );
-        assert_eq!(
-            world("beta", Some("/other/{z}/{x}/{y}.png")).tile_url,
-            "/other/{z}/{x}/{y}.png"
-        );
-        assert_eq!(
-            world("gamma", None).tile_url,
-            "/tiles/gamma/{z}/{x}/{y}.png"
-        );
+        assert_eq!(world("beta", None).config_url, None);
     }
 
     #[test]
-    fn validates_tile_templates() {
-        for url in ["/tiles/{x}.{y}.gif", "https://example.org/{z}/{x}/{y}.png"] {
-            assert_eq!(validate_tile_url(url.into()).unwrap(), url);
+    fn validates_config_urls() {
+        for url in ["/tiles/world.json", "https://example.org/world.json"] {
+            assert_eq!(validate_config_url(url.into()).unwrap(), url);
         }
         for url in [
             "",
-            "/tiles/{x}",
-            "//host/{x}/{y}",
-            "file://host/{x}/{y}",
-            "/{bad}/{x}/{y}",
+            "//host/world.json",
+            "file:///world.json",
+            "/{x}",
+            "relative",
         ] {
-            assert!(validate_tile_url(url.into()).is_err());
+            assert!(validate_config_url(url.into()).is_err());
         }
     }
 

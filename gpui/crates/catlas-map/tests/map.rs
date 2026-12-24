@@ -112,3 +112,21 @@ fn custom_layer_is_addressable_by_id() {
     scene.remove_layer(10);
     assert!(scene.hit(c, c.size * 0.5).is_none());
 }
+
+#[test]
+fn world_config_layer() {
+    let config = |version, min_zoom| WorldConfig {
+        version,
+        tiles: TileConfig {
+            path: "{z}/{x}/{y}.gif".into(),
+            size: 512,
+            min_zoom,
+            max_zoom: 17,
+        },
+    };
+    let layer = config(1, 12).into_layer().unwrap();
+    assert_eq!(layer.native, 12..=17);
+    assert_eq!(layer.url(Tile { z: 12, x: -1, y: 2 }), "12/-1/2.gif");
+    assert!(config(2, 8).into_layer().is_err());
+    assert!(config(1, 18).into_layer().is_err());
+}

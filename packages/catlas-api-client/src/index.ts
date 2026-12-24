@@ -14,3 +14,4 @@ export type {
   ViewportWayNode,
   World,
 } from "./client.ts";
+export { loadTiles, resolveTiles, type WorldConfig, type TileConfig } from "./world-config.ts";

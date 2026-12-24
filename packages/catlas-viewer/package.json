@@ -9,6 +9,7 @@
     "preview": "vp preview"
   },
   "dependencies": {
+    "@catlas/api-client": "workspace:^",
     "@catlas/features": "workspace:^",
     "@catlas/leaflet": "workspace:^",
     "@tanstack/react-devtools": "^0.10.0",

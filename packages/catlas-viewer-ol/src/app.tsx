@@ -1,4 +1,10 @@
-import { createCatlasApi, type CatlasApi, type BBox, type World } from "@catlas/api-client";
+import {
+  loadTiles,
+  createCatlasApi,
+  type CatlasApi,
+  type BBox,
+  type World,
+} from "@catlas/api-client";
 import { createListCollection } from "@ark-ui/solid";
 import { createQuery } from "@tanstack/solid-query";
 import { createEffect, createMemo, createSignal, For, Show, type Accessor } from "solid-js";
@@ -43,6 +49,14 @@ export const App = (props: AppProps) => {
   const selectedWorld = createMemo(() => {
     const slug = props.worldSlug();
     return slug ? worlds().find((world) => world.slug === slug) : undefined;
+  });
+  const config = createQuery(() => {
+    const url = selectedWorld()?.configUrl;
+    return {
+      queryKey: ["config", url],
+      enabled: !!url,
+      queryFn: ({ signal }: { signal: AbortSignal }) => loadTiles(url!, signal),
+    };
   });
   const invalidWorld = createMemo(() => {
     const slug = props.worldSlug();
@@ -241,9 +255,14 @@ export const App = (props: AppProps) => {
               onViewportRequest={requestViewport}
               viewport={() => viewportQuery.data}
               viewportLoading={() => viewportQuery.isFetching}
-              tileUrl={() => world().tileUrl}
+              tiles={() => config.data}
               worldSlug={() => world().slug}
             />
+            <Show when={config.isError}>
+              <button class="map-error" onClick={() => void config.refetch()}>
+                World config failed. Retry
+              </button>
+            </Show>
             <Show when={viewportQuery.isError}>
               <div class="map-error" role="alert">
                 <span>{messages().mapError}</span>

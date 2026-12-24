@@ -34,11 +34,18 @@ function installTiles(server) {
     }
   });
   server.middlewares.use("/tiles", (req, res, next) => {
-    const match = req.url.match(tilePath);
+    const match = req.url.match(/^\/([a-z0-9-]+)\/(world\.json|\d+\/-?\d+\/-?\d+\.(?:gif|png))$/);
     if (dir && match?.[1] === world) {
       const file = resolve(dir, match[2]);
       if (statSync(file, { throwIfNoEntry: false })?.isFile()) {
-        res.setHeader("Content-Type", "image/png");
+        res.setHeader(
+          "Content-Type",
+          match[2] === "world.json"
+            ? "application/json"
+            : match[2].endsWith(".gif")
+              ? "image/gif"
+              : "image/png",
+        );
         createReadStream(file).on("error", next).pipe(res);
         return;
       }

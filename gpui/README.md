@@ -51,7 +51,16 @@ vp run gpui:dev
 
 サインイン後、一覧の「Create world」で名前とスラッグを入力します。スラッグを空欄にすると、名前を小文字に変換して空白をハイフンに置き換えます。日本語の名前には英小文字と数字、区切りのハイフンでスラッグを指定してください。
 
-「Tile URL」には `/tiles/my-world/{z}/{x}/{y}.png` のようなパスか HTTP(S) URL を指定できます。`{x}` と `{y}` は必須で、`{z}` は任意です。空欄の場合は API の既定値を使います。
+「Config URL」には `/tiles/my-world/world.json` のようなパスか HTTP(S) URL を指定します。既存 world には自動設定されません。移行前に旧 URL を控え、移行後に作成者が `PATCH /api/worlds/{worldSlug}` で `{"configUrl":"/tiles/my-world/world.json"}` を登録してください。未設定なら背景なしで編集できます。
+
+CLI と Paper が出力する設定の例です。
+
+```json
+{"version":1,"tiles":{"path":"{z}/{x}/{y}.gif","size":512,"minZoom":8,"maxZoom":17}}
+```
+
+画像パスは設定ファイルの URL を基準に解決します。配信元が異なる場合は JSON と画像の両方で CORS を許可してください。取得失敗時はマップの更新ボタンで再試行できます。
+
 
 ## 配信と設定
 
@@ -78,8 +87,8 @@ location /catlas/tiles/ {
 | CATLAS_TILE_ORIGIN   | 開発用のタイル転送先。/tiles 以下のパスをそのまま転送                               |
 | CATLAS_TILE_DIR      | 開発用のローカル PNG ディレクトリ。直下に 17、16 などのズームディレクトリがあるもの |
 | CATLAS_TILE_WORLD    | ローカル PNG に割り当てる slug。既定は world                                        |
-| CATLAS_TILE_TEMPLATE | ビルド時のテンプレート。既定は `/tiles/{worldSlug}/{z}/{x}/{y}.png`                 |
-| CATLAS_MIN_ZOOM      | ビルド時の最小ズーム。0〜17、既定は 8。z16 と z17 のみの出力なら 16 を指定          |
+| CATLAS_TILE_TEMPLATE | サンプル用のテンプレート。既定は `/tiles/{worldSlug}/{z}/{x}/{y}.png`                 |
+| CATLAS_MIN_ZOOM      | サンプル・Catlast 用の最小ズーム。0〜17、既定は 8。z16 と z17 のみの出力なら 16 を指定          |
 
 ワールドの X が右、Z が下です。タイル URL の z はズーム、y はワールド Z 方向の符号付きインデックスです。各画像は 512px 四方で、z17 では 1 ブロックが 1 論理ピクセルです。z22 までの拡大は z17 の画像を使います。404 は透明として扱います。別オリジンから直接画像を読む場合はタイル側で CORS を許可してください。
 

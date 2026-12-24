@@ -7,6 +7,7 @@ import {
   For,
   onCleanup,
   onMount,
+  Show,
   type Accessor,
   type JSX,
 } from "solid-js";
@@ -38,7 +39,7 @@ import { projectViewport, type ProjectedViewport } from "./viewport.ts";
 
 export type ViewerMapProps = {
   readonly worldSlug: Accessor<string>;
-  readonly tileUrl: Accessor<string>;
+  readonly tiles: Accessor<import("@catlas/api-client").TileConfig | undefined>;
   readonly locale: Accessor<ViewerLocale>;
   readonly messages: Accessor<ViewerMessages>;
   readonly viewport: Accessor<Viewport | undefined>;
@@ -145,7 +146,7 @@ const MapControls = (props: {
 
 const ViewportLayers = (props: {
   readonly worldSlug: Accessor<string>;
-  readonly tileUrl: Accessor<string>;
+  readonly tiles: Accessor<import("@catlas/api-client").TileConfig | undefined>;
   readonly locale: Accessor<ViewerLocale>;
   readonly viewport: Accessor<Viewport | undefined>;
   readonly onViewportRequest: (bbox: BBox) => void;
@@ -157,7 +158,7 @@ const ViewportLayers = (props: {
   const map = useMap();
   const geometrySource = new VectorSource<Feature<Geometry>>();
   const annotationSource = new VectorSource<Feature<Geometry>>();
-  const tileLayer = () => createCatlasTileLayer(props.tileUrl());
+
   const geometryLayer = new VectorLayer({
     renderBuffer: 256,
     source: geometrySource,
@@ -319,7 +320,14 @@ const ViewportLayers = (props: {
 
   return (
     <>
-      <MapItem value={tileLayer} attach={attachLayer} />
+      <Show when={props.tiles()} keyed>
+        {(t) => (
+          <MapItem
+            value={() => createCatlasTileLayer(t.path.replaceAll("{z}", String(t.maxZoom)), t.size)}
+            attach={attachLayer}
+          />
+        )}
+      </Show>
       <MapItem value={geometryLayer} attach={attachLayer} />
       <MapItem value={annotationLayer} attach={attachLayer} />
     </>
@@ -365,7 +373,7 @@ export const ViewerMap = (props: ViewerMapProps): JSX.Element => {
           onViewportRequest={props.onViewportRequest}
           view={view}
           viewport={props.viewport}
-          tileUrl={props.tileUrl}
+          tiles={props.tiles}
           worldSlug={props.worldSlug}
         />
         <MapControls

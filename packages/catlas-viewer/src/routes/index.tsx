@@ -1,3 +1,4 @@
+import { loadTiles } from "@catlas/api-client";
 import { CTileLayer, ViewportLayer, Coordinator, CatlasMap } from "@catlas/leaflet";
 import { defaultFeatureRegistry } from "@catlas/features";
 import { useQuery } from "@tanstack/react-query";
@@ -14,7 +15,7 @@ function App() {
       return (await response.json()) as readonly {
         readonly name: string;
         readonly slug: string;
-        readonly tileUrl: string;
+        readonly configUrl?: string;
       }[];
     },
   });
@@ -32,19 +33,7 @@ function App() {
 
   return (
     <CatlasMap className="w-full h-screen">
-      <CTileLayer
-        key={world.tileUrl}
-        urlTemplate={world.tileUrl.replaceAll("{z}", "17")}
-        tileSize={512}
-        bounds={[
-          [-Infinity, -Infinity],
-          [Infinity, Infinity],
-        ]}
-        minNativeZoom={3}
-        maxNativeZoom={3}
-        noWrap={true}
-        className="pixel-map"
-      />
+      <Background url={world.configUrl} />
       <ViewportLayer
         featureRegistry={defaultFeatureRegistry}
         url={`/api/worlds/${encodeURIComponent(world.slug)}/viewport`}
@@ -53,7 +42,36 @@ function App() {
     </CatlasMap>
   );
 }
-
+function Background({ url }: { url: string | undefined }) {
+  const query = useQuery({
+    queryKey: ["config", url],
+    enabled: !!url,
+    queryFn: ({ signal }) => loadTiles(url!, signal),
+  });
+  const t = query.data;
+  if (query.isError)
+    return (
+      <button style={{ position: "absolute", zIndex: 1000 }} onClick={() => void query.refetch()}>
+        World config failed. Retry
+      </button>
+    );
+  if (!t) return null;
+  return (
+    <CTileLayer
+      key={t.path}
+      urlTemplate={t.path.replaceAll("{z}", String(t.maxZoom))}
+      tileSize={t.size}
+      bounds={[
+        [-Infinity, -Infinity],
+        [Infinity, Infinity],
+      ]}
+      minNativeZoom={3}
+      maxNativeZoom={3}
+      noWrap={true}
+      className="pixel-map"
+    />
+  );
+}
 function ViewerStatus({ children }: { readonly children: React.ReactNode }) {
   return (
     <main className="grid min-h-screen place-items-center bg-slate-950 p-6 text-sm text-slate-200">

@@ -995,7 +995,7 @@ export interface paths {
             };
             requestBody: {
                 content: {
-                    "application/json; charset=utf-8": components["schemas"]["WorldTileUpdate"];
+                    "application/json; charset=utf-8": components["schemas"]["WorldConfigUpdate"];
                 };
             };
             responses: {
@@ -1346,20 +1346,20 @@ export interface components {
             id: number;
             slug: string;
             name: string;
-            tileUrl: string;
+            configUrl?: string;
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["User"];
+        };
+        /** WorldConfigUpdate */
+        WorldConfigUpdate: {
+            configUrl: string;
         };
         /** WorldInput */
         WorldInput: {
             slug: string;
             name: string;
-            tileUrl?: string;
-        };
-        /** WorldTileUpdate */
-        WorldTileUpdate: {
-            tileUrl: string;
+            configUrl: string;
         };
     };
     responses: never;

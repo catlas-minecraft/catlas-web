@@ -65,6 +65,13 @@ async function exercise(browser, backend, origin) {
     if (m.text().includes("panicked at")) errors.push(m.text());
   });
   await page.route("**/tiles/**", async (route) => {
+    if (route.request().url().endsWith("/world.json"))
+      return route.fulfill({
+        json: {
+          version: 1,
+          tiles: { path: "{z}/{x}/{y}.png", size: 512, minZoom: 8, maxZoom: 17 },
+        },
+      });
     tiles.push(new URL(route.request().url()).pathname);
     if (tiles.at(-1) === "/tiles/world/17/-1/-1.png") return route.fulfill(detail);
     if (tiles.at(-1) === "/tiles/world/16/-1/-1.png") {
@@ -82,6 +89,10 @@ async function exercise(browser, backend, origin) {
     if (path === "/worlds" && req.method() === "POST") {
       created = req.postDataJSON();
       return route.fulfill({ json: created });
+    }
+    if (path === "/auth/session" && req.method() === "DELETE") {
+      signedIn = false;
+      return route.fulfill({ status: 204, body: "" });
     }
     if (path === "/auth/oidc/login") {
       signedIn = true;
@@ -109,7 +120,7 @@ async function exercise(browser, backend, origin) {
         ? { user: signedIn ? { username: "Tester" } : null }
         : path.endsWith("/config")
           ? { oidcEnabled: true }
-          : { id: 1, name: "World", slug: "world" };
+          : { id: 1, name: "World", slug: "world", configUrl: "/tiles/world/world.json" };
     return route.fulfill({ json });
   });
   const wait = async (pred) => {
@@ -155,10 +166,10 @@ async function exercise(browser, backend, origin) {
     await frame();
     await click(520, 295);
     await page.keyboard.insertText("test-map");
-    const tileUrl = "/custom/{z}/{x}/{y}.png";
-    if (!backend) {
+    const configUrl = "/custom/world.json";
+    {
       await click(520, 406);
-      await page.keyboard.insertText(tileUrl);
+      await page.keyboard.insertText(configUrl);
     }
     await frame();
     await capture("filled");
@@ -172,7 +183,7 @@ async function exercise(browser, backend, origin) {
     assert.deepEqual(created, {
       name: "Test World",
       slug: "test-map",
-      ...(!backend && { tileUrl }),
+      configUrl,
     });
     await page.waitForURL("**/worlds/test-map");
     signedIn = false;
@@ -257,7 +268,7 @@ async function exercise(browser, backend, origin) {
     await click(365, 26);
     await wait(() => tiles.slice(beforeSwitch).includes("/tiles/world/17/-1/-1.png"));
     assert.equal(new URL(page.url()).searchParams.has("tiles"), false);
-    await click(888, 26);
+    await click(940, 26);
     await capture("review");
     for (const action of ["abandon", "publish"]) {
       await click(975, 181);
@@ -273,6 +284,12 @@ async function exercise(browser, backend, origin) {
     assert.deepEqual(uploads[0], uploads[1]);
     assert.deepEqual(uploads[0].create.nodes[0].tags, { name: "駅" });
     assert.equal(uploads[0].create.nodes.length, 1);
+    await click(1134, 26);
+    await capture("account-menu");
+    await click(1020, 126);
+    await wait(() => !signedIn);
+    await frame();
+    await capture("signed-out");
     if (!backend) {
       const previous = tiles.length;
       const calls = requests.length;

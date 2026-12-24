@@ -44,16 +44,12 @@ digits separated by single hyphens and are used in API and editor URLs.
 
 `GET /api/worlds` and `GET /api/worlds/{worldSlug}` are public. Authenticated
 users create worlds with `POST /api/worlds` and
-`{ "slug": "alpha", "name": "Alpha", "tileUrl": "https://maps.example.org/a/{z}/{x}/{y}.png" }`.
-The optional `tileUrl` is stored separately for each world. If omitted, the
-API returns `/tiles/<slug>/{z}/{x}/{y}.png` with the actual world slug.
+`{ "slug": "alpha", "name": "Alpha", "configUrl": "/tiles/alpha/world.json" }`.
+The creator can update the required public HTTP(S) URL or root-relative path with
+`PATCH /api/worlds/{worldSlug}` and `{"configUrl":"/other/world.json"}`.
+Existing worlds have no background until configured. Register URLs after migration.
+Clients resolve tiles.path relative to the fetched document. Cross-origin hosts must allow CORS for both files.
 
-The creator can change the template with `PATCH /api/worlds/{worldSlug}`
-and `{ "tileUrl": "/other/{x}.{y}.gif" }`. List, detail, create and update
-responses include the public template. Use a root-relative path or an HTTP(S)
-URL containing `{x}` and `{y}`. Do not include secrets. Tiles cover 512 blocks
-at native zoom 17. The web clients use 17 for optional `{z}`, while GPUI can
-request lower zooms. World names and slugs cannot be changed.
 
 ## Coordinates
 

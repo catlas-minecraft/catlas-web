@@ -76,7 +76,6 @@ describe("editor snapshots", () => {
     document.body.append(root);
     editor = new CatlasEditor(root, {
       worldSlug: "test",
-      tileUrl: "/tiles/{x}.{y}.gif",
       featureRegistry: registry,
     });
     overlay = root.querySelector("svg")!;

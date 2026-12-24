@@ -1,3 +1,4 @@
+import { loadTiles } from "@catlas/api-client";
 import { useEffect, useRef, useState } from "react";
 import { useBlocker } from "@tanstack/react-router";
 import type { Layout } from "react-resizable-panels";
@@ -114,6 +115,8 @@ export function EditorWorkspace({
   readonly onNavigateWorld: (slug: string) => void;
   readonly onNavigateHome: () => void;
 }) {
+  const [configError, setConfigError] = useState(false);
+  const [retry, setRetry] = useState(0);
   const mapRef = useRef<HTMLDivElement>(null);
   const [editor, setEditor] = useState<CatlasEditor | null>(null);
   const [defaultLayout] = useState(readStoredLayout);
@@ -124,13 +127,28 @@ export function EditorWorkspace({
 
   useEffect(() => {
     if (!mapRef.current) return;
-    const nextEditor = new CatlasEditor(mapRef.current, { worldSlug, tileUrl: world.tileUrl });
+    const nextEditor = new CatlasEditor(mapRef.current, { worldSlug });
     setEditor(nextEditor);
     return () => {
       setEditor(null);
       nextEditor.dispose();
     };
-  }, [worldSlug, world.tileUrl]);
+  }, [worldSlug]);
+  useEffect(() => {
+    setConfigError(false);
+    if (!editor) return;
+    editor.setTiles(undefined);
+    if (!world.configUrl) return;
+    const controller = new AbortController();
+    void loadTiles(world.configUrl, controller.signal)
+      .then((tiles) => {
+        if (!controller.signal.aborted) editor.setTiles(tiles);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setConfigError(true);
+      });
+    return () => controller.abort();
+  }, [editor, world.configUrl, retry]);
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {
@@ -247,6 +265,14 @@ export function EditorWorkspace({
                     />
                   </ContextMenuTrigger>
                   <EditorMapOverlays editor={editor} />
+                  {configError && (
+                    <button
+                      className="absolute top-2 left-2 z-50 bg-background p-2"
+                      onClick={() => setRetry((n) => n + 1)}
+                    >
+                      World config failed. Retry
+                    </button>
+                  )}
                 </div>
               </ContextMenu>
               {changesetPanel.open && changesetPanelMode === "overlay" && editor ? (

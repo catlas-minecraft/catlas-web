@@ -1,15 +1,16 @@
 use super::*;
 use catlas_core::Entity as FeatureEntity;
-use gpui::{Div, KeyDownEvent, MouseButton, MouseMoveEvent, SharedString, div, px, rgb};
+use gpui::{Anchor, Div, KeyDownEvent, MouseButton, MouseMoveEvent, SharedString, div, px, rgb};
 
 use gpui_kit::{
     assets::IconName as I,
     component::{
         Theme as KitTheme, ThemeMode,
         button::{Button, ButtonVariants},
+        menu::{DropdownMenu, PopupMenuItem},
     },
 };
-gpui_kit::assets::icon_assets!(pub(super) Icons, [Map, MapPin, MousePointer2, Pentagon, Route, Plus, Minus, RefreshCw, Undo2, Redo2, Layers, Clock, Sun, Moon, ArrowRight, Compass, PanelRight, Check, Trash]);
+gpui_kit::assets::icon_assets!(pub(super) Icons, [Map, MapPin, MousePointer2, Pentagon, Route, Plus, Minus, RefreshCw, Undo2, Redo2, Layers, Clock, Sun, Moon, ArrowRight, Compass, PanelRight, Check, Trash, UserRoundCheck, UserRound, LogOut]);
 
 pub(super) fn apply_theme(light: bool, cx: &mut App) {
     KitTheme::change(
@@ -27,6 +28,10 @@ pub(super) fn apply_theme(light: bool, cx: &mut App) {
         kit.colors.button_primary_foreground = rgb(if light { 0xffffff } else { 0x0d3027 }).into();
         kit.colors.button_primary_hover = rgb(if light { 0x086853 } else { 0x95f1cf }).into();
         kit.colors.button_primary_active = rgb(if light { 0x065644 } else { 0x50cfa5 }).into();
+        kit.colors.popover = rgb(t.panel).into();
+        kit.colors.popover_foreground = rgb(t.text).into();
+        kit.colors.border = rgb(t.line).into();
+        kit.colors.muted_foreground = rgb(t.muted).into();
     });
 }
 
@@ -112,79 +117,79 @@ impl WorldForm {
             .size_full()
             .overflow_y_scroll()
             .child(
-            div().flex().justify_center().p_4().child(
-                col()
-                    .w_full()
-                    .max_w(px(580.))
-                    .gap_5()
-                    .p_6()
-                    .rounded_xl()
-                    .bg(rgb(t.panel))
-                    .child(label(t, "CATLAS   /   WORLDS"))
-                    .child(
-                        div()
-                            .text_2xl()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child("Create world"),
-                    )
-                    .child(field("World name", &self.name, "Up to 128 characters."))
-                    .child(field(
-                        "World slug",
-                        &self.slug,
-                        "Lowercase letters, numbers and hyphens. Leave blank to use the name.",
-                    ))
-                    .child(field(
-                        "Tile URL (optional)",
-                        &self.tiles,
-                        "Use {x} and {y}, with optional {z}. Leave blank for the default tiles.",
-                    ))
-                    .when(!app.status.is_empty(), |d| {
-                        d.child(
+                div().flex().justify_center().p_4().child(
+                    col()
+                        .w_full()
+                        .max_w(px(580.))
+                        .gap_5()
+                        .p_6()
+                        .rounded_xl()
+                        .bg(rgb(t.panel))
+                        .child(label(t, "CATLAS   /   WORLDS"))
+                        .child(
                             div()
-                                .text_color(rgb(if app.light { 0xad2537 } else { 0xff968b }))
-                                .child(app.status.clone()),
+                                .text_2xl()
+                                .font_weight(gpui::FontWeight::SEMIBOLD)
+                                .child("Create world"),
                         )
-                    })
-                    .child(
-                        row()
-                            .flex_wrap()
-                            .justify_end()
-                            .child(button(cx, t, "Cancel", false, |s, _| {
-                                s.world_form = None;
-                                s.status.clear()
-                            }))
-                            .child(
-                                button(
-                                    cx,
-                                    t,
-                                    if app.busy {
-                                        "Creating…"
-                                    } else {
-                                        "Create world"
-                                    },
-                                    true,
-                                    |s, cx| {
-                                        let Some(f) = &s.world_form else { return };
-                                        let value = |field: &gpui::Entity<InputState>| {
-                                            field.read(cx).value().trim().to_owned()
-                                        };
-                                        let name = value(&f.name);
-                                        let mut slug = value(&f.slug);
-                                        if slug.is_empty() {
-                                            slug = name
-                                                .to_lowercase()
-                                                .split_whitespace()
-                                                .collect::<Vec<_>>()
-                                                .join("-");
-                                        }
-                                        s.create(name, slug, value(&f.tiles), cx);
-                                    },
-                                )
-                                .icon(I::Plus),
-                            ),
-                    ),
-            ),
-        )
+                        .child(field("World name", &self.name, "Up to 128 characters."))
+                        .child(field(
+                            "World slug",
+                            &self.slug,
+                            "Lowercase letters, numbers and hyphens. Leave blank to use the name.",
+                        ))
+                        .child(field(
+                            "Config URL",
+                            &self.tiles,
+                            "Required URL or path to world.json.",
+                        ))
+                        .when(!app.status.is_empty(), |d| {
+                            d.child(
+                                div()
+                                    .text_color(rgb(if app.light { 0xad2537 } else { 0xff968b }))
+                                    .child(app.status.clone()),
+                            )
+                        })
+                        .child(
+                            row()
+                                .flex_wrap()
+                                .justify_end()
+                                .child(button(cx, t, "Cancel", false, |s, _| {
+                                    s.world_form = None;
+                                    s.status.clear()
+                                }))
+                                .child(
+                                    button(
+                                        cx,
+                                        t,
+                                        if app.busy {
+                                            "Creating…"
+                                        } else {
+                                            "Create world"
+                                        },
+                                        true,
+                                        |s, cx| {
+                                            let Some(f) = &s.world_form else { return };
+                                            let value = |field: &gpui::Entity<InputState>| {
+                                                field.read(cx).value().trim().to_owned()
+                                            };
+                                            let name = value(&f.name);
+                                            let mut slug = value(&f.slug);
+                                            if slug.is_empty() {
+                                                slug = name
+                                                    .to_lowercase()
+                                                    .split_whitespace()
+                                                    .collect::<Vec<_>>()
+                                                    .join("-");
+                                            }
+                                            s.create(name, slug, value(&f.tiles), cx);
+                                        },
+                                    )
+                                    .icon(I::Plus),
+                                ),
+                        ),
+                ),
+            )
     }
 }
 impl Catlas {
@@ -207,12 +212,46 @@ impl Catlas {
             .icon(if self.light { I::Moon } else { I::Sun }),
         );
         if let Some(name) = &self.user {
-            controls =
-                controls
-                    .child(name.clone())
-                    .child(button(cx, t, "Sign out", false, |s, cx| {
-                        s.session(None, cx)
-                    }))
+            let name = name.clone();
+            let busy = self.busy;
+            let entity = cx.entity().downgrade();
+            controls = controls.child(
+                Button::new("account-menu")
+                    .icon(I::UserRoundCheck)
+                    .w(px(36.))
+                    .h(px(36.))
+                    .ghost()
+                    .bg(rgb(t.control))
+                    .tooltip(format!("Signed in as {name}"))
+                    .accessibility_label(format!("Account menu for {name}"))
+                    .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
+                        let entity = entity.clone();
+                        menu.min_w(px(224.))
+                            .max_w(px(280.))
+                            .accessibility_label(format!("Account menu for {name}"))
+                            .label("Signed in as")
+                            .item(
+                                PopupMenuItem::new(name.clone())
+                                    .icon(I::UserRound)
+                                    .disabled(true),
+                            )
+                            .separator()
+                            .item(
+                                PopupMenuItem::new("Sign out")
+                                    .icon(I::LogOut)
+                                    .danger()
+                                    .disabled(busy)
+                                    .on_click(move |_, _, cx| {
+                                        let _ = entity.update(cx, |s, cx| {
+                                            if !s.busy {
+                                                s.session(None, cx);
+                                                cx.notify();
+                                            }
+                                        });
+                                    }),
+                            )
+                    }),
+            );
         } else {
             if self.oidc {
                 controls = controls.child(button(cx, t, "Sign in", true, |s, _| s.login()))
@@ -258,7 +297,7 @@ impl Catlas {
                                 let form = WorldForm {
                                     name: field("My world"),
                                     slug: field("my-world"),
-                                    tiles: field("/tiles/my-world/{z}/{x}/{y}.png"),
+                                    tiles: field("/tiles/my-world/world.json"),
                                 };
                                 form.name.update(cx, |input, cx| input.focus(w, cx));
                                 s.world_form = Some(form);
@@ -448,7 +487,7 @@ impl Catlas {
                         }
                         if delta == 0. {
                             s.status.clear();
-                            s.map.update(cx, |m, cx| m.retry(cx));
+                            s.refresh_tile_layer(cx);
                             s.viewport(cx)
                         } else {
                             s.map

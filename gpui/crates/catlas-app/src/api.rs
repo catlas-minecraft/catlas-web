@@ -221,26 +221,22 @@ impl Catlas {
             return;
         }
         let mut body = json!({"name":name,"slug":slug});
-        if !tiles.is_empty() {
-            let url = tiles
-                .replace("{x}", "0")
-                .replace("{y}", "0")
-                .replace("{z}", "0");
+        {
+            let url = tiles.trim().to_owned();
             let valid_path = url.starts_with('/') && !url.starts_with("//");
             let valid_http = web_sys::Url::new(&url).is_ok_and(|u| {
                 matches!(u.protocol().as_str(), "http:" | "https:") && !u.host().is_empty()
             });
             if !(valid_path || valid_http)
                 || tiles.len() > 2048
-                || !tiles.contains("{x}")
-                || !tiles.contains("{y}")
                 || url.contains(['{', '}', '\\'])
                 || url.contains(char::is_whitespace)
             {
-                self.status="Enter an HTTP(S) URL or a path starting with /, including {x} and {y} (max 2048 bytes).".into();
+                self.status =
+                    "Enter an HTTP(S) URL or a path starting with / (max 2048 bytes).".into();
                 return;
             }
-            body["tileUrl"] = json!(tiles);
+            body["configUrl"] = json!(url);
         }
         self.status.clear();
         self.busy = true;
@@ -294,4 +290,29 @@ impl Catlas {
         })
         .detach()
     }
+}
+
+pub(super) async fn load_layer(url: &str) -> Result<TileLayer, String> {
+    let response: web_sys::Response = JsFuture::from(browser().fetch_with_str(url))
+        .await
+        .map_err(message)?
+        .dyn_into()
+        .map_err(message)?;
+    if !response.ok() {
+        return Err(format!("HTTP {}", response.status()));
+    }
+    let text = JsFuture::from(response.text().map_err(message)?)
+        .await
+        .map_err(message)?
+        .as_string()
+        .ok_or("Missing JSON")?;
+    let config: catlas_map::WorldConfig = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+    let mut layer = config.into_layer().map_err(str::to_owned)?;
+    let resolved =
+        web_sys::Url::new_with_base(&layer.template, &response.url()).map_err(message)?;
+    if !matches!(resolved.protocol().as_str(), "http:" | "https:") {
+        return Err("Invalid tile protocol".into());
+    }
+    layer.template = resolved.href().replace("%7B", "{").replace("%7D", "}");
+    Ok(layer)
 }

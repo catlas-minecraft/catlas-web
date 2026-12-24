@@ -6,11 +6,12 @@ export class TileCanvasLayer {
   readonly #context: CanvasRenderingContext2D;
   readonly #imageCache = new Map<string, HTMLImageElement>();
   readonly #root: HTMLDivElement;
-  readonly #tileUrl: string;
+  #tileUrl: string;
+  #size = TILE_WORLD_SIZE;
   #animationFrameId: number | null = null;
   #pendingTransform: d3.ZoomTransform | null = null;
 
-  constructor(root: HTMLDivElement, tileUrl: string) {
+  constructor(root: HTMLDivElement, tileUrl = "") {
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas 2D context is not available.");
@@ -19,8 +20,15 @@ export class TileCanvasLayer {
     this.#canvas = canvas;
     this.#context = context;
     this.#root = root;
-    this.#tileUrl = tileUrl.replaceAll("{z}", "17");
+    this.#tileUrl = tileUrl;
     this.resize();
+  }
+
+  configure(config: import("@catlas/api-client").TileConfig | undefined) {
+    for (const image of this.#imageCache.values()) image.onload = null;
+    this.#imageCache.clear();
+    this.#size = config?.size ?? TILE_WORLD_SIZE;
+    this.#tileUrl = config?.path.replaceAll("{z}", String(config.maxZoom)) ?? "";
   }
 
   resize() {
@@ -45,21 +53,22 @@ export class TileCanvasLayer {
     syncCanvas(this.#canvas, this.#context, size);
     this.#context.clearRect(0, 0, size.width, size.height);
 
+    if (!this.#tileUrl) return;
     // The editor scene uses world X to the right and world Z downward, so tile
     // indices use the same sign convention as the rendered scene.
     const [minSceneX, minSceneZ] = transform.invert([0, 0]);
     const [maxSceneX, maxSceneZ] = transform.invert([size.width, size.height]);
-    const minTileX = Math.floor(minSceneX / TILE_WORLD_SIZE);
-    const maxTileX = Math.ceil(maxSceneX / TILE_WORLD_SIZE);
-    const minTileY = Math.floor(minSceneZ / TILE_WORLD_SIZE);
-    const maxTileY = Math.ceil(maxSceneZ / TILE_WORLD_SIZE);
+    const minTileX = Math.floor(minSceneX / this.#size);
+    const maxTileX = Math.ceil(maxSceneX / this.#size);
+    const minTileY = Math.floor(minSceneZ / this.#size);
+    const maxTileY = Math.ceil(maxSceneZ / this.#size);
 
     for (let tileY = minTileY; tileY < maxTileY; tileY += 1) {
       for (let tileX = minTileX; tileX < maxTileX; tileX += 1) {
-        const left = transform.applyX(tileX * TILE_WORLD_SIZE);
-        const top = transform.applyY(tileY * TILE_WORLD_SIZE);
-        const right = transform.applyX((tileX + 1) * TILE_WORLD_SIZE);
-        const bottom = transform.applyY((tileY + 1) * TILE_WORLD_SIZE);
+        const left = transform.applyX(tileX * this.#size);
+        const top = transform.applyY(tileY * this.#size);
+        const right = transform.applyX((tileX + 1) * this.#size);
+        const bottom = transform.applyY((tileY + 1) * this.#size);
         const image = this.#loadTileImage(tileX, tileY);
 
         if (image.complete && image.naturalWidth > 0) {

@@ -18,7 +18,6 @@ const world = (slug: string): World => ({
   id: slug.length,
   slug,
   name: slug === "main" ? "Main world" : "Second world",
-  tileUrl: `/tiles/${slug}/{x}.{y}.gif`,
   createdAt: "2025-01-01T00:00:00Z",
   createdBy: { id: 1, userId: "tester", username: "Tester" },
 });
@@ -68,6 +67,7 @@ describe("viewer router", () => {
   test("selects the world requested by the initial URL", async () => {
     const { dispose, history, root } = await mount(fakeApi(), ["/?world=second"]);
 
+    await vi.waitFor(() => expect(root.querySelector('select[aria-label="World"]')).toBeTruthy());
     await settle();
 
     const worldSelect = root.querySelector<HTMLSelectElement>('select[aria-label="World"]');
