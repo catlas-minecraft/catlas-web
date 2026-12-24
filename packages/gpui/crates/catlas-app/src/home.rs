@@ -1,0 +1,1317 @@
+use super::{
+    Catlas,
+    ui::{Theme, col, label, row},
+};
+use gpui::{
+    AppContext as _, Bounds, BoxShadow, Context, Div, FontWeight, InteractiveElement,
+    ParentElement, PathBuilder, SharedString, Stateful, StatefulInteractiveElement, Styled,
+    Subscription, Window, canvas, div, fill, hsla, point, prelude::FluentBuilder, px, rgb, rgba,
+    size,
+};
+use gpui_kit::{
+    assets::IconName as I,
+    component::{
+        Disableable as _, Sizable as _,
+        button::{Button, ButtonVariants},
+        input::{Input, InputEvent, InputState},
+    },
+};
+use serde_json::Value;
+
+pub(super) struct HomeState {
+    pub(super) loading: bool,
+    pub(super) load_error: Option<String>,
+    search: gpui::Entity<InputState>,
+    _search_sub: Subscription,
+}
+
+impl HomeState {
+    pub(super) fn new(window: &mut Window, cx: &mut Context<Catlas>) -> Self {
+        let search = cx.new(|cx| InputState::new(window, cx).placeholder("Filter worlds…"));
+        let _search_sub = cx.subscribe_in(&search, window, |_, _, ev: &InputEvent, _, cx| {
+            if matches!(ev, InputEvent::Change) {
+                cx.notify();
+            }
+        });
+        Self {
+            loading: false,
+            load_error: None,
+            search,
+            _search_sub,
+        }
+    }
+}
+
+pub(super) struct WorldForm {
+    name: gpui::Entity<InputState>,
+    slug: gpui::Entity<InputState>,
+    tiles: gpui::Entity<InputState>,
+    _subs: Vec<Subscription>,
+}
+
+fn slugify(name: &str) -> String {
+    name.trim()
+        .to_lowercase()
+        .split_whitespace()
+        .collect::<Vec<_>>()
+        .join("-")
+}
+
+fn card_shadow(light: bool) -> Vec<BoxShadow> {
+    if light {
+        vec![
+            BoxShadow {
+                color: hsla(200. / 360., 0.25, 0.14, 0.06),
+                offset: point(px(0.), px(6.)),
+                blur_radius: px(16.),
+                spread_radius: px(-4.),
+                inset: false,
+            },
+            BoxShadow {
+                color: hsla(200. / 360., 0.25, 0.14, 0.04),
+                offset: point(px(0.), px(1.)),
+                blur_radius: px(3.),
+                spread_radius: px(0.),
+                inset: false,
+            },
+        ]
+    } else {
+        vec![BoxShadow {
+            color: hsla(0., 0., 0., 0.28),
+            offset: point(px(0.), px(8.)),
+            blur_radius: px(20.),
+            spread_radius: px(-6.),
+            inset: false,
+        }]
+    }
+}
+
+fn slug_hash(s: &str) -> u64 {
+    let mut h: u64 = 0xcbf29ce484222325;
+    for b in s.bytes() {
+        h ^= u64::from(b);
+        h = h.wrapping_mul(0x100000001b3);
+    }
+    h
+}
+
+/// Paints a deterministic, subtle cartographic vector graphic representing a world's map canvas.
+fn cartographic_canvas(seed: u64, light: bool, has_tiles: bool) -> impl gpui::IntoElement {
+    let bg_color = if light { 0xeff5f7 } else { 0x131920 };
+    let grid_color = if light { 0x16293212 } else { 0xe7eff712 };
+    let major_grid_color = if light { 0x1629321e } else { 0xe7eff71d };
+    let area_fill = if light {
+        if has_tiles { 0x0877611e } else { 0x4f667018 }
+    } else if has_tiles {
+        0x6ee5ba1c
+    } else {
+        0xa3b4c718
+    };
+    let area_stroke = if light {
+        if has_tiles { 0x08776166 } else { 0x4f667052 }
+    } else if has_tiles {
+        0x6ee5ba66
+    } else {
+        0xa3b4c74d
+    };
+    let route_primary = if light { 0x087761cc } else { 0x6ee5bacc };
+    let route_secondary = if light { 0x1f7ab899 } else { 0x67c4ff99 };
+    let node_ring = if light { 0x087761ff } else { 0x6ee5baff };
+    let node_core = if light { 0xffffffff } else { 0x131920ff };
+    let highlight_ring = if light { 0xd17b0fff } else { 0xffbc53ff };
+
+    canvas(
+        |_, _, _| (),
+        move |bounds: Bounds<gpui::Pixels>, _, window: &mut Window, _| {
+            let x0 = f32::from(bounds.origin.x);
+            let y0 = f32::from(bounds.origin.y);
+            let w = f32::from(bounds.size.width).max(1.);
+            let h = f32::from(bounds.size.height).max(1.);
+
+            window.paint_quad(fill(bounds, rgb(bg_color)));
+
+            // Coordinate grid
+            let step = 24.0_f32;
+            let offset_x = ((seed % 17) as f32) + 8.;
+            let offset_y = (((seed >> 5) % 13) as f32) + 6.;
+            let mut gx = offset_x % step;
+            let mut idx = 0usize;
+            while gx < w {
+                let color = if idx.is_multiple_of(3) {
+                    major_grid_color
+                } else {
+                    grid_color
+                };
+                window.paint_quad(fill(
+                    Bounds::new(point(px(x0 + gx), px(y0)), size(px(1.), px(h))),
+                    rgba(color),
+                ));
+                gx += step;
+                idx += 1;
+            }
+            let mut gy = offset_y % step;
+            let mut row_idx = 0usize;
+            while gy < h {
+                let color = if row_idx.is_multiple_of(3) {
+                    major_grid_color
+                } else {
+                    grid_color
+                };
+                window.paint_quad(fill(
+                    Bounds::new(point(px(x0), px(y0 + gy)), size(px(w), px(1.))),
+                    rgba(color),
+                ));
+                gy += step;
+                row_idx += 1;
+            }
+
+            let pt = |u: f32, v: f32| point(px(x0 + u * w), px(y0 + v * h));
+            let variant = (seed % 6) as usize;
+
+            // Stylized area polygon
+            let poly: &[(f32, f32)] = match variant {
+                0 => &[(0.08, 0.24), (0.34, 0.16), (0.44, 0.56), (0.18, 0.72)],
+                1 => &[(0.54, 0.20), (0.86, 0.16), (0.92, 0.62), (0.64, 0.76)],
+                2 => &[(0.26, 0.18), (0.62, 0.26), (0.56, 0.72), (0.20, 0.64)],
+                3 => &[(0.10, 0.36), (0.38, 0.24), (0.48, 0.74), (0.14, 0.80)],
+                4 => &[(0.42, 0.16), (0.76, 0.22), (0.82, 0.66), (0.48, 0.74)],
+                _ => &[(0.18, 0.18), (0.52, 0.14), (0.60, 0.58), (0.24, 0.68)],
+            };
+            for solid in [true, false] {
+                let mut pb = if solid {
+                    PathBuilder::fill()
+                } else {
+                    PathBuilder::stroke(px(1.25))
+                };
+                pb.move_to(pt(poly[0].0, poly[0].1));
+                for &(u, v) in &poly[1..] {
+                    pb.line_to(pt(u, v));
+                }
+                pb.close();
+                if let Ok(path) = pb.build() {
+                    window.paint_path(path, rgba(if solid { area_fill } else { area_stroke }));
+                }
+            }
+
+            // Secondary route line (sky blue)
+            let secondary: &[(f32, f32)] = match variant {
+                0 => &[(0.04, 0.84), (0.32, 0.66), (0.64, 0.42), (0.96, 0.28)],
+                1 => &[(0.06, 0.34), (0.34, 0.50), (0.62, 0.36), (0.95, 0.74)],
+                2 => &[(0.05, 0.78), (0.36, 0.52), (0.70, 0.58), (0.96, 0.22)],
+                3 => &[(0.04, 0.24), (0.36, 0.44), (0.68, 0.72), (0.95, 0.56)],
+                4 => &[(0.05, 0.62), (0.30, 0.30), (0.64, 0.68), (0.96, 0.46)],
+                _ => &[(0.04, 0.52), (0.34, 0.76), (0.68, 0.34), (0.95, 0.44)],
+            };
+            let mut pb = PathBuilder::stroke(px(1.75));
+            pb.move_to(pt(secondary[0].0, secondary[0].1));
+            for &(u, v) in &secondary[1..] {
+                pb.line_to(pt(u, v));
+            }
+            if let Ok(path) = pb.build() {
+                window.paint_path(path, rgba(route_secondary));
+            }
+
+            // Primary route line (accent emerald)
+            let primary: &[(f32, f32)] = match variant {
+                0 => &[(0.14, 0.46), (0.42, 0.38), (0.66, 0.68), (0.90, 0.54)],
+                1 => &[(0.12, 0.74), (0.38, 0.46), (0.68, 0.54), (0.88, 0.30)],
+                2 => &[(0.10, 0.32), (0.44, 0.42), (0.62, 0.24), (0.88, 0.64)],
+                3 => &[(0.10, 0.68), (0.34, 0.52), (0.60, 0.28), (0.88, 0.38)],
+                4 => &[(0.12, 0.26), (0.46, 0.58), (0.72, 0.32), (0.90, 0.68)],
+                _ => &[(0.14, 0.64), (0.42, 0.32), (0.66, 0.60), (0.88, 0.26)],
+            };
+            let mut pb = PathBuilder::stroke(px(2.0));
+            pb.move_to(pt(primary[0].0, primary[0].1));
+            for &(u, v) in &primary[1..] {
+                pb.line_to(pt(u, v));
+            }
+            if let Ok(path) = pb.build() {
+                window.paint_path(path, rgba(route_primary));
+            }
+
+            // Vertex markers along the primary route
+            for (i, &(u, v)) in primary.iter().enumerate() {
+                let p = pt(u, v);
+                let is_focal = i == 1;
+                let outer_r = if is_focal { 5.0 } else { 3.5 };
+                let inner_r = if is_focal { 2.2 } else { 1.5 };
+                let ring_color = if is_focal { highlight_ring } else { node_ring };
+                window.paint_quad(
+                    fill(
+                        Bounds::new(
+                            p - point(px(outer_r), px(outer_r)),
+                            size(px(outer_r * 2.), px(outer_r * 2.)),
+                        ),
+                        rgba(ring_color),
+                    )
+                    .corner_radii(px(outer_r)),
+                );
+                window.paint_quad(
+                    fill(
+                        Bounds::new(
+                            p - point(px(inner_r), px(inner_r)),
+                            size(px(inner_r * 2.), px(inner_r * 2.)),
+                        ),
+                        rgba(node_core),
+                    )
+                    .corner_radii(px(inner_r)),
+                );
+            }
+        },
+    )
+    .size_full()
+}
+
+fn brand_mark(t: &'static Theme, light: bool) -> Div {
+    let badge_bg = if light { 0x0877611a } else { 0x6ee5ba1c };
+    let badge_border = if light { 0x08776138 } else { 0x6ee5ba38 };
+    row()
+        .gap_2p5()
+        .child(
+            div()
+                .w(px(28.))
+                .h(px(28.))
+                .rounded_lg()
+                .bg(rgba(badge_bg))
+                .border_1()
+                .border_color(rgba(badge_border))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(rgb(t.accent))
+                .child(I::Map),
+        )
+        .child(
+            div()
+                .text_base()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(rgb(t.text))
+                .child("Catlas"),
+        )
+}
+
+impl Catlas {
+    pub(super) fn open_world_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.user.is_none() {
+            self.status = "Sign in to create a world.".into();
+            cx.notify();
+            return;
+        }
+        self.status.clear();
+        let mut field = |hint| cx.new(|cx| InputState::new(window, cx).placeholder(hint));
+        let name = field("My world");
+        let slug = field("my-world");
+        let tiles = field("/tiles/my-world/world.json");
+        let subs = vec![
+            cx.subscribe_in(&name, window, |_, _, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
+            cx.subscribe_in(&slug, window, |_, _, ev: &InputEvent, _, cx| {
+                if matches!(ev, InputEvent::Change) {
+                    cx.notify();
+                }
+            }),
+        ];
+        name.update(cx, |input, cx| input.focus(window, cx));
+        self.world_form = Some(WorldForm {
+            name,
+            slug,
+            tiles,
+            _subs: subs,
+        });
+        cx.notify();
+    }
+
+    fn render_home_header(
+        &self,
+        compact: bool,
+        back_to_worlds: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let t = self.theme();
+        let left: Div = if back_to_worlds {
+            row()
+                .gap_2()
+                .child(
+                    Button::new("form-back-home")
+                        .icon(I::ArrowLeft)
+                        .label("Worlds")
+                        .h(px(32.))
+                        .px_2p5()
+                        .ghost()
+                        .bg(rgb(t.control))
+                        .border_1()
+                        .border_color(rgb(t.line))
+                        .accessibility_label("Back to worlds")
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            if !s.busy {
+                                s.world_form = None;
+                                s.status.clear();
+                                cx.notify();
+                            }
+                        })),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(rgb(t.muted))
+                        .child(I::ChevronRight),
+                )
+                .child(
+                    div()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(t.text))
+                        .child("New world"),
+                )
+        } else {
+            brand_mark(t, self.light)
+        };
+
+        div()
+            .flex_none()
+            .w_full()
+            .bg(rgb(t.panel))
+            .border_b_1()
+            .border_color(rgb(t.line))
+            .flex()
+            .justify_center()
+            .child(
+                row()
+                    .w_full()
+                    .max_w(px(960.))
+                    .px(px(if compact { 16. } else { 24. }))
+                    .py_2p5()
+                    .min_h(px(56.))
+                    .flex_wrap()
+                    .justify_between()
+                    .child(left)
+                    .child(self.auth(!back_to_worlds, cx)),
+            )
+    }
+
+    pub(super) fn render_world_form(
+        &self,
+        form: &WorldForm,
+        width: f32,
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let t = self.theme();
+        let compact = width < 640.;
+        let name_val = form.name.read(cx).value().to_string();
+        let slug_val = form.slug.read(cx).value().trim().to_owned();
+        let preview_slug = if slug_val.is_empty() {
+            let derived = slugify(&name_val);
+            if derived.is_empty() {
+                "my-world".to_owned()
+            } else {
+                derived
+            }
+        } else {
+            slug_val
+        };
+
+        let field = |title: &'static str, state: &gpui::Entity<InputState>, hint: SharedString| {
+            col()
+                .gap_1p5()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .text_color(rgb(t.text))
+                        .child(title),
+                )
+                .child(Input::new(state).disabled(self.busy))
+                .child(label(t, hint))
+        };
+
+        let badge_bg = if self.light { 0x0877611a } else { 0x6ee5ba1c };
+        let badge_border = if self.light { 0x08776138 } else { 0x6ee5ba38 };
+        let err_bg = if self.light { 0xad253712 } else { 0xff968b18 };
+        let err_border = if self.light { 0xad253744 } else { 0xff968b44 };
+        let err_text = if self.light { 0x991b2c } else { 0xffa69c };
+
+        col()
+            .size_full()
+            .gap_0()
+            .child(self.render_home_header(compact, true, cx))
+            .child(
+                div()
+                    .id("create-world")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .items_start()
+                    .justify_center()
+                    .px(px(if compact { 16. } else { 24. }))
+                    .py(px(if compact { 20. } else { 36. }))
+                    .child(
+                        col()
+                            .w_full()
+                            .max_w(px(560.))
+                            .gap_0()
+                            .rounded_2xl()
+                            .bg(rgb(t.panel))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .shadow(card_shadow(self.light))
+                            .overflow_hidden()
+                            .child(
+                                row()
+                                    .gap_3p5()
+                                    .p_6()
+                                    .border_b_1()
+                                    .border_color(rgb(t.line))
+                                    .child(
+                                        div()
+                                            .w(px(40.))
+                                            .h(px(40.))
+                                            .flex_none()
+                                            .rounded_xl()
+                                            .bg(rgba(badge_bg))
+                                            .border_1()
+                                            .border_color(rgba(badge_border))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .text_color(rgb(t.accent))
+                                            .text_lg()
+                                            .child(I::Map),
+                                    )
+                                    .child(
+                                        col()
+                                            .gap_0p5()
+                                            .min_w_0()
+                                            .child(
+                                                div()
+                                                    .text_xl()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(rgb(t.text))
+                                                    .child("Create world"),
+                                            )
+                                            .child(label(
+                                                t,
+                                                "Set up a world namespace and connect its tile manifest.",
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                col()
+                                    .p_6()
+                                    .gap_5()
+                                    .child(field(
+                                        "World name",
+                                        &form.name,
+                                        "Display name shown in the workspace (up to 128 characters).".into(),
+                                    ))
+                                    .child(field(
+                                        "World slug",
+                                        &form.slug,
+                                        format!(
+                                            "URL path: /worlds/{preview_slug} · Lowercase letters, digits, and hyphens."
+                                        )
+                                        .into(),
+                                    ))
+                                    .child(field(
+                                        "Config URL",
+                                        &form.tiles,
+                                        "Required HTTP(S) URL or root-relative path to world.json.".into(),
+                                    ))
+                                    .when(!self.status.is_empty(), |d| {
+                                        d.child(
+                                            div()
+                                                .px_3p5()
+                                                .py_2p5()
+                                                .rounded_lg()
+                                                .bg(rgba(err_bg))
+                                                .border_1()
+                                                .border_color(rgba(err_border))
+                                                .text_xs()
+                                                .text_color(rgb(err_text))
+                                                .child(self.status.clone()),
+                                        )
+                                    }),
+                            )
+                            .child(
+                                row()
+                                    .flex_wrap()
+                                    .justify_end()
+                                    .gap_2p5()
+                                    .px_6()
+                                    .py_4()
+                                    .bg(rgb(t.bg))
+                                    .border_t_1()
+                                    .border_color(rgb(t.line))
+                                    .child(
+                                        Button::new("Cancel")
+                                            .label("Cancel")
+                                            .h(px(36.))
+                                            .px_3p5()
+                                            .ghost()
+                                            .bg(rgb(t.panel))
+                                            .border_1()
+                                            .border_color(rgb(t.line))
+                                            .disabled(self.busy)
+                                            .on_click(cx.listener(|s, _, _, cx| {
+                                                if !s.busy {
+                                                    s.world_form = None;
+                                                    s.status.clear();
+                                                    cx.notify();
+                                                }
+                                            })),
+                                    )
+                                    .child(
+                                        Button::new("submit-world")
+                                            .primary()
+                                            .icon(I::Plus)
+                                            .label(if self.busy {
+                                                "Creating…"
+                                            } else {
+                                                "Create world"
+                                            })
+                                            .h(px(36.))
+                                            .px_4()
+                                            .disabled(self.busy)
+                                            .on_click(cx.listener(|s, _, _, cx| {
+                                                if s.busy {
+                                                    return;
+                                                }
+                                                let Some(f) = &s.world_form else { return };
+                                                let value = |field: &gpui::Entity<InputState>| {
+                                                    field.read(cx).value().trim().to_owned()
+                                                };
+                                                let name = value(&f.name);
+                                                let mut slug = value(&f.slug);
+                                                if slug.is_empty() {
+                                                    slug = slugify(&name);
+                                                }
+                                                s.create(name, slug, value(&f.tiles), cx);
+                                                cx.notify();
+                                            })),
+                                    ),
+                            ),
+                    ),
+            )
+    }
+
+    fn render_world_card(
+        &self,
+        w: &Value,
+        featured_horizontal: bool,
+        cx: &mut Context<Self>,
+    ) -> Stateful<Div> {
+        let t = self.theme();
+        let slug = w["slug"].as_str().unwrap_or_default().to_owned();
+        let name = w["name"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&slug)
+            .to_owned();
+        let has_tiles = w["configUrl"]
+            .as_str()
+            .is_some_and(|u| !u.trim().is_empty());
+        let creator = w["createdBy"]["username"]
+            .as_str()
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned);
+        let created_date = w["createdAt"]
+            .as_str()
+            .and_then(|s| s.get(..10))
+            .map(str::to_owned);
+
+        let seed = slug_hash(&slug);
+        let pill_bg = if self.light { 0xffffffe6 } else { 0x191e24e6 };
+        let card_hover_bg = if self.light { 0xf9fcfd } else { 0x1f262e };
+        let nav_slug = slug.clone();
+
+        let status_pill = row()
+            .gap_1()
+            .px_2()
+            .py_0p5()
+            .rounded_full()
+            .bg(rgba(pill_bg))
+            .border_1()
+            .border_color(rgb(t.line))
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(if has_tiles { t.accent } else { t.muted }))
+            .when(has_tiles, |r| r.child(I::Layers))
+            .child(if has_tiles { "Tiles" } else { "Vector only" });
+
+        let preview = div()
+            .relative()
+            .overflow_hidden()
+            .when(featured_horizontal, |d| {
+                d.w(px(264.))
+                    .h(px(144.))
+                    .flex_none()
+                    .border_r_1()
+                    .border_color(rgb(t.line))
+            })
+            .when(!featured_horizontal, |d| {
+                d.w_full().h(px(96.)).border_b_1().border_color(rgb(t.line))
+            })
+            .child(cartographic_canvas(seed, self.light, has_tiles))
+            .child(div().absolute().top_2p5().right_2p5().child(status_pill));
+
+        let open_pill = div()
+            .flex_none()
+            .h(px(32.))
+            .px_3()
+            .rounded_lg()
+            .bg(rgb(t.control))
+            .border_1()
+            .border_color(rgb(t.line))
+            .flex()
+            .items_center()
+            .gap_1p5()
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(rgb(t.text))
+            .child("Open")
+            .child(div().text_color(rgb(t.accent)).child(I::ArrowRight));
+
+        let has_meta = creator.is_some() || created_date.is_some();
+
+        let body = col()
+            .flex_1()
+            .min_w_0()
+            .when(featured_horizontal && !has_meta, |d| d.justify_center())
+            .when(!featured_horizontal || has_meta, |d| d.justify_between())
+            .gap_3()
+            .p(px(if featured_horizontal { 20. } else { 16. }))
+            .child(
+                row()
+                    .justify_between()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        col()
+                            .gap_1()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .truncate()
+                                    .when(featured_horizontal, |d| d.text_xl())
+                                    .when(!featured_horizontal, |d| d.text_base())
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.text))
+                                    .child(name),
+                            )
+                            .child(
+                                div()
+                                    .truncate()
+                                    .text_xs()
+                                    .text_color(rgb(t.muted))
+                                    .child(format!("/worlds/{slug}")),
+                            ),
+                    )
+                    .child(open_pill),
+            )
+            .when(has_meta, |d| {
+                d.child(
+                    row()
+                        .flex_wrap()
+                        .gap_3()
+                        .pt_2()
+                        .border_t_1()
+                        .border_color(rgb(t.line))
+                        .when_some(creator, |r, user| {
+                            r.child(
+                                row()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .text_color(rgb(t.muted))
+                                    .child(I::UserRound)
+                                    .child(user),
+                            )
+                        })
+                        .when_some(created_date, |r, date| {
+                            r.child(
+                                row()
+                                    .gap_1p5()
+                                    .text_xs()
+                                    .text_color(rgb(t.muted))
+                                    .child(I::Clock)
+                                    .child(date),
+                            )
+                        }),
+                )
+            });
+
+        div()
+            .id(SharedString::from(format!("world-card-{slug}")))
+            .flex()
+            .when(!featured_horizontal, |d| d.flex_col().flex_1())
+            .when(featured_horizontal, |d| d.w_full())
+            .min_w_0()
+            .rounded_2xl()
+            .bg(rgb(t.panel))
+            .border_1()
+            .border_color(rgb(t.line))
+            .shadow(card_shadow(self.light))
+            .overflow_hidden()
+            .cursor_pointer()
+            .hover(move |d| d.border_color(rgb(t.accent)).bg(rgb(card_hover_bg)))
+            .on_click(cx.listener(move |s, _, _, _| {
+                if !s.busy {
+                    s.navigate(&format!("/worlds/{nav_slug}"));
+                }
+            }))
+            .child(preview)
+            .child(body)
+    }
+
+    pub(super) fn render_home(&self, width: f32, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let compact = width < 680.;
+        let query = self.home.search.read(cx).value().trim().to_lowercase();
+        let show_search = self.worlds.len() >= 4 || !query.is_empty();
+
+        let filtered: Vec<&Value> = self
+            .worlds
+            .iter()
+            .filter(|w| {
+                if query.is_empty() {
+                    return true;
+                }
+                let slug = w["slug"].as_str().unwrap_or_default().to_lowercase();
+                let name = w["name"].as_str().unwrap_or_default().to_lowercase();
+                let creator = w["createdBy"]["username"]
+                    .as_str()
+                    .unwrap_or_default()
+                    .to_lowercase();
+                slug.contains(&query) || name.contains(&query) || creator.contains(&query)
+            })
+            .collect();
+
+        // Hero / Workspace title bar
+        let hero =
+            row()
+                .flex_wrap()
+                .justify_between()
+                .items_end()
+                .gap_4()
+                .child(
+                    col()
+                        .gap_1p5()
+                        .flex_1()
+                        .min_w(px(220.))
+                        .child(
+                            row()
+                                .gap_2()
+                                .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(rgb(t.accent)))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(t.muted))
+                                        .child("WORKSPACE"),
+                                ),
+                        )
+                        .child(
+                            row()
+                                .gap_2p5()
+                                .items_center()
+                                .child(
+                                    div()
+                                        .text_3xl()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(t.text))
+                                        .child("Worlds"),
+                                )
+                                .when(!self.worlds.is_empty(), |r| {
+                                    r.child(
+                                        div()
+                                            .px_2p5()
+                                            .py_0p5()
+                                            .rounded_full()
+                                            .bg(rgb(t.panel))
+                                            .border_1()
+                                            .border_color(rgb(t.line))
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(t.muted))
+                                            .child(self.worlds.len().to_string()),
+                                    )
+                                }),
+                        )
+                        .child(div().text_sm().text_color(rgb(t.muted)).child(
+                            "Select a world to edit map features, or create a new namespace.",
+                        )),
+                )
+                .child(
+                    row()
+                        .gap_2()
+                        .child(
+                            Button::new("refresh-worlds")
+                                .icon(I::RefreshCw)
+                                .w(px(36.))
+                                .h(px(36.))
+                                .ghost()
+                                .bg(rgb(t.panel))
+                                .border_1()
+                                .border_color(rgb(t.line))
+                                .disabled(self.busy || self.home.loading)
+                                .tooltip("Refresh worlds")
+                                .accessibility_label("Refresh worlds")
+                                .on_click(cx.listener(|s, _, _, cx| {
+                                    if !s.busy {
+                                        s.status.clear();
+                                        s.refresh(cx);
+                                    }
+                                })),
+                        )
+                        .child(
+                            Button::new("new-world")
+                                .primary()
+                                .icon(I::Plus)
+                                .label("Create world")
+                                .h(px(36.))
+                                .px_4()
+                                .on_click(cx.listener(|s, _, w, cx| {
+                                    s.open_world_form(w, cx);
+                                })),
+                        ),
+                );
+
+        let mut content = col()
+            .w_full()
+            .max_w(px(960.))
+            .gap_6()
+            .px(px(if compact { 16. } else { 24. }))
+            .pt(px(if compact { 24. } else { 40. }))
+            .pb_12()
+            .child(hero);
+
+        // Conditional inline notice / error banner
+        if !self.status.is_empty() {
+            let needs_signin = self.user.is_none() && self.oidc && self.status.contains("Sign in");
+            let notice_bg = if self.light { 0xd17b0f14 } else { 0xffbc5316 };
+            let notice_border = if self.light { 0xd17b0f48 } else { 0xffbc5344 };
+            let notice_fg = if self.light { 0x8a4f04 } else { 0xffd185 };
+            content = content.child(
+                row()
+                    .flex_wrap()
+                    .justify_between()
+                    .gap_3()
+                    .px_4()
+                    .py_3()
+                    .rounded_xl()
+                    .bg(rgba(notice_bg))
+                    .border_1()
+                    .border_color(rgba(notice_border))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w(px(180.))
+                            .text_sm()
+                            .text_color(rgb(notice_fg))
+                            .child(self.status.clone()),
+                    )
+                    .child(
+                        row()
+                            .gap_1p5()
+                            .when(needs_signin, |r| {
+                                r.child(
+                                    Button::new("notice-sign-in")
+                                        .label("Sign in")
+                                        .h(px(28.))
+                                        .px_2p5()
+                                        .primary()
+                                        .on_click(cx.listener(|s, _, _, cx| {
+                                            if !s.busy {
+                                                s.login();
+                                                cx.notify();
+                                            }
+                                        })),
+                                )
+                            })
+                            .child(
+                                Button::new("dismiss-status")
+                                    .icon(I::X)
+                                    .w(px(28.))
+                                    .h(px(28.))
+                                    .ghost()
+                                    .tooltip("Dismiss")
+                                    .accessibility_label("Dismiss message")
+                                    .on_click(cx.listener(|s, _, _, cx| {
+                                        s.status.clear();
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            );
+        }
+
+        // Progressive-disclosure world search bar (4+ worlds or active query)
+        if show_search {
+            let count_text = if query.is_empty() {
+                format!("{} worlds", self.worlds.len())
+            } else {
+                format!("{} of {} worlds", filtered.len(), self.worlds.len())
+            };
+            content = content.child(
+                row()
+                    .flex_wrap()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        div().w_full().max_w(px(340.)).child(
+                            Input::new(&self.home.search)
+                                .small()
+                                .cleanable(true)
+                                .prefix(div().text_color(rgb(t.muted)).child(I::Search)),
+                        ),
+                    )
+                    .child(label(t, count_text)),
+            );
+        }
+
+        // World cards or loading / error / empty state
+        if self.worlds.is_empty() {
+            let badge_bg = if self.light { 0x08776114 } else { 0x6ee5ba16 };
+            let badge_border = if self.light { 0x08776130 } else { 0x6ee5ba30 };
+            let empty_card = if self.home.loading {
+                col()
+                    .items_center()
+                    .gap_3()
+                    .py_12()
+                    .px_6()
+                    .rounded_2xl()
+                    .bg(rgb(t.panel))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .shadow(card_shadow(self.light))
+                    .child(
+                        div()
+                            .w(px(48.))
+                            .h(px(48.))
+                            .rounded_xl()
+                            .bg(rgb(t.control))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_xl()
+                            .text_color(rgb(t.muted))
+                            .child(I::Map),
+                    )
+                    .child(
+                        col()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.text))
+                                    .child("Loading worlds…"),
+                            )
+                            .child(label(t, "Connecting to the Catlas API.")),
+                    )
+            } else if let Some(err) = &self.home.load_error {
+                col()
+                    .items_center()
+                    .gap_4()
+                    .py_10()
+                    .px_6()
+                    .rounded_2xl()
+                    .bg(rgb(t.panel))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .shadow(card_shadow(self.light))
+                    .child(
+                        div()
+                            .w(px(48.))
+                            .h(px(48.))
+                            .rounded_xl()
+                            .bg(rgb(t.control))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_xl()
+                            .text_color(rgb(t.muted))
+                            .child(I::Map),
+                    )
+                    .child(
+                        col()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.text))
+                                    .child("Unable to load worlds"),
+                            )
+                            .child(
+                                div()
+                                    .max_w(px(460.))
+                                    .text_xs()
+                                    .text_color(rgb(t.muted))
+                                    .child(err.clone()),
+                            ),
+                    )
+                    .child(
+                        Button::new("retry-worlds")
+                            .icon(I::RefreshCw)
+                            .label("Retry")
+                            .h(px(36.))
+                            .px_4()
+                            .ghost()
+                            .bg(rgb(t.control))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if !s.busy {
+                                    s.status.clear();
+                                    s.refresh(cx);
+                                }
+                            })),
+                    )
+            } else {
+                col()
+                    .items_center()
+                    .gap_4()
+                    .py_12()
+                    .px_6()
+                    .rounded_2xl()
+                    .bg(rgb(t.panel))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .shadow(card_shadow(self.light))
+                    .child(
+                        div()
+                            .w(px(48.))
+                            .h(px(48.))
+                            .rounded_xl()
+                            .bg(rgba(badge_bg))
+                            .border_1()
+                            .border_color(rgba(badge_border))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_xl()
+                            .text_color(rgb(t.accent))
+                            .child(I::Map),
+                    )
+                    .child(
+                        col()
+                            .items_center()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.text))
+                                    .child("No worlds yet"),
+                            )
+                            .child(label(
+                                t,
+                                if self.user.is_some() {
+                                    "Create your first world to start mapping features."
+                                } else {
+                                    "Sign in to create a world, or explore the sample map below."
+                                },
+                            )),
+                    )
+                    .when(self.user.is_some(), |d| {
+                        d.child(
+                            Button::new("empty-create-world")
+                                .primary()
+                                .icon(I::Plus)
+                                .label("Create world")
+                                .h(px(36.))
+                                .px_4()
+                                .on_click(cx.listener(|s, _, w, cx| {
+                                    s.open_world_form(w, cx);
+                                })),
+                        )
+                    })
+            };
+            content = content.child(empty_card);
+        } else if filtered.is_empty() {
+            content = content.child(
+                col()
+                    .items_center()
+                    .gap_3()
+                    .py_10()
+                    .px_6()
+                    .rounded_2xl()
+                    .bg(rgb(t.panel))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .child(
+                        div()
+                            .text_base()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(t.text))
+                            .child(format!("No worlds matching \"{query}\"")),
+                    )
+                    .child(
+                        Button::new("clear-world-filter")
+                            .icon(I::X)
+                            .label("Clear filter")
+                            .h(px(36.))
+                            .px_3p5()
+                            .ghost()
+                            .bg(rgb(t.control))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .on_click(cx.listener(|s, _, w, cx| {
+                                s.home.search.update(cx, |input, cx| {
+                                    input.set_value("", w, cx);
+                                });
+                                cx.notify();
+                            })),
+                    ),
+            );
+        } else if filtered.len() == 1 && !compact {
+            content = content.child(self.render_world_card(filtered[0], true, cx));
+        } else if compact {
+            let mut list = col().gap_3();
+            for w in filtered {
+                list = list.child(self.render_world_card(w, false, cx));
+            }
+            content = content.child(list);
+        } else {
+            let mut grid = col().gap_4();
+            for pair in filtered.chunks(2) {
+                let mut r = div().flex().items_stretch().gap_4();
+                r = r.child(self.render_world_card(pair[0], false, cx));
+                if let Some(second) = pair.get(1) {
+                    r = r.child(self.render_world_card(second, false, cx));
+                } else {
+                    r = r.child(div().flex_1().min_w_0());
+                }
+                grid = grid.child(r);
+            }
+            content = content.child(grid);
+        }
+
+        // Sample map sandbox showcase card
+        let sample_badge_bg = if self.light { 0x08776114 } else { 0x6ee5ba16 };
+        let sample_badge_border = if self.light { 0x08776134 } else { 0x6ee5ba34 };
+        let sample_hover = if self.light { 0xf9fcfd } else { 0x1f262e };
+
+        let sample_card = div()
+            .id("sample-map-card")
+            .mt_2()
+            .p_5()
+            .rounded_2xl()
+            .bg(rgb(t.panel))
+            .border_1()
+            .border_color(rgb(t.line))
+            .shadow(card_shadow(self.light))
+            .flex()
+            .flex_wrap()
+            .items_center()
+            .justify_between()
+            .gap_4()
+            .cursor_pointer()
+            .hover(move |d| d.border_color(rgb(t.accent)).bg(rgb(sample_hover)))
+            .on_click(cx.listener(|s, _, _, _| {
+                if !s.busy {
+                    s.navigate("/sample");
+                }
+            }))
+            .child(
+                row()
+                    .gap_4()
+                    .flex_1()
+                    .min_w(px(220.))
+                    .child(
+                        div()
+                            .w(px(48.))
+                            .h(px(48.))
+                            .flex_none()
+                            .rounded_xl()
+                            .bg(rgba(sample_badge_bg))
+                            .border_1()
+                            .border_color(rgba(sample_badge_border))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_xl()
+                            .text_color(rgb(t.accent))
+                            .child(I::Compass),
+                    )
+                    .child(
+                        col()
+                            .gap_1()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                row()
+                                    .gap_2()
+                                    .child(
+                                        div()
+                                            .text_base()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(t.text))
+                                            .child("Sample map"),
+                                    )
+                                    .child(
+                                        div()
+                                            .px_2()
+                                            .py_0p5()
+                                            .rounded_full()
+                                            .bg(rgb(t.control))
+                                            .border_1()
+                                            .border_color(rgb(t.line))
+                                            .text_xs()
+                                            .text_color(rgb(t.muted))
+                                            .child("Sandbox"),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(rgb(t.muted))
+                                    .child("Pan, zoom, and try map interactions in your browser without signing in."),
+                            ),
+                    ),
+            )
+            .child(
+                Button::new("Explore")
+                    .icon(I::Compass)
+                    .label("Open sample")
+                    .h(px(36.))
+                    .px_3p5()
+                    .ghost()
+                    .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .on_click(cx.listener(|s, _, _, _| {
+                        if !s.busy {
+                            s.navigate("/sample");
+                        }
+                    })),
+            );
+
+        content = content.child(sample_card);
+
+        col()
+            .size_full()
+            .gap_0()
+            .child(self.render_home_header(compact, false, cx))
+            .child(
+                div()
+                    .id("worlds")
+                    .flex_1()
+                    .min_h_0()
+                    .overflow_y_scroll()
+                    .flex()
+                    .items_start()
+                    .justify_center()
+                    .child(content),
+            )
+    }
+}

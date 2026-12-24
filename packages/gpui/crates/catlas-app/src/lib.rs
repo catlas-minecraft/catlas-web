@@ -1,6 +1,7 @@
 #![cfg(target_arch = "wasm32")]
 mod api;
 mod editor;
+mod home;
 mod input;
 mod inspector;
 mod sample;
@@ -72,7 +73,8 @@ struct Catlas {
     coords: gpui::Entity<Coordinates>,
     focus: FocusHandle,
     input: Option<input::Input>,
-    world_form: Option<ui::WorldForm>,
+    home: home::HomeState,
+    world_form: Option<home::WorldForm>,
     inspector: inspector::InspectorState,
     locale: String,
     slug: String,
@@ -225,6 +227,7 @@ impl Catlas {
             coords: cx.new(|_| Coordinates(Point::default())),
             focus,
             input: None,
+            home: home::HomeState::new(window, cx),
             world_form: None,
             inspector: inspector::InspectorState::new(window, cx),
             locale: browser_locale(),

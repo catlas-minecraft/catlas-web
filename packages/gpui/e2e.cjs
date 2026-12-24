@@ -164,15 +164,15 @@ async function exercise(browser, backend, origin) {
     await wait(() => requests.includes("/worlds"));
     await frame();
     await capture("home");
-    await click(910, 138);
+    await click(965, 168);
     await capture("create");
     await page.keyboard.insertText("Test World");
     await frame();
-    await click(520, 295);
+    await click(580, 370);
     await page.keyboard.insertText("test-map");
     const configUrl = "/custom/world.json";
     {
-      await click(520, 406);
+      await click(580, 476);
       await page.keyboard.insertText(configUrl);
     }
     await frame();
@@ -182,7 +182,7 @@ async function exercise(browser, backend, origin) {
     await capture("mobile-form");
     await page.setViewportSize({ width: 1160, height: 730 });
     await frame();
-    await page.mouse.click(786, 484);
+    await page.mouse.click(768, 576);
     await wait(() => created);
     assert.deepEqual(created, {
       name: "Test World",

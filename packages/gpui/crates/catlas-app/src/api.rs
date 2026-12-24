@@ -70,6 +70,11 @@ async fn publish(slug: String, comment: String, payload: Value) -> Result<Upload
 impl Catlas {
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         let slug = self.slug.clone();
+        if slug.is_empty() {
+            self.home.loading = true;
+            self.home.load_error = None;
+            cx.notify();
+        }
         cx.spawn(async move |this, cx| {
             let config = get("auth/config").await.unwrap_or_default();
             let session = get("auth/session").await.unwrap_or_default();
@@ -89,14 +94,25 @@ impl Catlas {
             ))
             .await;
             let _ = this.update(cx, |s, cx| {
+                if slug.is_empty() {
+                    s.home.loading = false;
+                }
                 match response {
                     Ok(data) => {
                         s.worlds = data.as_array().cloned().unwrap_or_else(|| vec![data]);
-                        if !slug.is_empty() && !s.catlast {
+                        if slug.is_empty() {
+                            s.home.load_error = None;
+                        } else if !s.catlast {
                             s.refresh_tile_layer(cx);
                         }
                     }
-                    Err(e) => s.status = e,
+                    Err(e) => {
+                        if slug.is_empty() {
+                            s.home.load_error = Some(e);
+                        } else {
+                            s.status = e;
+                        }
+                    }
                 }
                 cx.notify()
             });

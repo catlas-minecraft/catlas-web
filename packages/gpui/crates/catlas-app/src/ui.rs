@@ -163,107 +163,11 @@ pub(super) fn button(
         }
     }))
 }
-use gpui_kit::component::input::{Input, InputState};
-pub(super) struct WorldForm {
-    name: gpui::Entity<InputState>,
-    slug: gpui::Entity<InputState>,
-    tiles: gpui::Entity<InputState>,
-}
-impl WorldForm {
-    fn render(&self, app: &Catlas, cx: &mut Context<Catlas>) -> gpui::Stateful<Div> {
-        let t = app.theme();
-        let field = |title: &'static str, state: &gpui::Entity<InputState>, hint: &'static str| {
-            col()
-                .gap_2()
-                .child(div().font_weight(gpui::FontWeight::SEMIBOLD).child(title))
-                .child(Input::new(state).disabled(app.busy))
-                .child(label(t, hint))
-        };
-        div()
-            .id("create-world")
-            .size_full()
-            .overflow_y_scroll()
-            .child(
-                div().flex().justify_center().p_4().child(
-                    col()
-                        .w_full()
-                        .max_w(px(580.))
-                        .gap_5()
-                        .p_6()
-                        .rounded_xl()
-                        .bg(rgb(t.panel))
-                        .child(label(t, "CATLAS   /   WORLDS"))
-                        .child(
-                            div()
-                                .text_2xl()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .child("Create world"),
-                        )
-                        .child(field("World name", &self.name, "Up to 128 characters."))
-                        .child(field(
-                            "World slug",
-                            &self.slug,
-                            "Lowercase letters, numbers and hyphens. Leave blank to use the name.",
-                        ))
-                        .child(field(
-                            "Config URL",
-                            &self.tiles,
-                            "Required URL or path to world.json.",
-                        ))
-                        .when(!app.status.is_empty(), |d| {
-                            d.child(
-                                div()
-                                    .text_color(rgb(if app.light { 0xad2537 } else { 0xff968b }))
-                                    .child(app.status.clone()),
-                            )
-                        })
-                        .child(
-                            row()
-                                .flex_wrap()
-                                .justify_end()
-                                .child(button(cx, t, "Cancel", false, |s, _| {
-                                    s.world_form = None;
-                                    s.status.clear()
-                                }))
-                                .child(
-                                    button(
-                                        cx,
-                                        t,
-                                        if app.busy {
-                                            "Creating…"
-                                        } else {
-                                            "Create world"
-                                        },
-                                        true,
-                                        |s, cx| {
-                                            let Some(f) = &s.world_form else { return };
-                                            let value = |field: &gpui::Entity<InputState>| {
-                                                field.read(cx).value().trim().to_owned()
-                                            };
-                                            let name = value(&f.name);
-                                            let mut slug = value(&f.slug);
-                                            if slug.is_empty() {
-                                                slug = name
-                                                    .to_lowercase()
-                                                    .split_whitespace()
-                                                    .collect::<Vec<_>>()
-                                                    .join("-");
-                                            }
-                                            s.create(name, slug, value(&f.tiles), cx);
-                                        },
-                                    )
-                                    .icon(I::Plus),
-                                ),
-                        ),
-                ),
-            )
-    }
-}
 impl Catlas {
     pub(super) fn theme(&self) -> &'static Theme {
         if self.light { &LIGHT } else { &DARK }
     }
-    fn auth(&self, primary_signin: bool, cx: &mut Context<Self>) -> Div {
+    pub(super) fn auth(&self, primary_signin: bool, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let theme_label = if self.light {
             "Switch to dark theme"
@@ -370,167 +274,6 @@ impl Catlas {
             }
         }
         controls
-    }
-    fn home(&self, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let mut cards = col().w_full().max_w(px(800.)).gap_3().pt_8().pb_8().child(
-            row()
-                .flex_wrap()
-                .justify_between()
-                .mb_3()
-                .child(
-                    col().gap_1().child(label(t, "WORKSPACE")).child(
-                        div()
-                            .text_3xl()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child("Worlds"),
-                    ),
-                )
-                .child(
-                    Button::new("new-world")
-                        .primary()
-                        .icon(I::Plus)
-                        .label("Create world")
-                        .h(px(36.))
-                        .on_click(cx.listener(|s, _, w, cx| {
-                            if s.user.is_none() {
-                                s.status = "Sign in to create a world.".into();
-                            } else {
-                                s.status.clear();
-                                let mut field =
-                                    |hint| cx.new(|cx| InputState::new(w, cx).placeholder(hint));
-                                let form = WorldForm {
-                                    name: field("My world"),
-                                    slug: field("my-world"),
-                                    tiles: field("/tiles/my-world/world.json"),
-                                };
-                                form.name.update(cx, |input, cx| input.focus(w, cx));
-                                s.world_form = Some(form);
-                            }
-                            cx.notify()
-                        })),
-                ),
-        );
-        for w in &self.worlds {
-            let slug = w["slug"].as_str().unwrap_or_default().to_owned();
-            let name = w["name"].as_str().unwrap_or(&slug).to_owned();
-            cards = cards.child(
-                row()
-                    .p_4()
-                    .gap_4()
-                    .bg(rgb(t.panel))
-                    .border_1()
-                    .border_color(rgb(t.line))
-                    .rounded_xl()
-                    .child(
-                        div()
-                            .rounded_lg()
-                            .p_3()
-                            .bg(rgb(t.control))
-                            .text_color(rgb(t.accent))
-                            .text_xl()
-                            .child(I::Map),
-                    )
-                    .child(
-                        col()
-                            .gap_1()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_lg()
-                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                    .child(name),
-                            )
-                            .child(label(t, format!("/{slug}")).truncate()),
-                    )
-                    .child(
-                        button(cx, t, format!("open-{slug}"), false, move |s, _| {
-                            s.navigate(&format!("/worlds/{slug}"))
-                        })
-                        .label("Open")
-                        .icon(I::ArrowRight),
-                    ),
-            );
-        }
-        if self.worlds.is_empty() {
-            cards = cards.child(
-                col()
-                    .items_center()
-                    .py_8()
-                    .gap_4()
-                    .rounded_xl()
-                    .bg(rgb(t.panel))
-                    .child(div().text_3xl().text_color(rgb(t.muted)).child(I::Map))
-                    .child(if self.busy {
-                        "Loading worlds…"
-                    } else {
-                        "No worlds loaded"
-                    })
-                    .when(!self.busy, |d| {
-                        d.child(
-                            button(cx, t, "Retry", false, |s, cx| s.refresh(cx)).icon(I::RefreshCw),
-                        )
-                    }),
-            );
-        }
-        cards = cards.child(label(t, self.status.clone())).child(
-            row()
-                .flex_wrap()
-                .justify_between()
-                .mt_4()
-                .p_5()
-                .rounded_xl()
-                .bg(rgb(t.control))
-                .child(
-                    col()
-                        .gap_1()
-                        .child(
-                            div()
-                                .font_weight(gpui::FontWeight::SEMIBOLD)
-                                .child("Sample map"),
-                        )
-                        .child(label(t, "Explore the map without signing in.")),
-                )
-                .child(
-                    button(cx, t, "Explore", false, |s, _| s.navigate("/sample"))
-                        .icon(I::Compass)
-                        .outline(),
-                ),
-        );
-        col()
-            .size_full()
-            .gap_0()
-            .child(
-                row()
-                    .px_6()
-                    .py_2p5()
-                    .min_h(px(52.))
-                    .flex_wrap()
-                    .bg(rgb(t.panel))
-                    .border_b_1()
-                    .border_color(rgb(t.line))
-                    .justify_between()
-                    .child(
-                        row()
-                            .child(div().text_color(rgb(t.accent)).child(I::Map))
-                            .text_base()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child("Catlas"),
-                    )
-                    .child(self.auth(true, cx)),
-            )
-            .child(
-                div()
-                    .id("worlds")
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .flex()
-                    .justify_center()
-                    .px_6()
-                    .child(cards),
-            )
     }
     pub(super) fn command(&mut self, key: &str, cx: &mut Context<Self>) {
         if self.busy {
@@ -1088,11 +831,11 @@ impl Render for Catlas {
                         ),
                 )
         } else if let Some(form) = &self.world_form {
-            div().size_full().child(form.render(self, cx))
+            self.render_world_form(form, window.viewport_size().width.into(), cx)
         } else if self.sample {
             div().size_full().child(self.map.clone())
         } else if self.slug.is_empty() {
-            self.home(cx)
+            self.render_home(window.viewport_size().width.into(), cx)
         } else {
             self.sync_inspector(window, cx);
             self.workspace(window.viewport_size().width.into(), cx)
@@ -1118,6 +861,14 @@ impl Render for Catlas {
                 if w.has_focused_input(cx) {
                     if e.keystroke.key == "escape" {
                         s.focus.focus(w, cx);
+                        cx.notify();
+                    }
+                    return;
+                }
+                if s.world_form.is_some() {
+                    if e.keystroke.key == "escape" && !s.busy {
+                        s.world_form = None;
+                        s.status.clear();
                         cx.notify();
                     }
                     return;
