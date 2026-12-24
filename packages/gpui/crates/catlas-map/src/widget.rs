@@ -18,6 +18,8 @@ use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageBitmap};
 extern "C" {
     #[wasm_bindgen(js_namespace = Date, js_name = now)]
     fn now_ms() -> f64;
+    #[wasm_bindgen(js_namespace = Date, js_name = parse)]
+    fn parse_date_ms(s: &str) -> f64;
 }
 
 struct RasterTile {
@@ -46,23 +48,42 @@ async fn load(template: &str, url: &str, reload: bool) -> Result<RasterTile, JsV
     init.set_headers_headers(&headers);
     init.set_credentials(RequestCredentials::Omit);
     init.set_cache(RequestCache::NoStore);
+    let started = now_ms();
     let response: Response = JsFuture::from(window.fetch_with_str_and_init(url, &init))
         .await?
         .dyn_into()?;
+    let now = now_ms();
     let headers = response.headers();
-    // With no worker and no origin policy, retain the existing decoded tile defaults.
-    let fallback = if headers.has("Cache-Control")? || headers.has("Expires")? {
-        0.
-    } else if response.status() == 404 {
-        now_ms() + 900_000.
-    } else {
-        f64::INFINITY
-    };
-    let until = headers
+    let until = match headers
         .get("X-Catlas-Until")?
         .and_then(|s| s.parse::<f64>().ok())
         .filter(|v| v.is_finite())
-        .unwrap_or(fallback);
+    {
+        Some(until) => until,
+        None => {
+            let cache_control = headers.get("Cache-Control")?;
+            let expires_ms = headers.get("Expires")?.map(|s| {
+                let parsed = parse_date_ms(&s);
+                parsed.is_finite().then_some(parsed)
+            });
+            let date_ms = headers.get("Date")?.and_then(|s| {
+                let parsed = parse_date_ms(&s);
+                parsed.is_finite().then_some(parsed)
+            });
+            let age = headers.get("Age")?;
+            cache_deadline(
+                CacheHeaders {
+                    cache_control: cache_control.as_deref(),
+                    expires_ms,
+                    date_ms,
+                    age: age.as_deref(),
+                },
+                response.status(),
+                started,
+                now,
+            )
+        }
+    };
     if response.status() == 404 {
         return Ok(RasterTile {
             bitmap: None,

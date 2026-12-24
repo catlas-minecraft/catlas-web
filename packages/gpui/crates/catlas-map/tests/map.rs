@@ -130,3 +130,116 @@ fn world_config_layer() {
     assert!(config(2, 8).into_layer().is_err());
     assert!(config(1, 18).into_layer().is_err());
 }
+
+#[test]
+fn cache_deadline_matches_http_cache_policy() {
+    let started = 1_000_000.;
+    let now = 1_000_200.;
+
+    // Defaults with no cache headers
+    assert_eq!(
+        cache_deadline(CacheHeaders::default(), 200, started, now),
+        f64::INFINITY
+    );
+    assert_eq!(
+        cache_deadline(CacheHeaders::default(), 404, started, now),
+        now + 900_000.
+    );
+
+    // max-age takes precedence over Expires and s-maxage, with RFC 9111 Age correction
+    assert_eq!(
+        cache_deadline(
+            CacheHeaders {
+                cache_control: Some("public, max-age=120, s-maxage=1"),
+                expires_ms: Some(Some(0.)),
+                date_ms: None,
+                age: Some("30"),
+            },
+            200,
+            started,
+            now,
+        ),
+        now + 120_000. - (30_000. + 200.)
+    );
+
+    // Quoted max-age and comma inside quoted directive value
+    assert_eq!(
+        cache_deadline(
+            CacheHeaders {
+                cache_control: Some("foo=\"a, b\", max-age=\"14400\""),
+                ..Default::default()
+            },
+            200,
+            started,
+            now,
+        ),
+        now + 14_400_000. - 200.
+    );
+
+    // Date correction on 404 with max-age
+    assert_eq!(
+        cache_deadline(
+            CacheHeaders {
+                cache_control: Some("max-age=300"),
+                date_ms: Some(now - 60_000.),
+                ..Default::default()
+            },
+            404,
+            started,
+            now,
+        ),
+        now + 240_000.
+    );
+
+    // Expires without Cache-Control
+    assert_eq!(
+        cache_deadline(
+            CacheHeaders {
+                expires_ms: Some(Some(now + 120_000.)),
+                ..Default::default()
+            },
+            200,
+            started,
+            now,
+        ),
+        now + 120_000. - 200.
+    );
+
+    // Invalid Expires header expires immediately
+    assert_eq!(
+        cache_deadline(
+            CacheHeaders {
+                expires_ms: Some(None),
+                ..Default::default()
+            },
+            200,
+            started,
+            now,
+        ),
+        0.
+    );
+
+    // Non-reusable or malformed Cache-Control directives expire immediately
+    for cc in [
+        "no-cache",
+        "no-cache=\"Set-Cookie, ETag\", max-age=300",
+        "no-store",
+        "private, max-age=300",
+        "max-age=abc",
+        "max-age=10, max-age=20",
+    ] {
+        assert_eq!(
+            cache_deadline(
+                CacheHeaders {
+                    cache_control: Some(cc),
+                    ..Default::default()
+                },
+                200,
+                started,
+                now,
+            ),
+            0.,
+            "directive: {cc}"
+        );
+    }
+}

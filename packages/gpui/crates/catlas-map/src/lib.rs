@@ -4,6 +4,8 @@ use rstar::{
     primitives::{GeomWithData, Rectangle},
 };
 use std::ops::{Add, Mul, RangeInclusive, Sub};
+mod cache;
+pub use cache::{CacheHeaders, cache_deadline};
 #[cfg(target_arch = "wasm32")]
 mod widget;
 #[cfg(target_arch = "wasm32")]
