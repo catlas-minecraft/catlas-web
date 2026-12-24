@@ -24,12 +24,6 @@ cargo install wasm-bindgen-cli --locked --version 0.2.130
 vp install
 ```
 
-### Catlast の公開タイル
-
-`vp run gpui:dev` を実行し、[Catlast を使う編集画面](http://127.0.0.1:5173/worlds/world?tiles=catlast) または [API 不要のサンプル](http://127.0.0.1:5173/sample?tiles=catlast) を開きます。ローカルでのタイル生成は不要です。
-
-開発サーバーとプレビューは `/catlas/tiles/{worldSlug}/world.json` とその設定が指定するタイル `/catlas/tiles/{worldSlug}/{z}/{x}/{y}.gif` を同じパスの `https://catlast.tsutori.ngo` に転送します。例えば [world の z10、X=-1、Z=-1](https://catlast.tsutori.ngo/catlas/tiles/world/10/-1/-1.gif) です。API の接続先は変わりません。地形や配信範囲が異なるため、公開側の欠損部分にローカル画像を補う処理は行いません。
-
 ### タイルキャッシュ
 
 Vite は `web/tile-worker.ts?worker&url` を通じてモジュール形式の Service Worker をビルドします。本番では `/tile-worker.js` を HTTPS で JavaScript として配信してください。開発時は localhost または 127.0.0.1 を使います。
@@ -73,31 +67,16 @@ CLI と Paper が出力する設定の例です。
 
 ## 配信と設定
 
-静的ビルドで Catlast を使う場合は、配信サーバーでも `/catlas/tiles/` を同一オリジンで中継します。Nginx の設定例です。
-
-```nginx
-location /catlas/tiles/ {
-    limit_except GET { deny all; }
-    proxy_pass https://catlast.tsutori.ngo;
-    proxy_ssl_server_name on;
-    proxy_set_header Host catlast.tsutori.ngo;
-    proxy_set_header Cookie "";
-    proxy_set_header Authorization "";
-    proxy_set_header Referer "";
-    proxy_hide_header Set-Cookie;
-}
-```
-
 `vp run gpui:build` が出力する `packages/gpui/dist` を HTTPS で配信し、Wasm の MIME タイプを `application/wasm` にします。アプリの各ルートは index.html にフォールバックし、`/api` と `/tiles` は各サービスに転送します。ブラウザは WebGPU を優先し WebGL2 にフォールバックします。URL 末尾の `?webgl` で WebGL2 を指定できます。GPUI の WebPlatform をシングルスレッドで初期化し、ブラウザの日本語フォントを併用します。
 
-| 環境変数             | 既定値と用途                                                                           |
-| -------------------- | -------------------------------------------------------------------------------------- |
-| CATLAS_API_ORIGIN    | 開発用の API 転送先。既定は http://127.0.0.1:3000                                      |
-| CATLAS_TILE_ORIGIN   | 開発用のタイル転送先。/tiles 以下のパスをそのまま転送                                  |
-| CATLAS_TILE_DIR      | 開発用のローカル PNG ディレクトリ。直下に 17、16 などのズームディレクトリがあるもの    |
-| CATLAS_TILE_WORLD    | ローカル PNG に割り当てる slug。既定は world                                           |
-| CATLAS_TILE_TEMPLATE | サンプル用のテンプレート。既定は `/tiles/{worldSlug}/{z}/{x}/{y}.png`                  |
-| CATLAS_MIN_ZOOM      | サンプル・Catlast 用の最小ズーム。0〜17、既定は 8。z16 と z17 のみの出力なら 16 を指定 |
+| 環境変数             | 既定値と用途                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| CATLAS_API_ORIGIN    | 開発用の API 転送先。既定は http://127.0.0.1:3000                                   |
+| CATLAS_TILE_ORIGIN   | 開発用のタイル転送先。/tiles 以下のパスをそのまま転送                               |
+| CATLAS_TILE_DIR      | 開発用のローカル PNG ディレクトリ。直下に 17、16 などのズームディレクトリがあるもの |
+| CATLAS_TILE_WORLD    | ローカル PNG に割り当てる slug。既定は world                                        |
+| CATLAS_TILE_TEMPLATE | サンプル用のテンプレート。既定は `/tiles/{worldSlug}/{z}/{x}/{y}.png`               |
+| CATLAS_MIN_ZOOM      | サンプル用の最小ズーム。0〜17、既定は 8。z16 と z17 のみの出力なら 16 を指定        |
 
 ワールドの X が右、Z が下です。タイル URL の z はズーム、y はワールド Z 方向の符号付きインデックスです。各画像は 512px 四方で、z17 では 1 ブロックが 1 論理ピクセルです。z22 までの拡大は z17 の画像を使います。404 は透明として扱います。別オリジンから直接画像を読む場合はタイル側で CORS を許可してください。
 

@@ -14,7 +14,7 @@ The API and GPUI editor share one Rust 2024 workspace and a root `Cargo.lock`. U
 Run commands from the repository root. On Apple Silicon, enter `nix develop`. See `packages/gpui/README.md` for the matching Rust, Wasm target, and wasm-bindgen versions. Run `vp install` after pulling changes. Use Vite+ for package management and `vpx` for one-off tools.
 
 - **API** — Create a local `.env` from `.env.example`. Run `vp run db:up` for PostGIS and Jaeger, then `vp run db:migrate` and `cargo run -p catlas-api`. Regenerate `packages/api_rs/src/schema.rs` with `vp run db:schema` after schema changes.
-- **Editor** — Run `vp run gpui:dev` for optimized Wasm or `vp run gpui:debug` for debug builds. Restart after Rust changes. Both commands overwrite `packages/gpui/web/pkg/`. Open `/sample?tiles=catlast` to try the map without the API.
+- **Editor** — Run `vp run gpui:dev` for optimized Wasm or `vp run gpui:debug` for debug builds. Restart after Rust changes. Both commands overwrite `packages/gpui/web/pkg/`. Open `/sample` to try the map without the API.
 - **Production** — Run `vp run gpui:build` to generate `packages/gpui/dist/`.
 
 ## Style and Testing

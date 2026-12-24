@@ -398,8 +398,8 @@ async function exercise(browser, backend, origin) {
     if (!backend) {
       const previous = tiles.length;
       const calls = requests.length;
-      await page.goto(origin + "/sample?tiles=catlast");
-      await wait(() => tiles.slice(previous).includes("/catlas/tiles/world/17/0/0.png"));
+      await page.goto(origin + "/sample");
+      await wait(() => tiles.slice(previous).includes("/tiles/world/17/0/0.png"));
       await frame();
       await page.mouse.move(580, 365);
       await page.mouse.down();

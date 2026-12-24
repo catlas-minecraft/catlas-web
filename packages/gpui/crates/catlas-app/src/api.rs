@@ -102,7 +102,7 @@ impl Catlas {
                         s.worlds = data.as_array().cloned().unwrap_or_else(|| vec![data]);
                         if slug.is_empty() {
                             s.home.load_error = None;
-                        } else if !s.catlast {
+                        } else {
                             s.refresh_tile_layer(cx);
                         }
                     }
@@ -196,11 +196,6 @@ impl Catlas {
     }
     pub fn login(&mut self) {
         let path = browser().location().pathname().unwrap_or_default();
-        if self.catlast
-            && let Some(store) = storage()
-        {
-            let _ = store.set_item("catlast-login-path", &path);
-        }
         let target = js_sys::encode_uri_component(&path);
         self.navigate(&format!("/api/auth/oidc/login?returnTo={target}"))
     }

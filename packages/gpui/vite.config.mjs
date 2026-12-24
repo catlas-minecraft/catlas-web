@@ -18,33 +18,6 @@ function tileType(path) {
 }
 
 function installTiles(server) {
-  server.middlewares.use("/catlas/tiles", async (req, res, next) => {
-    if (!tilePath.test(req.url)) return res.writeHead(404).end();
-    if (req.method !== "GET" && req.method !== "HEAD")
-      return res.writeHead(405, { Allow: "GET, HEAD" }).end();
-    try {
-      // Only forward tile paths. Cookies and API credentials stay on the editor origin.
-      const tile = await fetch("https://catlast.tsutori.ngo/catlas/tiles" + req.url, {
-        method: req.method,
-        headers: req.headers["if-none-match"]
-          ? { "If-None-Match": req.headers["if-none-match"] }
-          : {},
-        redirect: "error",
-        signal: AbortSignal.timeout(15000),
-      });
-      for (const header of ["etag", "cache-control", "date", "age", "expires", "last-modified"]) {
-        const value = tile.headers.get(header);
-        if (value) res.setHeader(header, value);
-      }
-      if (!tile.ok) return res.writeHead(tile.status).end();
-      if (tile.headers.get("content-type")?.split(";")[0] !== tileType(req.url))
-        return res.writeHead(502).end();
-      const bytes = await tile.arrayBuffer();
-      res.writeHead(200, { "Content-Type": tileType(req.url) }).end(Buffer.from(bytes));
-    } catch (error) {
-      next(Object.assign(error, { status: 502 }));
-    }
-  });
   server.middlewares.use("/tiles", (req, res, next) => {
     const match = req.url.match(tilePath);
     if (dir && match?.[1] === world) {

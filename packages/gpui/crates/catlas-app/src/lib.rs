@@ -31,13 +31,6 @@ fn browser_locale() -> String {
 fn page_url() -> web_sys::Url {
     web_sys::Url::new(&browser().location().href().unwrap()).unwrap()
 }
-fn set_catlast_tile_query() {
-    let url = page_url();
-    url.search_params().set("tiles", "catlast");
-    if let Ok(history) = browser().history() {
-        let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&url.href()));
-    }
-}
 fn demo_layer(slug: &str) -> TileLayer {
     let template =
         option_env!("CATLAS_TILE_TEMPLATE").unwrap_or("/tiles/{worldSlug}/{z}/{x}/{y}.png");
@@ -74,7 +67,6 @@ struct Catlas {
     inspector: inspector::InspectorState,
     locale: String,
     slug: String,
-    catlast: bool,
     map: gpui::Entity<Map>,
     editor: Editor,
     targets: Vec<Target>,
@@ -131,7 +123,7 @@ impl Catlas {
     fn fetch_layer(&mut self, reload: bool, cx: &mut Context<Self>) {
         self.config_generation += 1;
         let generation = self.config_generation;
-        if self.sample && !self.catlast {
+        if self.sample {
             let layer = demo_layer(&self.slug);
             self.apply_layer(layer, reload, cx);
             return;
@@ -142,14 +134,12 @@ impl Catlas {
                 self.cache_action("stats", cx);
             }
         }
-        let Some(url) = (if self.catlast {
-            Some(format!("/catlas/tiles/{}/world.json", self.slug))
-        } else {
-            self.worlds
-                .first()
-                .and_then(|w| w["configUrl"].as_str())
-                .map(str::to_owned)
-        }) else {
+        let Some(url) = self
+            .worlds
+            .first()
+            .and_then(|w| w["configUrl"].as_str())
+            .map(str::to_owned)
+        else {
             return;
         };
         cx.spawn(async move |this, cx| {
@@ -180,26 +170,13 @@ impl Catlas {
                 .to_owned()
         };
         let projection = Projection::cartesian(17.);
-        // The OIDC callback only restores the pathname.
-        if let Some(store) = storage()
-            && store
-                .get_item("catlast-login-path")
-                .ok()
-                .flatten()
-                .as_deref()
-                == Some(&path)
-        {
-            let _ = store.remove_item("catlast-login-path");
-            set_catlast_tile_query();
-        }
-        let catlast = page_url().search_params().get("tiles").as_deref() == Some("catlast");
-        let tiles = if sample && !catlast {
+        let tiles = if sample {
             demo_layer(&slug)
         } else {
             TileLayer::new("").native_zoom_range(8..=17).tile_size(512)
         };
         let map = cx.new(|_| Map::new(tiles, projection));
-        if !sample || catlast {
+        if !sample {
             map.update(cx, |m, cx| m.clear_tile_layer(cx));
         }
         if sample {
@@ -224,7 +201,6 @@ impl Catlas {
             locale: browser_locale(),
             map,
             slug,
-            catlast,
             editor,
             targets: vec![],
             drag_snap: None,
@@ -250,9 +226,6 @@ impl Catlas {
             pending_viewport: None,
             hover: None,
         };
-        if catlast {
-            app.refresh_tile_layer(cx);
-        }
         if !sample {
             app.refresh(cx);
             app.layers(cx)

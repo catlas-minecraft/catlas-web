@@ -711,8 +711,6 @@ impl Catlas {
             );
         };
 
-        let layer_name = if self.catlast { "Catlast" } else { "Default" };
-
         for (scope, title, subtitle, button_label, confirm_label, show_badges) in [
             (
                 "current",
@@ -744,33 +742,18 @@ impl Catlas {
             );
             if show_badges {
                 header_left = header_left.child(
-                    row()
-                        .flex_wrap()
-                        .gap_1p5()
-                        .child(
-                            div()
-                                .px_2()
-                                .py_0p5()
-                                .rounded_md()
-                                .bg(rgb(t.panel))
-                                .border_1()
-                                .border_color(rgb(t.line))
-                                .text_xs()
-                                .text_color(rgb(t.muted))
-                                .child(self.slug.clone()),
-                        )
-                        .child(
-                            div()
-                                .px_2()
-                                .py_0p5()
-                                .rounded_md()
-                                .bg(rgb(t.panel))
-                                .border_1()
-                                .border_color(rgb(if self.catlast { t.accent } else { t.line }))
-                                .text_xs()
-                                .text_color(rgb(if self.catlast { t.accent } else { t.muted }))
-                                .child(layer_name),
-                        ),
+                    row().flex_wrap().gap_1p5().child(
+                        div()
+                            .px_2()
+                            .py_0p5()
+                            .rounded_md()
+                            .bg(rgb(t.panel))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .text_xs()
+                            .text_color(rgb(t.muted))
+                            .child(self.slug.clone()),
+                    ),
                 );
             } else if let Some(sub) = subtitle {
                 header_left = header_left.child(label(t, sub));
