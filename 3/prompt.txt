@@ -1,0 +1,377 @@
+認証ロジック関連をLeanで証明したいんだけど何から始めれば良いんだろう？
+
+---
+
+ちょっと勉強したいから最小構成を手とり足取り教えて
+
+---
+
+[Image #1]んな
+
+---
+
+Indentどうなってんの
+
+---
+
+ほいで
+
+---
+
+[Image #1]Byにでてるね
+
+---
+
+unfold canLogin
+
+---
+
+unsolved goals
+⊢ (true && true) = trueLean 4
+
+by tac constructs a term of the expected type by running the tactic(s) tac.
+
+---
+
+左右ってのはcanLogin true true = true?
+
+あとなんでunfoldしたの？
+
+---
+
+そもそも展開ってなんや
+なんでそうする必要があるか分からねぇ
+高校の証明もろくにしていないのでお手柔らかに
+
+---
+
+自動でやってくれるのはわかったけど、手動ん
+
+---
+
+自動でやってくれるのはわかったけど、手動が必要になるパターンって何？
+
+---
+
+頭こんがりそう。
+とりあえず次いこ
+
+---
+
+書いた
+
+---
+
+エラーになる！なんでや
+
+---
+
+unsolved goals
+case false
+⊢ canLogin false false = false
+
+case true
+⊢ canLogin true false = falseLean 4
+
+---
+
+Goalを一言いうと何だ
+
+---
+
+def canLogin (stateValid : Bool) (tokenValid : Bool) : Bool :=
+  stateValid && tokenValid
+
+#eval canLogin true true
+#eval canLogin true false
+#eval canLogin false true
+#eval canLogin false false
+
+theorem login_success (state : Bool) : canLogin state false = false := by
+  cases state
+  rfl
+  rfl
+
+一旦まぁね
+
+---
+
+はん
+
+---
+
+unsolved goals
+state token : Bool
+h : canLogin state token = true
+⊢ state = trueLean
+
+---
+
+unsolved goals
+case false
+token : Bool
+h : canLogin false token = true
+⊢ false = true
+
+case true
+token : Bool
+h : canLogin true token = true
+⊢ true = trueLean 4
+
+---
+
+じゃあこの定理は無駄ってこと？
+
+---
+
+login_successがあるのに必要なの？
+
+---
+
+じゃあ次
+
+---
+
+unsolved goals
+state token : Bool
+h : state = true ∧ token = true
+⊢ state = trueLean 4
+
+---
+
+simp [canLogin] at hは何だわからんくなってきた
+
+---
+
+hの形が変わってるんだ
+
+---
+
+h.1は state = trueを取り出すてきな
+
+---
+
+えtokenがどうのこうのはなんもしなくていいの？
+
+---
+
+これわかりやすいね
+一個前のほうが余計分からなくなってきた
+
+---
+
+ありえないねで、なんでsimp [canLogin] at hを書いて解決してんの
+
+---
+
+例外投げてるようなもん？
+
+---
+
+stateがneverになってるわではない？
+
+---
+
+まぁその解説はわからんけど、neverは納得した
+
+---
+
+やろう
+
+---
+
+やった
+
+---
+
+うい
+
+---
+
+unsolved goals
+age : Nat
+h : age > 600
+⊢ 600 < ageLean 4
+
+---
+
+at hありとなしの違いがわからん
+
+---
+
+どこの何を簡略化したいかってことか
+
+---
+
+だからもしhもしくは⊢に複数のdefが会ったとき片方しか指定しなかったら片方だけ簡略化されるってことか
+
+---
+
+theorem expired_rejected (age : Nat)
+    (h : age > 601) :
+    isValidAge age = false := by
+  simp [isValidAge]
+  exact h
+一応これでもあってはいるじゃん？
+
+---
+
+omegaには引数は渡さなくていいの
+
+---
+
+theorem expired_rejected (age : Nat)
+    (h : age > 600) :
+    isValidAge age = false := by
+  simp [isValidAge]
+  omega
+これでもええやんな
+
+---
+
+次
+
+---
+
+h : (canLogin state token && decide (age ≤ 600)) = teue
+
+---
+
+2だね
+
+---
+
+h がどういう形になったか
+
+---
+
+(state = true ∧ token = true) ∧ age ≤ 600
+
+---
+
+exact h.2
+
+---
+
+あぁstateがtrueか
+
+---
+
+問題みてなかったわなら簡単やね
+
+---
+
+theorem auth_requires_token (state token : Bool) (age : Nat)
+    (h : canAuthenticate state token age = true) :
+    token = true := by
+  simp [canAuthenticate, canLogin] at h
+  exact h.1.2
+
+---
+
+auth_requires_token (state token : Bool) (age : Nat) (h : canAuthenticate state token age = true) : token = true (Lean 4)
+
+---
+
+長くなったのはわかったけどどうなったかはわからん
+
+---
+
+うい
+
+---
+
+theorem auth_requires_both (state token : Bool) (age : Nat)
+    (h : canAuthenticate state token age = true) :
+    state = true ∧ token = true := by
+  constructor
+  exact auth_requires_state state token age h
+  exact auth_requires_token state token age h
+
+---
+
+unsolved goals
+state token : Bool
+age : Nat
+hs : state = true
+ht : token = true
+ha : age ≤ 600
+⊢ canAuthenticate state token age = true
+
+---
+
+> この state と token がどう変化するか見てみましょう。
+どうやって見るん
+
+---
+
+Zedのlean 4の拡張入れているんだけど
+
+---
+
+unsolved goals
+state token : Bool
+age : Nat
+hs : state = true
+ht : token = true
+ha : age ≤ 600
+⊢ canAuthenticate true true age = true
+
+---
+
+うんうん
+
+---
+
+ゼーンぜんわからんｗ
+simp便利すぎじゃねってなってる
+
+---
+
+あーもう過程が絶体そうなんだ
+
+---
+
+普通のテストは何が違うの？
+
+---
+
+RustとLeanのロジックが同等であることを証明することはできないのか。。。
+
+---
+
+一般的にはそう活用されてるの？
+
+---
+
+最近の運用ってなんかAIで書かせるみたいなのが多いと思うんだけど
+
+---
+
+もっと小さい単位でプロジェクトに持ち込んでいるのないの
+
+---
+
+mizchiはどう導入している？
+
+---
+
+意味があるんだろうか。
+
+とりあえずさ実際に効果が発揮される場面を知りたいからLeanを導入して探してみてくれない？
+
+---
+
+他の認証以外のロジックやってみて
+
+---
+
+証明できなかったロジックはどうなるの？
+
+---
+
+てかleanのコンパイラどっから持ってきたん
+
+---
+
+けどさ結局これできないかもって思いつかないとテスト書けないし、普通のテストでも変わらないよね

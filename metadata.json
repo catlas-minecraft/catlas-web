@@ -3,13 +3,15 @@
   "checkpoint_id": "01MAKK9KA84MNVEP8Y5N8GVHJC",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 3,
+  "checkpoints_count": 74,
   "files_touched": [
+    "packages/api_rs/src/modules/auth/oidc.rs",
     "packages/catlas-editor/README.md",
     "packages/catlas-editor/src/components/editor/editor-map-overlays.tsx",
     "packages/catlas-editor/src/components/editor/use-editor-snapshot.ts",
     "packages/catlas-editor/src/lib/editor.ts",
-    "packages/catlas-editor/src/lib/editor/types.ts"
+    "packages/catlas-editor/src/lib/editor/types.ts",
+    "packages/catlas-editor/test/tiles.test.ts"
   ],
   "sessions": [
     {
@@ -32,24 +34,31 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 59682,
+    "input_tokens": 310295,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 1303368,
-    "output_tokens": 7907,
-    "api_call_count": 50
+    "cache_read_tokens": 10417929,
+    "output_tokens": 69788,
+    "api_call_count": 172
   },
   "redaction": {
-    "replacements": 11,
+    "replacements": 64,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 8,
+      "entropy": 66,
       "key_context": 3,
       "provider_token": 0,
       "shell_stdin": 0
