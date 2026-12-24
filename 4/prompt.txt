@@ -1,0 +1,1 @@
+そもそもcanLoginのstateValid と tokenValidって何のたとえ
