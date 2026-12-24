@@ -44,6 +44,12 @@ point/line/area milestone.
 `undo()`, `redo()`, and `save()`. Commands that need availability
 metadata are obtained with `operation(id)`.
 
+Cursor coordinates have a separate `getCursorSnapshot()` and `subscribeCursor()`
+subscription, published at most once per animation frame. The coordinate hint
+uses this subscription so pointer movement does not update the editor panels or
+rerun graph validation. Validation results are reused while the immutable graph
+is unchanged.
+
 ## Development
 
 ```sh

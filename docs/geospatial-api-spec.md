@@ -43,8 +43,17 @@ creator, and a creation timestamp. Slugs are 1–64 lowercase ASCII letters or
 digits separated by single hyphens and are used in API and editor URLs.
 
 `GET /api/worlds` and `GET /api/worlds/{worldSlug}` are public. Authenticated
-users create worlds with `POST /api/worlds` and `{ "slug": string, "name":
-string }`. World update and deletion are not currently supported.
+users create worlds with `POST /api/worlds` and
+`{ "slug": "alpha", "name": "Alpha", "tileUrl": "https://maps.example.org/a/{z}/{x}/{y}.png" }`.
+The optional `tileUrl` is stored separately for each world. If omitted, the
+API returns `/tiles/<slug>/{z}/{x}/{y}.png` with the actual world slug.
+
+The creator can change the template with `PATCH /api/worlds/{worldSlug}`
+and `{ "tileUrl": "/other/{x}.{y}.gif" }`. List, detail, create and update
+responses include the public template. Use a root-relative path or an HTTP(S)
+URL containing `{x}` and `{y}`. Do not include secrets. Tiles cover 512 blocks
+at native zoom 17. The web clients use 17 for optional `{z}`, while GPUI can
+request lower zooms. World names and slugs cannot be changed.
 
 ## Coordinates
 
@@ -74,6 +83,7 @@ world.
 - `GET /api/worlds`
 - `GET /api/worlds/{worldSlug}`
 - `POST /api/worlds`
+- `PATCH /api/worlds/{worldSlug}`
 - `GET /api/worlds/{worldSlug}/viewport`
 - `GET /api/worlds/{worldSlug}/changesets`
 - `POST /api/worlds/{worldSlug}/changesets`

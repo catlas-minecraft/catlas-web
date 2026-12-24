@@ -1,8 +1,6 @@
 import type * as d3 from "d3";
 import { getElementSize, syncCanvas, TILE_WORLD_SIZE } from "./util";
 
-const DEFAULT_TILE_URL = "http://viewer.catlas.localhost:1355/tiles/{x}.{y}.gif";
-
 export class TileCanvasLayer {
   readonly #canvas: HTMLCanvasElement;
   readonly #context: CanvasRenderingContext2D;
@@ -12,7 +10,7 @@ export class TileCanvasLayer {
   #animationFrameId: number | null = null;
   #pendingTransform: d3.ZoomTransform | null = null;
 
-  constructor(root: HTMLDivElement, tileUrl = DEFAULT_TILE_URL) {
+  constructor(root: HTMLDivElement, tileUrl: string) {
     const canvas = document.createElement("canvas");
     const context = canvas.getContext("2d");
     if (!context) throw new Error("Canvas 2D context is not available.");
@@ -21,7 +19,7 @@ export class TileCanvasLayer {
     this.#canvas = canvas;
     this.#context = context;
     this.#root = root;
-    this.#tileUrl = tileUrl;
+    this.#tileUrl = tileUrl.replaceAll("{z}", "17");
     this.resize();
   }
 
@@ -85,7 +83,7 @@ export class TileCanvasLayer {
     const image = new Image();
     image.decoding = "async";
     image.onload = () => this.#scheduleRender();
-    image.src = this.#tileUrl.replace("{x}", String(x)).replace("{y}", String(y));
+    image.src = this.#tileUrl.replaceAll("{x}", String(x)).replaceAll("{y}", String(y));
     this.#imageCache.set(key, image);
     return image;
   }

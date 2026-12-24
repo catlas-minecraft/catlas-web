@@ -241,6 +241,7 @@ export const App = (props: AppProps) => {
               onViewportRequest={requestViewport}
               viewport={() => viewportQuery.data}
               viewportLoading={() => viewportQuery.isFetching}
+              tileUrl={() => world().tileUrl}
               worldSlug={() => world().slug}
             />
             <Show when={viewportQuery.isError}>

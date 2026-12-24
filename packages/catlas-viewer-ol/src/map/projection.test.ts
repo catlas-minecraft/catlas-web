@@ -41,6 +41,7 @@ describe("Catlas OpenLayers coordinate contract", () => {
 
   test("builds tile URLs using the map tile coordinates", () => {
     expect(CATLAS_TILE_SIZE).toBe(512);
+    expect(catlasTileUrl("/tiles/a/{z}/{x}/{y}.png", -2, 4)).toBe("/tiles/a/17/-2/4.png");
     expect(catlasTileUrl("/tiles/{x}.{y}.gif", 2, 4)).toBe("/tiles/2.4.gif");
   });
 });

@@ -25,3 +25,5 @@ packages/*/public/tiles
 # Added by cargo
 
 /target
+
+/.pnpm-store/

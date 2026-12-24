@@ -25,7 +25,8 @@
       };
 
       nodejs = pkgs.nodejs_24;
-      rustToolchain = pkgs.rust-bin.stable.latest.default.override {
+      rustToolchain = pkgs.rust-bin.stable."1.100.1".default.override {
+        targets = [ "wasm32-unknown-unknown" ];
         extensions = [
           "rust-analyzer"
           "rust-src"
@@ -43,6 +44,7 @@
         packages = with pkgs; [
           nodejs
           rustToolchain
+          wasm-bindgen-cli_0_2_130
           dieselCli
           vp
           pnpm_10

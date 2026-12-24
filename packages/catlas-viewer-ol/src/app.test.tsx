@@ -19,6 +19,7 @@ const world = (slug: string): World => ({
   id: slug.length,
   slug,
   name: slug === "main" ? "Main world" : "Second world",
+  tileUrl: `/tiles/${slug}/{x}.{y}.gif`,
   createdAt: "2025-01-01T00:00:00Z",
   createdBy: { id: 1, userId: "tester", username: "Tester" },
 });

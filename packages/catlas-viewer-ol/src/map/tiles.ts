@@ -6,9 +6,9 @@ import { catlasProjection } from "./projection.ts";
 export const CATLAS_TILE_SIZE = 512;
 
 export const catlasTileUrl = (urlTemplate: string, x: number, y: number): string =>
-  urlTemplate.replace("{x}", String(x)).replace("{y}", String(y));
+  urlTemplate.replaceAll("{z}", "17").replaceAll("{x}", String(x)).replaceAll("{y}", String(y));
 
-export const createCatlasTileLayer = (urlTemplate = "/tiles/{x}.{y}.gif") => {
+export const createCatlasTileLayer = (urlTemplate: string) => {
   const source = new ImageTile({
     projection: catlasProjection,
     tileGrid: new TileGrid({

@@ -164,6 +164,14 @@ pub(crate) async fn begin_login(
     Ok(redirect_response(authorization_url.to_string()))
 }
 
+fn valid_state_timestamp(created_at: i64, now: chrono::DateTime<chrono::Utc>) -> bool {
+    chrono::DateTime::from_timestamp(created_at, 0).is_some_and(|created_at| {
+        now.signed_duration_since(created_at)
+            .to_std()
+            .is_ok_and(|age| age <= OIDC_STATE_TTL)
+    })
+}
+
 pub(crate) async fn finish_callback(
     code: Option<String>,
     state: Option<String>,
@@ -184,13 +192,7 @@ pub(crate) async fn finish_callback(
         return Ok(frontend_redirect(auth, return_to.as_deref(), true));
     };
 
-    let valid_timestamp = chrono::DateTime::from_timestamp(oidc_session.state_created_at, 0)
-        .is_some_and(|created_at| {
-            chrono::Utc::now()
-                .signed_duration_since(created_at)
-                .to_std()
-                .is_ok_and(|age| age <= OIDC_STATE_TTL)
-        });
+    let valid_timestamp = valid_state_timestamp(oidc_session.state_created_at, chrono::Utc::now());
     let valid_state = state
         .as_deref()
         .is_some_and(|actual| oidc_session.state.as_str() == actual);
@@ -485,7 +487,23 @@ mod tests {
         EndUserUsername, IssuerUrl, StandardClaims, SubjectIdentifier,
     };
 
-    use super::ResolveUsername;
+    use super::{OIDC_STATE_TTL, ResolveUsername, valid_state_timestamp};
+
+    #[test]
+    fn state_ttl_is_measured_from_the_stored_second() {
+        let start = chrono::DateTime::from_timestamp(1_700_000_000, 750_000_000).unwrap();
+        let now = start + chrono::Duration::milliseconds(599_500);
+        assert!(now.signed_duration_since(start).to_std().unwrap() < OIDC_STATE_TTL);
+        // Reproduce the early rejection in the Lean model using begin_login's timestamp format.
+        assert!(!valid_state_timestamp(start.timestamp(), now));
+        let stored = chrono::DateTime::from_timestamp(start.timestamp(), 0).unwrap();
+        let deadline = stored + OIDC_STATE_TTL;
+        assert!(valid_state_timestamp(start.timestamp(), deadline));
+        assert!(!valid_state_timestamp(
+            start.timestamp(),
+            deadline + chrono::Duration::nanoseconds(1)
+        ));
+    }
 
     fn id_token_claims() -> CoreIdTokenClaims {
         CoreIdTokenClaims::new(

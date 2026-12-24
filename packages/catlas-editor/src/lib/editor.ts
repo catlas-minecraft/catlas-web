@@ -28,6 +28,7 @@ import type {
   EntityRef,
   Point3D,
   SnapPolicy,
+  ValidationIssue,
 } from "./editor/types";
 import { entityKey, sameEntityRef } from "./editor/types";
 import {
@@ -46,7 +47,7 @@ export type CatlasEditorOptions = {
   readonly worldSlug: string;
   readonly apiBaseUrl?: string;
   readonly featureRegistry?: FeatureRegistry;
-  readonly tileUrl?: string;
+  readonly tileUrl: string;
 };
 
 type ActiveDrag = {
@@ -104,6 +105,7 @@ export class CatlasEditor {
   readonly #api: EditorApiService;
   readonly #featureRegistry: FeatureRegistry;
   readonly #history = new History();
+  readonly #cursorListeners = new Set<() => void>();
   readonly #listeners = new Set<() => void>();
   readonly #overlay: d3.Selection<SVGSVGElement, unknown, null, undefined>;
   readonly #renderer: EntitySvgLayer;
@@ -125,6 +127,7 @@ export class CatlasEditor {
   #contextMenu: EditorContextMenu | null = null;
   #cursor: Point3D | null = null;
   #cursorFrame: number | null = null;
+  #pendingCursor: Point3D | null = null;
   #disposed = false;
   #drawing: DrawingState | null = null;
   #loadError: string | null = null;
@@ -138,6 +141,10 @@ export class CatlasEditor {
   #snapshot: EditorSnapshot;
   #transform: d3.ZoomTransform;
   #transientNode: { readonly id: number; readonly geom: Point3D } | null = null;
+  #validationCache: {
+    readonly graph: Graph;
+    readonly issues: readonly ValidationIssue[];
+  } | null = null;
 
   constructor(root: HTMLDivElement, options: CatlasEditorOptions) {
     this.#root = root;
@@ -212,6 +219,15 @@ export class CatlasEditor {
   }
 
   readonly getSnapshot = () => this.#snapshot;
+
+  readonly getCursorSnapshot = () => this.#cursor;
+
+  readonly subscribeCursor = (listener: () => void) => {
+    this.#cursorListeners.add(listener);
+    return () => {
+      this.#cursorListeners.delete(listener);
+    };
+  };
 
   readonly subscribe = (listener: () => void) => {
     this.#listeners.add(listener);
@@ -559,6 +575,7 @@ export class CatlasEditor {
     this.#renderer.destroy();
     this.#overlay.remove();
     this.#tiles.destroy();
+    this.#cursorListeners.clear();
     this.#listeners.clear();
   }
 
@@ -754,13 +771,20 @@ export class CatlasEditor {
   }
 
   #setCursor(cursor: Point3D | null) {
-    this.#cursor = cursor;
+    this.#pendingCursor = cursor;
     if (this.#cursorFrame !== null) return;
     this.#cursorFrame = requestAnimationFrame(() => {
       this.#cursorFrame = null;
       if (this.#disposed) return;
-      this.#snapshot = this.#createSnapshot();
-      for (const listener of this.#listeners) listener();
+      if (
+        this.#cursor?.x === this.#pendingCursor?.x &&
+        this.#cursor?.y === this.#pendingCursor?.y &&
+        this.#cursor?.z === this.#pendingCursor?.z
+      ) {
+        return;
+      }
+      this.#cursor = this.#pendingCursor;
+      for (const listener of this.#cursorListeners) listener();
     });
   }
 
@@ -947,7 +971,6 @@ export class CatlasEditor {
     return {
       mode: this.#mode,
       activeFeatureId: this.#activeFeatureId,
-      cursor: this.#cursor,
       selection: this.#selection,
       selectedEntity,
       changePreview: this.#changePreview?.ref ?? null,
@@ -966,10 +989,15 @@ export class CatlasEditor {
   }
 
   #validationIssues() {
-    return [
-      ...validateGraph(this.#history.graph),
-      ...validateFeatureFields(this.#history.graph, this.#featureRegistry),
+    const graph = this.#history.graph;
+    if (this.#validationCache?.graph === graph) return this.#validationCache.issues;
+
+    const issues = [
+      ...validateGraph(graph),
+      ...validateFeatureFields(graph, this.#featureRegistry),
     ];
+    this.#validationCache = { graph, issues };
+    return issues;
   }
 
   async #loadAuthConfig() {

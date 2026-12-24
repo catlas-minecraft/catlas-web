@@ -1,0 +1,157 @@
+use catlas_core::*;
+use serde_json::json;
+fn point(x: f64, z: f64) -> Point3D {
+    Point3D { x, y: 0., z }
+}
+fn line() -> Editor {
+    let mut e = Editor::default();
+    e.set_mode(Some(Kind::Line));
+    for i in 0..3 {
+        e.vertex(Vertex::New(point(i as f64, 3.)))
+    }
+    e.finish();
+    e
+}
+fn remote(version: i32) -> Graph {
+    let mut g = Graph::default();
+    g.put(Entity {
+        id: 1,
+        version,
+        ..Default::default()
+    });
+    g
+}
+#[test]
+fn snap_matches_javascript_on_negative_ties() {
+    assert_eq!(Snap::Half.point(point(-1.25, 0.25)), point(-1., 0.5));
+    assert_eq!(Snap::Integer.point(point(-0.5, 1.5)), point(0., 2.));
+    assert_eq!(Snap::Free.point(point(-0.2, 0.1)), point(-0.2, 0.1));
+}
+#[test]
+fn close_ring_and_remove_invalid_parent() {
+    let mut e = Editor::default();
+    e.set_mode(Some(Kind::Area));
+    for p in [point(0., 0.), point(1., 0.), point(1., 2.)] {
+        e.vertex(Vertex::New(p))
+    }
+    e.finish();
+    let id = e.selected.unwrap();
+    assert_eq!(e.graph().0[&id].node_refs, [-1, -2, -3, -1]);
+    assert!(e.graph().validate().is_empty());
+    e.edit(|g| g.delete(Id::Node(-1)));
+    assert!(!e.graph().0.contains_key(&id));
+    e.undo();
+    e.undo();
+    assert!(!e.dirty());
+    e.redo();
+    assert!(e.dirty());
+}
+#[test]
+fn split_join_keep_semantic_and_shared_vertices() {
+    let mut e = line();
+    let w = e.selected.unwrap();
+    let id = e.alloc();
+    e.edit(|g| g.split(w, -2, id));
+    assert_eq!(e.graph().parents(-2).count(), 2);
+    e.edit(|g| g.delete(w));
+    assert!(e.graph().0.contains_key(&Id::Node(-2)));
+    e.undo();
+    e.edit(|g| g.join(w, Id::Way(id)));
+    assert_eq!(e.graph().0[&w].node_refs, [-1, -2, -3]);
+    e.edit(|g| {
+        g.0.get_mut(&Id::Node(-2))
+            .unwrap()
+            .tags
+            .insert("name".into(), "station".into());
+        g.delete(w)
+    });
+    assert_eq!(e.graph().0.len(), 1);
+}
+#[test]
+fn insert_is_one_undo_step() {
+    let mut e = line();
+    let w = e.selected.unwrap();
+    e.insert(w, 1, point(0.5, 3.));
+    assert_eq!(e.graph().0[&w].node_refs.len(), 4);
+    e.undo();
+    assert_eq!(e.graph().0[&w].node_refs.len(), 3);
+    e.edit(|g| g.delete(w));
+    e.redo();
+    assert!(e.graph().0.is_empty())
+}
+#[test]
+fn rebase_preserves_conflicting_local_edits_and_deletions() {
+    let mut e = Editor::default();
+    e.rebase(remote(3));
+    e.move_node(1, point(1., 5.));
+    let mut incoming = remote(4);
+    incoming.put(Entity {
+        id: 2,
+        version: 1,
+        ..Default::default()
+    });
+    e.rebase(incoming);
+    assert_eq!(e.payload()["modify"]["nodes"][0]["expectedVersion"], 3);
+    e.undo();
+    assert!(e.graph().0.contains_key(&Id::Node(2)));
+    assert!(!e.dirty());
+    e.edit(|g| g.delete(Id::Node(1)));
+    e.rebase(remote(4));
+    assert_eq!(
+        e.payload()["delete"]["nodes"][0],
+        json!({"id":1,"expectedVersion":3})
+    );
+}
+#[test]
+fn remap_graph_and_history_after_publish() {
+    let mut e = line();
+    let payload = e.payload();
+    assert_eq!(
+        payload["create"]["ways"][0]["nodeRefs"],
+        json!([-1, -2, -3])
+    );
+    assert_eq!(payload["delete"]["relations"], json!([]));
+    let roundtrip = serde_json::to_string(&e).unwrap();
+    e = serde_json::from_str(&roundtrip).unwrap();
+    let result = json!({"nodes":(1..=3).map(|i|json!({"oldId":-i,"newId":i,"newVersion":1})).collect::<Vec<_>>(),"ways":[{"oldId":-4,"newId":1,"newVersion":2}]});
+    e.published(serde_json::from_value(result).unwrap());
+    e.undo();
+    assert!(!e.dirty());
+    assert_eq!(e.selected, Some(Id::Way(1)));
+    assert_eq!(e.graph().0[&Id::Way(1)].node_refs, [1, 2, 3]);
+    assert_eq!(e.graph().0[&Id::Node(1)].version, 1);
+}
+#[test]
+fn presets_and_reserved_keys() {
+    let mut n = Entity::default();
+    n.tags.insert("name".into(), "駅".into());
+    let f = FEATURES.iter().find(|f| f.id == "portal.nether").unwrap();
+    n.assign(f);
+    assert_eq!(n.feature().unwrap().id, f.id);
+    assert_eq!(n.tags["name"], "駅");
+    n.tags.insert("version".into(), "bad".into());
+    let mut g = Graph::default();
+    g.put(n);
+    assert_eq!(g.validate().len(), 1);
+}
+#[test]
+fn viewport_sorts_way_nodes() {
+    let data = json!({"nodes":[],"ways":[{"id":9,"version":1,"geometryKind":"line","tags":{}}],"wayNodes":[{"wayId":9,"seq":2,"nodeId":7},{"wayId":9,"seq":1,"nodeId":8}]});
+    let graph = serde_json::from_value::<Viewport>(data).unwrap().graph();
+    assert_eq!(graph.0[&Id::Way(9)].node_refs, [8, 7]);
+    assert_eq!(graph.validate().len(), 1);
+}
+#[test]
+fn area_finishes_on_first_vertex_and_ignores_repeated_last() {
+    let mut e = Editor::default();
+    e.rebase(remote(1));
+    e.set_mode(Some(Kind::Area));
+    e.vertex(Vertex::Existing(1));
+    e.vertex(Vertex::New(point(3., 0.)));
+    e.vertex(Vertex::New(point(0., 5.)));
+    e.vertex(Vertex::New(point(0., 5.)));
+    assert_eq!(e.draft.len(), 3);
+    e.vertex(Vertex::Existing(1));
+    assert_eq!(e.graph().0[&e.selected.unwrap()].node_refs, [1, -1, -2, 1]);
+    assert_eq!(e.payload()["create"]["nodes"].as_array().unwrap().len(), 2);
+}

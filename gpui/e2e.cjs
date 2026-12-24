@@ -1,0 +1,322 @@
+// Canvas hit targets use a fixed CSS viewport. Verify rendered actions at the HTTP boundary.
+const playwright = require("playwright");
+const engine = process.env.CATLAS_BROWSER || "chromium";
+const assert = require("node:assert/strict");
+
+const screenshots = process.env.CATLAS_TEST_ARTIFACTS;
+async function solidTile(page, color) {
+  const png = await page.evaluate((color) => {
+    const canvas = document.createElement("canvas");
+    canvas.width = canvas.height = 32;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, 32, 32);
+    return canvas.toDataURL().split(",")[1];
+  }, color);
+  return { contentType: "image/png", body: Buffer.from(png, "base64") };
+}
+// Test all samples against the same composited frame. In particular, WebKit
+// can still present a previous GPU frame after requestAnimationFrame.
+const colors = {
+  detail: [128, 64, 128],
+  overview: [64, 128, 64],
+  empty: [38, 53, 71],
+  selected: [255, 188, 83],
+  line: [103, 196, 255],
+  vertex: [243, 248, 255],
+};
+async function matchesFrame(page, samples) {
+  const frame = await page.screenshot();
+  return page.evaluate(
+    async ({ png, samples, colors }) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + png;
+      await img.decode();
+      const canvas = document.createElement("canvas");
+      canvas.width = img.width;
+      canvas.height = img.height;
+      const ctx = canvas.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      return samples.every(([x, y, name]) => {
+        const pixel = ctx.getImageData(x, y, 1, 1).data;
+        return colors[name].every((value, i) => Math.abs(pixel[i] - value) < 30);
+      });
+    },
+    { png: frame.toString("base64"), samples, colors },
+  );
+}
+async function exercise(browser, backend, origin) {
+  const page = await browser.newPage({ viewport: { width: 1160, height: 730 } });
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  const requests = [];
+  const uploads = [];
+  const tiles = [];
+  const detail = await solidTile(page, "#804080");
+  const overview = await solidTile(page, "#408040");
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  let signedIn = true;
+  let created;
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.text().includes("panicked at")) errors.push(m.text());
+  });
+  await page.route("**/tiles/**", async (route) => {
+    tiles.push(new URL(route.request().url()).pathname);
+    if (tiles.at(-1) === "/tiles/world/17/-1/-1.png") return route.fulfill(detail);
+    if (tiles.at(-1) === "/tiles/world/16/-1/-1.png") {
+      await pending;
+      return route.fulfill(overview);
+    }
+    if (process.env.CATLAS_TEST_TILE && route.request().url().endsWith("/17/0/0.png"))
+      return route.fulfill({ path: process.env.CATLAS_TEST_TILE, contentType: "image/png" });
+    return route.fulfill({ status: 404, body: "" });
+  });
+  await page.route("**/api/**", async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.slice(4);
+    requests.push(path);
+    if (path === "/worlds" && req.method() === "POST") {
+      created = req.postDataJSON();
+      return route.fulfill({ json: created });
+    }
+    if (path === "/auth/oidc/login") {
+      signedIn = true;
+      const target = new URL(req.url()).searchParams.get("returnTo");
+      assert.equal(target, "/worlds/world");
+      return route.fulfill({
+        contentType: "text/html",
+        body: `<meta http-equiv="refresh" content="0;url=${target}${backend}">`,
+      });
+    }
+    if (path.endsWith("/upload")) {
+      uploads.push(req.postDataJSON());
+      if (uploads.length === 1) return route.fulfill({ status: 409, body: "Conflict" });
+      return route.fulfill({
+        json: {
+          nodes: [{ oldId: uploads.at(-1).create.nodes[0].id, newId: 55, newVersion: 1 }],
+          ways: [],
+          relations: [],
+        },
+      });
+    }
+    const json = path.endsWith("/viewport")
+      ? { nodes: [], ways: [], wayNodes: [] }
+      : path.endsWith("/session")
+        ? { user: signedIn ? { username: "Tester" } : null }
+        : path.endsWith("/config")
+          ? { oidcEnabled: true }
+          : { id: 1, name: "World", slug: "world" };
+    return route.fulfill({ json });
+  });
+  const wait = async (pred) => {
+    for (let i = 0; i < 120; i++) {
+      if (await pred()) return;
+      if (errors.length) break;
+      await page.waitForTimeout(100);
+    }
+    throw new Error(
+      JSON.stringify({ errors, requests, boot: await page.locator("#boot").textContent() }),
+    );
+  };
+  const frame = () =>
+    page.evaluate(
+      () =>
+        new Promise((r) =>
+          requestAnimationFrame(() =>
+            requestAnimationFrame(() => requestAnimationFrame(() => r(true))),
+          ),
+        ),
+    );
+  const capture = async (name) => {
+    if (screenshots) await page.screenshot({ path: screenshots + "/catlas-" + name + ".png" });
+  };
+  const click = async (x, y) => {
+    await page.mouse.click(x, y);
+    await frame();
+  };
+  const type = async (text) => {
+    await page.keyboard.insertText(text);
+    await frame();
+    await page.keyboard.press("Enter");
+    await frame();
+  };
+  try {
+    await page.goto(origin + "/" + backend);
+    await wait(() => requests.includes("/worlds"));
+    await frame();
+    await capture("home");
+    await click(910, 138);
+    await capture("create");
+    await page.keyboard.insertText("Test World");
+    await frame();
+    await click(520, 295);
+    await page.keyboard.insertText("test-map");
+    const tileUrl = "/custom/{z}/{x}/{y}.png";
+    if (!backend) {
+      await click(520, 406);
+      await page.keyboard.insertText(tileUrl);
+    }
+    await frame();
+    await capture("filled");
+    await page.setViewportSize({ width: 390, height: 760 });
+    await frame();
+    await capture("mobile-form");
+    await page.setViewportSize({ width: 1160, height: 730 });
+    await frame();
+    await page.mouse.click(786, 484);
+    await wait(() => created);
+    assert.deepEqual(created, {
+      name: "Test World",
+      slug: "test-map",
+      ...(!backend && { tileUrl }),
+    });
+    await page.waitForURL("**/worlds/test-map");
+    signedIn = false;
+    requests.length = 0;
+    tiles.length = 0;
+    await page.goto(origin + "/worlds/world" + backend);
+    await wait(
+      () =>
+        requests.includes("/worlds/world/viewport") && tiles.includes("/tiles/world/17/-1/-1.png"),
+    );
+    assert.ok(tiles.every((path) => path.startsWith("/tiles/")));
+    await frame();
+    await capture("workspace");
+    // First zoom out, with the replacement deliberately withheld.
+    const expectMap = (...samples) => wait(() => matchesFrame(page, samples));
+    await expectMap([335, 215, "detail"], [135, 215, "detail"]);
+    await click(43, 616);
+    await wait(() => tiles.includes("/tiles/world/16/-1/-1.png"));
+    await expectMap([335, 215, "detail"], [135, 215, "empty"]);
+    release();
+    await expectMap([335, 215, "overview"], [135, 215, "overview"]);
+    await click(43, 570);
+    await expectMap([335, 215, "detail"], [135, 215, "detail"]);
+    await page.keyboard.press("2");
+    await frame();
+    await click(380, 280);
+    await click(520, 340);
+    await page.keyboard.press("Enter");
+    await frame();
+    // Check the segment itself, away from the dragged handle and the midpoint.
+    await expectMap([380, 280, "vertex"], [415, 295, "selected"]);
+    // A dragged midpoint splits the preview in two. Releasing outside cancels it.
+    await page.mouse.move(450, 310);
+    await page.mouse.down();
+    await page.mouse.move(450, 210, { steps: 4 });
+    await frame();
+    await expectMap([415, 245, "selected"], [478, 262, "selected"], [415, 295, "detail"]);
+    await page.mouse.move(935, 210);
+    await page.mouse.up();
+    await frame();
+    await expectMap([415, 295, "selected"], [415, 245, "detail"]);
+    await page.mouse.move(380, 280);
+    await page.mouse.down();
+    await page.mouse.move(380, 180, { steps: 5 });
+    await frame();
+    await expectMap([415, 220, "selected"], [415, 295, "detail"]);
+    await capture("drag");
+    await page.mouse.up();
+    await frame();
+    // One undo for the entire drag, then one for line creation.
+    await click(150, 26);
+    await expectMap([415, 295, "line"], [415, 220, "detail"]);
+    await click(150, 26);
+    await page.keyboard.press("1");
+    await frame();
+    await click(420, 340);
+    await capture("point");
+    await click(965, 243);
+    await capture("form");
+    await page.keyboard.type("name");
+    await frame();
+    await capture("name");
+    await page.keyboard.press("Enter");
+    await frame();
+    await page.keyboard.insertText("駅");
+    await frame();
+    await capture("text");
+    await page.keyboard.press("Enter");
+    await frame();
+    await capture("tag");
+    await click(365, 26);
+    await wait(() => tiles.includes("/catlas/tiles/world/17/-1/-1.png"));
+    assert.equal(new URL(page.url()).searchParams.get("tiles"), "catlast");
+    assert.equal(new URL(page.url()).searchParams.has("webgl"), Boolean(backend));
+    const count = requests.filter((p) => p.endsWith("/viewport")).length;
+    await page.mouse.click(1112, 26);
+    await wait(() => signedIn && requests.filter((p) => p.endsWith("/viewport")).length > count);
+    await frame();
+    await capture("restored");
+    assert.equal(new URL(page.url()).searchParams.get("tiles"), "catlast");
+    const beforeSwitch = tiles.length;
+    await click(365, 26);
+    await wait(() => tiles.slice(beforeSwitch).includes("/tiles/world/17/-1/-1.png"));
+    assert.equal(new URL(page.url()).searchParams.has("tiles"), false);
+    await click(888, 26);
+    await capture("review");
+    for (const action of ["abandon", "publish"]) {
+      await click(975, 181);
+      await type("map edit");
+      await wait(() => requests.some((p) => p.endsWith("/" + action)));
+      await frame();
+    }
+    // Wait for the post-publish viewport reload before closing the app.
+    await wait(() => requests.filter((p) => p.endsWith("/viewport")).length > count + 1);
+    assert.equal(uploads.length, 2);
+    assert.deepEqual(uploads[0].create.ways, []);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("draft:world")), null);
+    assert.deepEqual(uploads[0], uploads[1]);
+    assert.deepEqual(uploads[0].create.nodes[0].tags, { name: "駅" });
+    assert.equal(uploads[0].create.nodes.length, 1);
+    if (!backend) {
+      const previous = tiles.length;
+      const calls = requests.length;
+      await page.goto(origin + "/sample?tiles=catlast");
+      await wait(() => tiles.slice(previous).includes("/catlas/tiles/world/17/0/0.png"));
+      await frame();
+      await page.mouse.move(580, 365);
+      await page.mouse.down();
+      await page.mouse.move(680, 400, { steps: 5 });
+      await page.mouse.up();
+      await frame();
+      assert.equal(requests.length, calls);
+      await capture("sample");
+    }
+    assert.deepEqual(errors, []);
+    console.log(engine, backend || "auto", "passed");
+  } finally {
+    release();
+    await capture("final");
+    await page.close();
+  }
+}
+(async () => {
+  const browser = await playwright[engine].launch(
+    engine === "chromium"
+      ? { channel: process.env.CHROME_CHANNEL || undefined, args: ["--enable-unsafe-swiftshader"] }
+      : {},
+  );
+  let server;
+  try {
+    const { preview } = await import("vite-plus");
+    server = await preview({
+      // The test server must never proxy a request to a running development API.
+      configFile: false,
+      build: { outDir: "gpui/dist" },
+      preview: { port: 0, host: "127.0.0.1" },
+    });
+    const url = "http://127.0.0.1:" + server.httpServer.address().port;
+    for (const backend of ["", "?webgl"]) await exercise(browser, backend, url);
+  } finally {
+    await browser.close();
+    await server?.close();
+  }
+})().catch((error) => {
+  console.error(error);
+  process.exitCode = 1;
+});

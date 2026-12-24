@@ -22,7 +22,7 @@ import { Spinner } from "@/components/ui/spinner";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import type { CatlasEditor, EditorSnapshot, Operation } from "@/lib/editor";
 import { entityKey } from "@/lib/editor/types";
-import { useEditorSnapshot } from "./use-editor-snapshot";
+import { useEditorCursor, useEditorSnapshot } from "./use-editor-snapshot";
 
 export function EditorMapOverlays({ editor }: { readonly editor: CatlasEditor | null }) {
   if (!editor) {
@@ -48,12 +48,17 @@ function MapOverlayContent({ editor }: { readonly editor: CatlasEditor }) {
       <DraftControls editor={editor} snapshot={snapshot} />
       <StatusOverlay editor={editor} snapshot={snapshot} />
       <EditorContextMenu editor={editor} snapshot={snapshot} />
-      <div className="coordinate-hint absolute bottom-2.5 right-2.5 z-8 px-1.5 py-1 rounded-sm bg-foreground/82 text-background font-mono text-[10px]">
-        {snapshot.cursor
-          ? `X ${formatCoordinate(snapshot.cursor.x)}  Z ${formatCoordinate(snapshot.cursor.z)}`
-          : "X --  Z --"}
-      </div>
+      <CoordinateHint editor={editor} />
     </>
+  );
+}
+
+function CoordinateHint({ editor }: { readonly editor: CatlasEditor }) {
+  const cursor = useEditorCursor(editor);
+  return (
+    <div className="coordinate-hint absolute bottom-2.5 right-2.5 z-8 px-1.5 py-1 rounded-sm bg-foreground/82 text-background font-mono text-[10px]">
+      {cursor ? `X ${formatCoordinate(cursor.x)}  Z ${formatCoordinate(cursor.z)}` : "X --  Z --"}
+    </div>
   );
 }
 

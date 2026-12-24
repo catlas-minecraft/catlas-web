@@ -1,0 +1,132 @@
+# Catlas GPUI Web Editor
+
+既存の React 版と並行して使える WebAssembly アプリ。ここは親の Rust API から独立した Cargo workspace です。以下のコマンドはリポジトリのルートで実行します。
+
+## 起動
+
+Apple Silicon Mac では Nix で Rust 1.100.1、`wasm32-unknown-unknown` ターゲット、`wasm-bindgen-cli 0.2.130` を揃えます。リポジトリのルートで実行してください。
+
+```sh
+nix develop --command vp install
+nix develop --command vp run gpui:dev
+```
+
+`gpui:dev` は描画速度のため Rust の release プロファイルで Wasm を生成し、Vite の開発サーバーで配信します。初回のコンパイルには時間がかかります。デバッグ用の最適化なしの Wasm は `vp run gpui:debug` で起動できます。両コマンドは同じ `web/pkg` を更新するため、切り替える際はサーバーを停止してください。
+
+すでに開発シェルに入っている場合は、`flake.lock` の更新後に入り直してください。direnv を使っている場合は `direnv reload` で反映します。古い Rust 1.97.1 では GPUI の `DropGuard` で E0658 が発生します。
+
+Nix を使わず rustup で同じ環境を準備する場合は、以下を実行します。
+
+```sh
+rustup toolchain install 1.100.1 --target wasm32-unknown-unknown
+export RUSTUP_TOOLCHAIN=1.100.1
+cargo install wasm-bindgen-cli --locked --version 0.2.130
+vp install
+```
+
+### Catlast の公開タイル
+
+`vp run gpui:dev` を実行し、[Catlast を使う編集画面](http://127.0.0.1:5173/worlds/world?tiles=catlast) または [API 不要のサンプル](http://127.0.0.1:5173/sample?tiles=catlast) を開きます。ローカルでのタイル生成は不要です。編集画面の「Catlast tiles」で、表示位置と編集内容を保ったまま背景を切り替えられます。緑色のときは公開タイルを使用しています。
+
+開発サーバーとプレビューは `/catlas/tiles/{worldSlug}/{z}/{x}/{y}.png` を同じパスの `https://catlast.tsutori.ngo` に転送します。例えば [world の z10、X=-1、Z=-1](https://catlast.tsutori.ngo/catlas/tiles/world/10/-1/-1.png) です。API の接続先は変わりません。地形や配信範囲が異なるため、公開側の欠損部分にローカル画像を補う処理は行いません。
+
+### ローカルのタイル
+
+開発サーバーは既定で `gpui/target/tiles/world` を配信します。隣の catlas にある survivalworld から生成する例です。初回または `cargo clean` 後に、全リージョンを含むディレクトリから生成してください。
+
+```sh
+cargo run --release --manifest-path ../catlas/Cargo.toml -p catlas -- render \
+  ../catlas/assets/survivalworld/region --min-zoom 8 --out gpui/target/tiles/world
+vp run gpui:dev
+```
+
+既存の出力を使う場合は `CATLAS_TILE_DIR` を指定します。部分的な出力ではズーム階層が揃っていても地図に穴が残ります。例えば X が -512 から -1、Z が 0 から 511 の範囲には `17/-1/0.png` が必要です。縮小時の `16/-1/0.png` では右上の区画に対応します。
+
+- `/sample` は地図だけのサンプルです。API なしでマーカーのドラッグ、線、面、タイルの表示を試せます。
+- `/` でワールドを選択・作成します。別ターミナルで PostGIS を用意し、既存の設定で `cargo run -p catlas-api` を起動してください。
+- `/worlds/world` は slug が world の編集画面です。API が停止中でも地図上でローカル編集できます。
+- Rust を変更したら開発サーバーを再起動して Wasm を再生成します。生成した JS と Wasm は必ず同じビルドの組で配信します。
+
+### ワールドの作成
+
+サインイン後、一覧の「Create world」で名前とスラッグを入力します。スラッグを空欄にすると、名前を小文字に変換して空白をハイフンに置き換えます。日本語の名前には英小文字と数字、区切りのハイフンでスラッグを指定してください。
+
+「Tile URL」には `/tiles/my-world/{z}/{x}/{y}.png` のようなパスか HTTP(S) URL を指定できます。`{x}` と `{y}` は必須で、`{z}` は任意です。空欄の場合は API の既定値を使います。
+
+## 配信と設定
+
+静的ビルドで Catlast を使う場合は、配信サーバーでも `/catlas/tiles/` を同一オリジンで中継します。Nginx の設定例です。
+
+```nginx
+location /catlas/tiles/ {
+    limit_except GET { deny all; }
+    proxy_pass https://catlast.tsutori.ngo;
+    proxy_ssl_server_name on;
+    proxy_set_header Host catlast.tsutori.ngo;
+    proxy_set_header Cookie "";
+    proxy_set_header Authorization "";
+    proxy_set_header Referer "";
+    proxy_hide_header Set-Cookie;
+}
+```
+
+`vp run gpui:build` が出力する `gpui/dist` を HTTPS で配信し、Wasm の MIME タイプを `application/wasm` にします。アプリの各ルートは index.html にフォールバックし、`/api` と `/tiles` は各サービスに転送します。ブラウザは WebGPU を優先し WebGL2 にフォールバックします。URL 末尾の `?webgl` で WebGL2 を指定できます。GPUI の WebPlatform をシングルスレッドで初期化し、ブラウザの日本語フォントを併用します。
+
+| 環境変数             | 既定値と用途                                                                        |
+| -------------------- | ----------------------------------------------------------------------------------- |
+| CATLAS_API_ORIGIN    | 開発用の API 転送先。既定は http://127.0.0.1:3000                                   |
+| CATLAS_TILE_ORIGIN   | 開発用のタイル転送先。/tiles 以下のパスをそのまま転送                               |
+| CATLAS_TILE_DIR      | 開発用のローカル PNG ディレクトリ。直下に 17、16 などのズームディレクトリがあるもの |
+| CATLAS_TILE_WORLD    | ローカル PNG に割り当てる slug。既定は world                                        |
+| CATLAS_TILE_TEMPLATE | ビルド時のテンプレート。既定は `/tiles/{worldSlug}/{z}/{x}/{y}.png`                 |
+| CATLAS_MIN_ZOOM      | ビルド時の最小ズーム。0〜17、既定は 8。z16 と z17 のみの出力なら 16 を指定          |
+
+ワールドの X が右、Z が下です。タイル URL の z はズーム、y はワールド Z 方向の符号付きインデックスです。各画像は 512px 四方で、z17 では 1 ブロックが 1 論理ピクセルです。z22 までの拡大は z17 の画像を使います。404 は透明として扱います。別オリジンから直接画像を読む場合はタイル側で CORS を許可してください。
+
+認証は既存の OIDC と HttpOnly Cookie を使います。API のログイン復帰先を GPUI 版と同じオリジンに設定してください。開発用ログインは API が有効にしている場合に表示されます。ログイン遷移とワールド一覧に戻る前に、未公開の編集を同じタブの sessionStorage へ退避します。容量不足時は移動を中止します。タブを閉じた後の永続保存や自動バックアップはありません。
+
+## 操作
+
+- ドラッグで移動、ホイールでズーム、Shift とスクロールで移動。縮小すると、次のタイルが届くまで読み込み済みの範囲を縮小表示します。
+- 白い頂点や選択中の線・面の中点をドラッグすると、つながっている線や面が追従します。地図上で離すと確定し、地図の外で離すと取り消します。ドラッグ全体を Undo 1 回で戻せます。
+- 1 で点、2 で線、3 で面。既存の頂点を選ぶと共有できます。Enter で確定、Esc でキャンセル。
+- 選択中の線や面の中点で頂点を追加します。線を選び、別の線または内側の頂点を右クリックするとインスペクターで結合・分割できます。
+- Delete または Backspace で削除、Cmd/Ctrl+Z で取り消し、Cmd/Ctrl+Shift+Z または Cmd/Ctrl+Y でやり直し。
+- Review で変更と検証結果を確認し、ログインして Publish から公開します。競合時は変更を保持します。自動マージと Relation 編集は対象外です。
+
+## ライブラリ
+
+- `catlas-core` は描画に依存しないグラフ、履歴、検証と API データ変換です。フィーチャーは `packages/catlas-features/features.json` をコンパイル時に読み込みます。
+- `catlas-map` は独立した平面地図ライブラリです。計算と空間検索はホスト上でも利用でき、GPUI の Map ウィジェットと PNG 読み込みは wasm32 用です。ネイティブ用の描画バックエンドは含みません。
+- `catlas-app` はブラウザ画面、API と認証を担当します。[サンプル](crates/catlas-app/src/sample.rs) は catlas-map と GPUI だけで図形を配置し、ドラッグに応答します。
+
+```rust
+use catlas_map::{LayerGroup, Map, Marker, Point, Projection, TileLayer};
+
+let tiles = TileLayer::new("/tiles/world/{z}/{x}/{y}.png")
+    .tile_size(512)
+    .native_zoom_range(8..=17)
+    .pixelated(true);
+let map = Map::new(tiles, Projection::cartesian(17.0))
+    .center(Point::new(0.0, 0.0))
+    .zoom_range(8.0..=22.0);
+let mut layers = LayerGroup::default();
+layers.add(Marker::layer(1, Point::new(64.0, 32.0)).draggable(true));
+```
+
+GPUI の `Context<Map>` から `map.set_layers(layers, cx)` でまとめて反映します。個別操作には `add_layer` と `remove_layer`、独自レイヤーには `Layer::append` を使います。ID は利用側で一意にし、描画順の後ろにある図形を優先してヒットテストします。`MapEvent` の Drag と Drop は操作の通知で、座標をどう更新するかは利用側で決めます。
+
+## 検証
+
+```sh
+vp run gpui:test
+cargo clippy --manifest-path gpui/Cargo.toml --workspace --all-targets --locked -- -D warnings
+cargo clippy --manifest-path gpui/Cargo.toml --workspace --target wasm32-unknown-unknown --locked -- -D warnings
+vp run gpui:build
+vp exec playwright install chromium firefox webkit
+vp run gpui:e2e
+CATLAS_BROWSER=firefox vp run gpui:e2e
+CATLAS_BROWSER=webkit vp run gpui:e2e
+```
+
+E2E はビルド済みのアプリを一時配信し、API と認証を模擬します。標準ではタイル欠損を再現し、`CATLAS_TEST_TILE` に PNG の絶対パスを指定すると原点タイルとして使います。インストール済みの Chrome で実行する場合は `CHROME_CHANNEL=chrome` を指定してください。

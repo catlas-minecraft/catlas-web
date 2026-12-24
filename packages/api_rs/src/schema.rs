@@ -143,6 +143,7 @@ pub mod core {
             name -> Text,
             created_by_user_id -> Int8,
             created_at -> Timestamptz,
+            tile_url -> Nullable<Text>,
         }
     }
 

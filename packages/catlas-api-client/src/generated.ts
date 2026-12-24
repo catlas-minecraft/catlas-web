@@ -984,7 +984,31 @@ export interface paths {
         delete?: never;
         options?: never;
         head?: never;
-        patch?: never;
+        patch: {
+            parameters: {
+                query?: never;
+                header?: never;
+                path: {
+                    worldSlug: string;
+                };
+                cookie?: never;
+            };
+            requestBody: {
+                content: {
+                    "application/json; charset=utf-8": components["schemas"]["WorldTileUpdate"];
+                };
+            };
+            responses: {
+                200: {
+                    headers: {
+                        [name: string]: unknown;
+                    };
+                    content: {
+                        "application/json; charset=utf-8": components["schemas"]["World"];
+                    };
+                };
+            };
+        };
         trace?: never;
     };
 }
@@ -1322,6 +1346,7 @@ export interface components {
             id: number;
             slug: string;
             name: string;
+            tileUrl: string;
             /** Format: date-time */
             createdAt: string;
             createdBy: components["schemas"]["User"];
@@ -1330,6 +1355,11 @@ export interface components {
         WorldInput: {
             slug: string;
             name: string;
+            tileUrl?: string;
+        };
+        /** WorldTileUpdate */
+        WorldTileUpdate: {
+            tileUrl: string;
         };
     };
     responses: never;

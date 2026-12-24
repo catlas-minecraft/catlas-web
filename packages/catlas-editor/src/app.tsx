@@ -124,13 +124,13 @@ export function EditorWorkspace({
 
   useEffect(() => {
     if (!mapRef.current) return;
-    const nextEditor = new CatlasEditor(mapRef.current, { worldSlug });
+    const nextEditor = new CatlasEditor(mapRef.current, { worldSlug, tileUrl: world.tileUrl });
     setEditor(nextEditor);
     return () => {
       setEditor(null);
       nextEditor.dispose();
     };
-  }, [worldSlug]);
+  }, [worldSlug, world.tileUrl]);
 
   useEffect(() => {
     const warn = (event: BeforeUnloadEvent) => {

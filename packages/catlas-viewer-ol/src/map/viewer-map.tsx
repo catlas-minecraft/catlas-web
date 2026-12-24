@@ -38,6 +38,7 @@ import { projectViewport, type ProjectedViewport } from "./viewport.ts";
 
 export type ViewerMapProps = {
   readonly worldSlug: Accessor<string>;
+  readonly tileUrl: Accessor<string>;
   readonly locale: Accessor<ViewerLocale>;
   readonly messages: Accessor<ViewerMessages>;
   readonly viewport: Accessor<Viewport | undefined>;
@@ -144,6 +145,7 @@ const MapControls = (props: {
 
 const ViewportLayers = (props: {
   readonly worldSlug: Accessor<string>;
+  readonly tileUrl: Accessor<string>;
   readonly locale: Accessor<ViewerLocale>;
   readonly viewport: Accessor<Viewport | undefined>;
   readonly onViewportRequest: (bbox: BBox) => void;
@@ -155,7 +157,7 @@ const ViewportLayers = (props: {
   const map = useMap();
   const geometrySource = new VectorSource<Feature<Geometry>>();
   const annotationSource = new VectorSource<Feature<Geometry>>();
-  const tileLayer = createCatlasTileLayer();
+  const tileLayer = () => createCatlasTileLayer(props.tileUrl());
   const geometryLayer = new VectorLayer({
     renderBuffer: 256,
     source: geometrySource,
@@ -363,6 +365,7 @@ export const ViewerMap = (props: ViewerMapProps): JSX.Element => {
           onViewportRequest={props.onViewportRequest}
           view={view}
           viewport={props.viewport}
+          tileUrl={props.tileUrl}
           worldSlug={props.worldSlug}
         />
         <MapControls

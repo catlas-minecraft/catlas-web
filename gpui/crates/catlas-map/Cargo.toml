@@ -1,0 +1,16 @@
+[package]
+name = "catlas-map"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[dependencies]
+rstar = "0.12"
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+gpui.workspace = true
+web-sys.workspace = true
+wasm-bindgen.workspace = true
+wasm-bindgen-futures.workspace = true
+lru = "0.16"
+image = { version = "0.25", default-features = false }

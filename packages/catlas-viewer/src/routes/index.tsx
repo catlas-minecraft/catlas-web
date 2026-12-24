@@ -11,7 +11,11 @@ function App() {
     queryFn: async () => {
       const response = await fetch("/api/worlds");
       if (!response.ok) throw new Error(`World request failed: ${response.status}`);
-      return (await response.json()) as readonly { readonly name: string; readonly slug: string }[];
+      return (await response.json()) as readonly {
+        readonly name: string;
+        readonly slug: string;
+        readonly tileUrl: string;
+      }[];
     },
   });
 
@@ -29,7 +33,8 @@ function App() {
   return (
     <CatlasMap className="w-full h-screen">
       <CTileLayer
-        urlTemplate="/tiles/{x}.{y}.gif"
+        key={world.tileUrl}
+        urlTemplate={world.tileUrl.replaceAll("{z}", "17")}
         tileSize={512}
         bounds={[
           [-Infinity, -Infinity],

@@ -96,3 +96,29 @@ jobs:
         run: bash scripts/generate-diesel-schema.sh --direct && git diff --exit-code -- packages/api_rs/src/schema.rs
         env:
           DATABASE_URL: postgresql://catlas:catlas@127.0.0.1:5432/catlas_test
+  gpui:
+    name: GPUI Web
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: voidzero-dev/setup-vp@v1
+        with:
+          run-install: false
+      - run: vp install --frozen-lockfile
+      - run: vp check
+      - run: vp test
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: wasm32-unknown-unknown
+          components: rustfmt, clippy
+      - run: cargo fmt --manifest-path gpui/Cargo.toml --all -- --check
+      - run: cargo clippy --manifest-path gpui/Cargo.toml --locked --workspace --all-targets -- -D warnings
+      - run: cargo clippy --manifest-path gpui/Cargo.toml --locked --workspace --target wasm32-unknown-unknown -- -D warnings
+      - run: vp run gpui:test
+      - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: vp run gpui:build
+      - run: vp exec playwright install --with-deps chromium
+      - run: vp run gpui:e2e

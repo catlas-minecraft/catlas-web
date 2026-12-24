@@ -1,0 +1,114 @@
+use catlas_map::*;
+fn setup() -> (Camera, TileLayer) {
+    let mut c = Camera::new(Projection::cartesian(17.));
+    c.size = Point::new(1024., 512.);
+    (
+        c,
+        TileLayer::new("/tiles/world/{z}/{x}/{y}.png")
+            .native_zoom_range(8..=17)
+            .tile_size(512),
+    )
+}
+#[test]
+fn signed_tiles_and_edges() {
+    let (mut c, l) = setup();
+    let tiles = l.visible(c);
+    assert_eq!(tiles.len(), 4);
+    assert_eq!(l.url(tiles[0]), "/tiles/world/17/-1/-1.png");
+    assert_eq!(
+        tiles[0].parent().unwrap(),
+        Tile {
+            z: 16,
+            x: -1,
+            y: -1
+        }
+    );
+    c.size.x += 1.;
+    let row: Vec<_> = l.visible(c).into_iter().filter(|t| t.y == 0).collect();
+    assert_eq!(row.iter().map(|t| t.x).collect::<Vec<_>>(), [-2, -1, 0, 1]);
+    for pair in row.windows(2) {
+        assert_eq!(l.rect(c, pair[0]).1.x, l.rect(c, pair[1]).0.x)
+    }
+}
+#[test]
+fn zoom_out_keeps_signed_children_in_their_parent_quadrants() {
+    let (mut c, layer) = setup();
+    let child = Tile { z: 17, x: -5, y: 2 };
+    let parent = child.ancestor(15).unwrap();
+    assert_eq!(parent, Tile { z: 15, x: -2, y: 0 });
+    assert_eq!(child.ancestor(17), Some(child));
+    assert_eq!(child.ancestor(18), None);
+    c.zoom = 15.5;
+    let (a, b) = layer.rect(c, parent);
+    let (lo, hi) = layer.rect(c, child);
+    assert!((lo - (a + (b - a) * 0.75)).x.abs() < 1e-8);
+    assert!((lo.y - (a.y + b.y) * 0.5).abs() < 1e-8);
+    assert_eq!(hi.x, b.x);
+}
+#[test]
+fn zoom_anchor_and_overzoom() {
+    let (mut c, layer) = setup();
+    let p = Point::new(55., 126.);
+    let original = c.world(p);
+    for z in [16.5, 8., 22.] {
+        c.zoom_at(p, z);
+        assert!((original - c.world(p)).length() < 1e-8);
+        assert!((c.screen(original) - p).length() < 1e-8);
+        assert_eq!(layer.visible(c)[0].z, (z as u8).min(17));
+    }
+    assert_eq!(layer.span(c, 16), 1024.);
+    assert_eq!(layer.span(c, 8), 262144.);
+}
+#[test]
+fn y_up_projection_preserves_screen_tile_order() {
+    let (mut c, l) = setup();
+    c.projection.y_up = true;
+    c.center = Point::new(-1300., 1200.);
+    let tiles = l.visible(c);
+    assert!(tiles.iter().all(|t| t.x < 0 && t.y < 0));
+    assert_eq!(c.bbox(), [-1812., 944., -788., 1456.]);
+    c.pan(Point::new(1., 2.));
+    assert_eq!(c.center, Point::new(-1301., 1202.));
+}
+#[test]
+fn scene_orders_layers_and_culls_invisible_shapes() {
+    let (c, _) = setup();
+    let mut group = LayerGroup::default();
+    group.add(Polygon::layer(
+        1,
+        vec![
+            Point::new(-60., -80.),
+            Point::new(100., -40.),
+            Point::new(0., 120.),
+        ],
+    ));
+    group.add(Polyline::layer(
+        2,
+        vec![Point::new(-1500., 0.), Point::new(900., 0.)],
+    ));
+    group.add(Marker::layer(3, Point::default()).draggable(true));
+    group.add(Marker::layer(4, Point::default()).passive());
+    group.add(Marker::layer(5, Point::new(1024., 125.)));
+    let scene = Scene::from(group);
+    assert_eq!(scene.visible(c).len(), 4);
+    let hit = |x, y| scene.hit(c, c.screen(Point::new(x, y))).map(|g| g.id);
+    assert_eq!(hit(0., 0.), Some(3));
+    assert_eq!(hit(20., 0.), Some(2));
+    assert_eq!(hit(0., 25.), Some(1));
+    assert_eq!(hit(-50., 70.), None);
+}
+#[test]
+fn custom_layer_is_addressable_by_id() {
+    struct Route;
+    impl Layer for Route {
+        fn append(self, g: &mut LayerGroup) {
+            g.add(Polyline::layer(10, vec![Point::new(-10., 0.), Point::new(10., 0.)]).weight(4.))
+        }
+    }
+    let mut scene = Scene::default();
+    let (c, _) = setup();
+    scene.add_layer(Route);
+    assert_eq!(scene.hit(c, c.size * 0.5).unwrap().id, 10);
+    scene.remove_layer(10);
+    assert!(scene.hit(c, c.size * 0.5).is_none());
+}
