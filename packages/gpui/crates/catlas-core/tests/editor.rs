@@ -40,11 +40,17 @@ fn close_ring_and_remove_invalid_parent() {
     assert!(e.graph().validate().is_empty());
     e.edit(|g| g.delete(Id::Node(-1)));
     assert!(!e.graph().0.contains_key(&id));
+    assert!(e.can_undo());
+    assert!(!e.can_redo());
     e.undo();
     e.undo();
     assert!(!e.dirty());
+    assert!(!e.can_undo());
+    assert!(e.can_redo());
     e.redo();
     assert!(e.dirty());
+    assert!(e.can_undo());
+    assert!(e.can_redo());
 }
 #[test]
 fn split_join_keep_semantic_and_shared_vertices() {

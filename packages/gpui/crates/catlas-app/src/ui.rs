@@ -5,7 +5,7 @@ use gpui::{Anchor, Div, KeyDownEvent, MouseButton, MouseMoveEvent, SharedString,
 use gpui_kit::{
     assets::IconName as I,
     component::{
-        Theme as KitTheme, ThemeMode, WindowExt as _,
+        Disableable as _, Theme as KitTheme, ThemeMode, WindowExt as _,
         button::{Button, ButtonVariants},
         menu::{DropdownMenu, PopupMenuItem},
     },
@@ -66,10 +66,19 @@ pub(super) fn apply_theme(light: bool, cx: &mut App) {
     );
     let t = if light { &LIGHT } else { &DARK };
     KitTheme::update(cx, |kit| {
+        let primary_fg = rgb(if light { 0xffffff } else { 0x0d3027 }).into();
+        let primary_hover = rgb(if light { 0x086853 } else { 0x95f1cf }).into();
+        let primary_active = rgb(if light { 0x065644 } else { 0x50cfa5 }).into();
+        kit.colors.primary = rgb(t.accent).into();
+        kit.colors.primary_foreground = primary_fg;
+        kit.colors.primary_hover = primary_hover;
+        kit.colors.primary_active = primary_active;
         kit.colors.button_primary = rgb(t.accent).into();
-        kit.colors.button_primary_foreground = rgb(if light { 0xffffff } else { 0x0d3027 }).into();
-        kit.colors.button_primary_hover = rgb(if light { 0x086853 } else { 0x95f1cf }).into();
-        kit.colors.button_primary_active = rgb(if light { 0x065644 } else { 0x50cfa5 }).into();
+        kit.colors.button_primary_foreground = primary_fg;
+        kit.colors.button_primary_hover = primary_hover;
+        kit.colors.button_primary_active = primary_active;
+        kit.colors.accent = rgb(t.hover).into();
+        kit.colors.accent_foreground = rgb(t.text).into();
         kit.colors.popover = rgb(t.panel).into();
         kit.colors.popover_foreground = rgb(t.text).into();
         kit.colors.border = rgb(t.line).into();
@@ -120,6 +129,12 @@ pub(super) fn row() -> Div {
 }
 pub(super) fn col() -> Div {
     div().flex().flex_col().gap_2()
+}
+fn header_group() -> Div {
+    div().flex().items_center().gap_1()
+}
+fn header_divider(t: &'static Theme) -> Div {
+    div().w(px(1.)).h(px(18.)).mx_1().bg(rgb(t.line))
 }
 pub(super) fn label(t: &'static Theme, text: impl Into<SharedString>) -> Div {
     div().text_xs().text_color(rgb(t.muted)).child(text.into())
@@ -245,20 +260,28 @@ impl Catlas {
     pub(super) fn theme(&self) -> &'static Theme {
         if self.light { &LIGHT } else { &DARK }
     }
-    fn auth(&self, cx: &mut Context<Self>) -> Div {
+    fn auth(&self, primary_signin: bool, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let mut controls = row().child(
-            button(
-                cx,
-                t,
-                if self.light { "Dark" } else { "Light" },
-                false,
-                |s, cx| {
-                    s.light = !s.light;
-                    apply_theme(s.light, cx)
-                },
-            )
-            .icon(if self.light { I::Moon } else { I::Sun }),
+        let theme_label = if self.light {
+            "Switch to dark theme"
+        } else {
+            "Switch to light theme"
+        };
+        let mut controls = header_group().child(
+            Button::new("theme-toggle")
+                .icon(if self.light { I::Moon } else { I::Sun })
+                .w(px(32.))
+                .h(px(32.))
+                .ghost()
+                .tooltip(theme_label)
+                .accessibility_label(theme_label)
+                .on_click(cx.listener(|s, _, _, cx| {
+                    if !s.busy {
+                        s.light = !s.light;
+                        apply_theme(s.light, cx);
+                        cx.notify();
+                    }
+                })),
         );
         if let Some(name) = &self.user {
             let name = name.clone();
@@ -267,10 +290,12 @@ impl Catlas {
             controls = controls.child(
                 Button::new("account-menu")
                     .icon(I::UserRoundCheck)
-                    .w(px(36.))
-                    .h(px(36.))
+                    .w(px(32.))
+                    .h(px(32.))
                     .ghost()
                     .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.line))
                     .tooltip(format!("Signed in as {name}"))
                     .accessibility_label(format!("Account menu for {name}"))
                     .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
@@ -303,14 +328,44 @@ impl Catlas {
             );
         } else {
             if self.oidc {
-                controls = controls.child(button(cx, t, "Sign in", true, |s, _| s.login()))
+                let signin = Button::new("sign-in")
+                    .label("Sign in")
+                    .h(px(32.))
+                    .px_3()
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        if !s.busy {
+                            s.login();
+                            cx.notify();
+                        }
+                    }));
+                controls = controls.child(if primary_signin {
+                    signin.primary()
+                } else {
+                    signin
+                        .ghost()
+                        .bg(rgb(t.control))
+                        .border_1()
+                        .border_color(rgb(t.line))
+                });
             }
             if self.developer {
-                controls = controls.child(button(cx, t, "Dev sign in", false, |s, _| {
-                    s.ask("Development user ID", "", |s, id, cx| {
-                        s.session(Some(id), cx)
-                    });
-                }))
+                controls = controls.child(
+                    Button::new("dev-sign-in")
+                        .label("Dev sign in")
+                        .h(px(32.))
+                        .ghost()
+                        .bg(rgb(t.control))
+                        .border_1()
+                        .border_color(rgb(t.line))
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            if !s.busy {
+                                s.ask("Development user ID", "", |s, id, cx| {
+                                    s.session(Some(id), cx)
+                                });
+                                cx.notify();
+                            }
+                        })),
+                );
             }
         }
         controls
@@ -445,21 +500,25 @@ impl Catlas {
         );
         col()
             .size_full()
+            .gap_0()
             .child(
                 row()
                     .px_6()
-                    .py_3()
+                    .py_2p5()
+                    .min_h(px(52.))
                     .flex_wrap()
                     .bg(rgb(t.panel))
+                    .border_b_1()
+                    .border_color(rgb(t.line))
                     .justify_between()
                     .child(
                         row()
                             .child(div().text_color(rgb(t.accent)).child(I::Map))
-                            .text_lg()
+                            .text_base()
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .child("Catlas"),
                     )
-                    .child(self.auth(cx)),
+                    .child(self.auth(true, cx)),
             )
             .child(
                 div()
@@ -611,60 +670,240 @@ impl Catlas {
         let t = self.theme();
         let compact = width < 720.;
         let visible = self.show_sidebar.unwrap_or(!compact);
-        let header = row()
-            .flex_wrap()
-            .flex_none()
-            .p_2()
-            .bg(rgb(t.panel))
-            .child(button(cx, t, "Catlas", false, |s, _| s.navigate("/")))
+        let dirty = self.editor.dirty();
+        let change_count = if dirty {
+            self.editor.changes().len()
+        } else {
+            0
+        };
+        let world_title = self
+            .worlds
+            .first()
+            .and_then(|w| w["name"].as_str())
+            .filter(|s| !s.is_empty())
+            .unwrap_or(&self.slug)
+            .to_owned();
+        let history_active = visible && self.panel == Panel::History;
+        let review_active = visible && self.panel == Panel::Review;
+        let can_undo = !self.busy && self.editor.can_undo();
+        let can_redo = !self.busy && self.editor.can_redo();
+
+        let brand = header_group()
             .child(
-                div()
-                    .max_w(px(150.))
-                    .truncate()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                    .child(self.slug.clone()),
-            )
-            .child(div().w_2())
-            .child(button(cx, t, "Undo", false, |s, cx| s.command("undo", cx)).icon(I::Undo2))
-            .child(button(cx, t, "Redo", false, |s, cx| s.command("redo", cx)).icon(I::Redo2))
-            .child(
-                button(cx, t, "Catlast tiles", self.catlast, Self::toggle_catlast).icon(I::Layers),
-            )
-            .child(div().flex_1())
-            .child(
-                button(cx, t, "History", self.panel == Panel::History, |s, cx| {
-                    s.flush_inspector_drafts(cx);
-                    s.show_sidebar = Some(true);
-                    s.changesets(cx)
-                })
-                .icon(I::Clock),
-            )
-            .child(
-                button(
-                    cx,
-                    t,
-                    "Review",
-                    self.panel == Panel::Review || self.editor.dirty(),
-                    |s, cx| {
-                        s.flush_inspector_drafts(cx);
-                        s.show_sidebar = Some(true);
-                        s.panel = Panel::Review
-                    },
-                )
-                .icon(I::Check),
-            )
-            .child(
-                Button::new("sidebar")
-                    .icon(I::PanelRight)
+                Button::new("nav-home")
                     .ghost()
-                    .accessibility_label("Toggle sidebar")
-                    .tooltip("Toggle sidebar")
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        s.show_sidebar = Some(!visible);
-                        cx.notify()
+                    .h(px(32.))
+                    .px_2()
+                    .tooltip("Back to worlds")
+                    .accessibility_label("Back to worlds")
+                    .child(div().text_color(rgb(t.accent)).child(I::Map))
+                    .child(
+                        div()
+                            .font_weight(gpui::FontWeight::SEMIBOLD)
+                            .child("Catlas"),
+                    )
+                    .on_click(cx.listener(|s, _, _, _| {
+                        if !s.busy {
+                            s.navigate("/")
+                        }
                     })),
             )
-            .child(self.auth(cx));
+            .child(
+                div()
+                    .text_xs()
+                    .text_color(rgb(t.muted))
+                    .child(I::ChevronRight),
+            )
+            .child(
+                div()
+                    .max_w(px(180.))
+                    .px_1p5()
+                    .truncate()
+                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .child(world_title),
+            );
+
+        let edit_actions = header_group()
+            .child(
+                Button::new("undo")
+                    .icon(I::Undo2)
+                    .w(px(32.))
+                    .h(px(32.))
+                    .ghost()
+                    .disabled(!can_undo)
+                    .tooltip("Undo")
+                    .accessibility_label("Undo")
+                    .on_click(cx.listener(|s, _, _, cx| s.command("undo", cx))),
+            )
+            .child(
+                Button::new("redo")
+                    .icon(I::Redo2)
+                    .w(px(32.))
+                    .h(px(32.))
+                    .ghost()
+                    .disabled(!can_redo)
+                    .tooltip("Redo")
+                    .accessibility_label("Redo")
+                    .on_click(cx.listener(|s, _, _, cx| s.command("redo", cx))),
+            );
+
+        let tile_toggle = {
+            let mut btn = Button::new("catlast-tiles")
+                .icon(I::Layers)
+                .h(px(32.))
+                .toggled(self.catlast)
+                .tooltip("Toggle Catlast tiles")
+                .accessibility_label("Toggle Catlast tiles")
+                .on_click(cx.listener(|s, _, _, cx| {
+                    if !s.busy {
+                        s.toggle_catlast(cx);
+                        cx.notify();
+                    }
+                }));
+            if compact {
+                btn = btn.w(px(32.));
+            } else {
+                btn = btn.label("Catlast tiles");
+            }
+            if self.catlast {
+                btn.primary().outline()
+            } else {
+                btn.ghost()
+            }
+        };
+
+        let history_btn = {
+            let mut btn = Button::new("history")
+                .icon(I::Clock)
+                .h(px(32.))
+                .toggled(history_active)
+                .tooltip("History")
+                .accessibility_label("History")
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    if s.busy {
+                        return;
+                    }
+                    s.flush_inspector_drafts(cx);
+                    if history_active {
+                        s.panel = Panel::Inspect;
+                    } else {
+                        s.show_sidebar = Some(true);
+                        s.changesets(cx);
+                    }
+                    cx.notify();
+                }));
+            if compact {
+                btn = btn.w(px(32.));
+            } else {
+                btn = btn.label("History");
+            }
+            if history_active {
+                btn.ghost()
+                    .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.line))
+            } else {
+                btn.ghost()
+            }
+        };
+
+        let review_btn = {
+            let mut btn = Button::new("review")
+                .icon(I::Check)
+                .label("Review")
+                .h(px(32.))
+                .toggled(review_active)
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    if s.busy {
+                        return;
+                    }
+                    s.flush_inspector_drafts(cx);
+                    if review_active {
+                        s.panel = Panel::Inspect;
+                    } else {
+                        s.show_sidebar = Some(true);
+                        s.panel = Panel::Review;
+                    }
+                    cx.notify();
+                }));
+            if change_count > 0 {
+                btn = btn.primary().child(
+                    div()
+                        .min_w(px(18.))
+                        .h(px(18.))
+                        .px_1()
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded_full()
+                        .text_xs()
+                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .bg(rgb(if self.light { 0x065644 } else { 0x0d3027 }))
+                        .text_color(rgb(if self.light { 0xffffff } else { 0x6ee5ba }))
+                        .child(change_count.to_string()),
+                );
+            } else if review_active {
+                btn = btn
+                    .ghost()
+                    .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.line));
+            } else {
+                btn = btn.ghost();
+            }
+            btn
+        };
+
+        let sidebar_btn = {
+            let label = if visible {
+                "Hide sidebar"
+            } else {
+                "Show sidebar"
+            };
+            let btn = Button::new("sidebar")
+                .icon(I::PanelRight)
+                .w(px(32.))
+                .h(px(32.))
+                .toggled(visible)
+                .accessibility_label(label)
+                .tooltip(label)
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    s.show_sidebar = Some(!visible);
+                    cx.notify()
+                }));
+            if visible {
+                btn.ghost().bg(rgb(t.control))
+            } else {
+                btn.ghost()
+            }
+        };
+
+        let header = div()
+            .flex()
+            .items_center()
+            .flex_wrap()
+            .flex_none()
+            .gap_1p5()
+            .px_3()
+            .py_2p5()
+            .min_h(px(52.))
+            .bg(rgb(t.panel))
+            .border_b_1()
+            .border_color(rgb(t.line))
+            .child(brand)
+            .when(!compact, |d| d.child(header_divider(t)))
+            .child(edit_actions)
+            .when(!compact, |d| d.child(header_divider(t)))
+            .child(tile_toggle)
+            .child(div().flex_1().min_w_2())
+            .child(
+                header_group()
+                    .child(history_btn)
+                    .child(review_btn)
+                    .child(sidebar_btn),
+            )
+            .when(!compact, |d| d.child(header_divider(t)))
+            .child(self.auth(!dirty, cx));
         let body = match self.panel {
             Panel::Inspect => self.render_inspector(cx),
             Panel::Review => self.review(cx),

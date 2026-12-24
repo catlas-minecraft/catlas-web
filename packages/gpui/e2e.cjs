@@ -222,7 +222,7 @@ async function exercise(browser, backend, origin) {
     await capture("close-area");
     await click(308, 220);
     await expectMap([300, 220, "vertex"], [350, 270, "selected"]);
-    await click(150, 26);
+    await click(198, 26);
     await expectMap([300, 220, "detail"], [350, 270, "detail"]);
     // At z22 an area grid cell spans 32px. Preview and commit its center.
     for (let i = 0; i < 5; i++) await click(43, 570);
@@ -244,7 +244,7 @@ async function exercise(browser, backend, origin) {
     await expectMap([332, 150, "selected"], [345, 152, "detail"]);
     await page.mouse.up();
     await expectMap([332, 150, "selected"], [345, 152, "detail"]);
-    await click(150, 26);
+    await click(198, 26);
     await expectMap([332, 150, "detail"]);
     await page.mouse.move(300, 214);
     await page.mouse.down();
@@ -253,9 +253,9 @@ async function exercise(browser, backend, origin) {
     await capture("snapped-drag");
     await page.mouse.up();
     await expectMap([268, 182, "selected"], [300, 189, "area"]);
-    await click(150, 26);
+    await click(198, 26);
     await expectMap([300, 214, "selected"]);
-    await click(150, 26);
+    await click(198, 26);
     for (let i = 0; i < 5; i++) await click(43, 616);
     await page.keyboard.press("2");
     await frame();
@@ -289,7 +289,7 @@ async function exercise(browser, backend, origin) {
     await page.mouse.up();
     await frame();
     // One undo for the entire drag, then one for line creation.
-    await click(150, 26);
+    await click(198, 26);
     await expectMap([415, 295, "line"], [415, 220, "detail"]);
     await page.keyboard.press("3");
     await frame();
@@ -297,7 +297,7 @@ async function exercise(browser, backend, origin) {
     await expectMap([383, 280, "selected"]);
     await page.keyboard.press("Escape");
     await frame();
-    await click(150, 26);
+    await click(198, 26);
     await page.keyboard.press("1");
     await frame();
     await click(420, 340);
@@ -330,7 +330,7 @@ async function exercise(browser, backend, origin) {
     await page.keyboard.press("Enter");
     await frame();
     await capture("tag");
-    await click(365, 26);
+    await click(330, 26);
     await wait(() => tiles.includes("/catlas/tiles/world/17/-1/-1.png"));
     assert.equal(new URL(page.url()).searchParams.get("tiles"), "catlast");
     assert.equal(new URL(page.url()).searchParams.has("webgl"), Boolean(backend));
@@ -341,10 +341,10 @@ async function exercise(browser, backend, origin) {
     await capture("restored");
     assert.equal(new URL(page.url()).searchParams.get("tiles"), "catlast");
     const beforeSwitch = tiles.length;
-    await click(365, 26);
+    await click(330, 26);
     await wait(() => tiles.slice(beforeSwitch).includes("/tiles/world/17/-1/-1.png"));
     assert.equal(new URL(page.url()).searchParams.has("tiles"), false);
-    await click(940, 26);
+    await click(965, 26);
     await capture("review");
     for (const action of ["abandon", "publish"]) {
       await click(975, 181);
@@ -360,7 +360,7 @@ async function exercise(browser, backend, origin) {
     assert.deepEqual(uploads[0], uploads[1]);
     assert.deepEqual(uploads[0].create.nodes[0].tags, { name: "駅" });
     assert.equal(uploads[0].create.nodes.length, 1);
-    await click(1134, 26);
+    await click(1132, 26);
     await capture("account-menu");
     await click(1020, 126);
     await wait(() => !signedIn);
