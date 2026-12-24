@@ -31,13 +31,9 @@ fn browser_locale() -> String {
 fn page_url() -> web_sys::Url {
     web_sys::Url::new(&browser().location().href().unwrap()).unwrap()
 }
-fn update_tile_query(catlast: bool) {
+fn set_catlast_tile_query() {
     let url = page_url();
-    if catlast {
-        url.search_params().set("tiles", "catlast");
-    } else {
-        url.search_params().delete("tiles");
-    }
+    url.search_params().set("tiles", "catlast");
     if let Ok(history) = browser().history() {
         let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&url.href()));
     }
@@ -118,11 +114,6 @@ fn slug_ok(s: &str) -> bool {
         })
 }
 impl Catlas {
-    fn toggle_catlast(&mut self, cx: &mut Context<Self>) {
-        self.catlast = !self.catlast;
-        self.refresh_tile_layer(cx);
-        update_tile_query(self.catlast);
-    }
     fn refresh_tile_layer(&mut self, cx: &mut Context<Self>) {
         self.fetch_layer(false, cx)
     }
@@ -199,7 +190,7 @@ impl Catlas {
                 == Some(&path)
         {
             let _ = store.remove_item("catlast-login-path");
-            update_tile_query(true);
+            set_catlast_tile_query();
         }
         let catlast = page_url().search_params().get("tiles").as_deref() == Some("catlast");
         let tiles = if sample && !catlast {

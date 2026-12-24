@@ -334,20 +334,11 @@ async function exercise(browser, backend, origin) {
     await page.keyboard.press("Enter");
     await frame();
     await capture("tag");
-    await click(330, 26);
-    await wait(() => tiles.includes("/catlas/tiles/world/17/-1/-1.png"));
-    assert.equal(new URL(page.url()).searchParams.get("tiles"), "catlast");
-    assert.equal(new URL(page.url()).searchParams.has("webgl"), Boolean(backend));
     const count = requests.filter((p) => p.endsWith("/viewport")).length;
     await page.mouse.click(1112, 26);
     await wait(() => signedIn && requests.filter((p) => p.endsWith("/viewport")).length > count);
     await frame();
     await capture("restored");
-    assert.equal(new URL(page.url()).searchParams.get("tiles"), "catlast");
-    const beforeSwitch = tiles.length;
-    await click(330, 26);
-    await wait(() => tiles.slice(beforeSwitch).includes("/tiles/world/17/-1/-1.png"));
-    assert.equal(new URL(page.url()).searchParams.has("tiles"), false);
     await click(965, 26);
     await capture("review");
     for (const action of ["abandon", "publish"]) {

@@ -520,31 +520,6 @@ impl Catlas {
                     .on_click(cx.listener(|s, _, _, cx| s.command("redo", cx))),
             );
 
-        let tile_toggle = {
-            let mut btn = Button::new("catlast-tiles")
-                .icon(I::Layers)
-                .h(px(32.))
-                .toggled(self.catlast)
-                .tooltip("Toggle Catlast tiles")
-                .accessibility_label("Toggle Catlast tiles")
-                .on_click(cx.listener(|s, _, _, cx| {
-                    if !s.busy {
-                        s.toggle_catlast(cx);
-                        cx.notify();
-                    }
-                }));
-            if compact {
-                btn = btn.w(px(32.));
-            } else {
-                btn = btn.label("Catlast tiles");
-            }
-            if self.catlast {
-                btn.primary().outline()
-            } else {
-                btn.ghost()
-            }
-        };
-
         let history_btn = {
             let mut btn = Button::new("history")
                 .icon(I::Clock)
@@ -666,8 +641,6 @@ impl Catlas {
             .child(brand)
             .when(!compact, |d| d.child(header_divider(t)))
             .child(edit_actions)
-            .when(!compact, |d| d.child(header_divider(t)))
-            .child(tile_toggle)
             .child(div().flex_1().min_w_2())
             .child(
                 header_group()

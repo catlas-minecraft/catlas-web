@@ -26,7 +26,7 @@ vp install
 
 ### Catlast の公開タイル
 
-`vp run gpui:dev` を実行し、[Catlast を使う編集画面](http://127.0.0.1:5173/worlds/world?tiles=catlast) または [API 不要のサンプル](http://127.0.0.1:5173/sample?tiles=catlast) を開きます。ローカルでのタイル生成は不要です。編集画面の「Catlast tiles」で、表示位置と編集内容を保ったまま背景を切り替えられます。緑色のときは公開タイルを使用しています。
+`vp run gpui:dev` を実行し、[Catlast を使う編集画面](http://127.0.0.1:5173/worlds/world?tiles=catlast) または [API 不要のサンプル](http://127.0.0.1:5173/sample?tiles=catlast) を開きます。ローカルでのタイル生成は不要です。
 
 開発サーバーとプレビューは `/catlas/tiles/{worldSlug}/world.json` とその設定が指定するタイル `/catlas/tiles/{worldSlug}/{z}/{x}/{y}.gif` を同じパスの `https://catlast.tsutori.ngo` に転送します。例えば [world の z10、X=-1、Z=-1](https://catlast.tsutori.ngo/catlas/tiles/world/10/-1/-1.gif) です。API の接続先は変わりません。地形や配信範囲が異なるため、公開側の欠損部分にローカル画像を補う処理は行いません。
 
