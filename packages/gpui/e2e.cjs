@@ -25,6 +25,7 @@ const colors = {
   line: [103, 196, 255],
   area: [102, 216, 174],
   vertex: [243, 248, 255],
+  grid: [154, 164, 176],
 };
 async function matchesFrame(page, samples) {
   const frame = await page.screenshot();
@@ -380,6 +381,15 @@ async function exercise(browser, backend, origin) {
     await capture("settings-cache-light");
     await click(304, 149);
     await click(555, 310);
+    // Toggle debug tile grid on from Settings, verify it paints on the map, then toggle off.
+    await click(904, 525);
+    await capture("settings-grid-on");
+    await page.keyboard.press("Escape");
+    await frame();
+    await expectMap([460, 500, "grid"]);
+    await capture("debug-grid");
+    await click(32, 668);
+    await click(904, 525);
     await click(304, 189);
     await page.waitForTimeout(200);
     await frame();
@@ -392,6 +402,7 @@ async function exercise(browser, backend, origin) {
     await frame();
     await page.keyboard.press("Escape");
     await frame();
+    await expectMap([460, 500, "empty"]);
     await capture("settings-closed");
     if (!backend) {
       const previous = tiles.length;

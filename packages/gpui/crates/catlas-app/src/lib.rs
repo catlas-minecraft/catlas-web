@@ -205,7 +205,7 @@ impl Catlas {
         let tiles = if sample && !catlast {
             demo_layer(&slug)
         } else {
-            TileLayer::new("").native_zoom_range(8..=17)
+            TileLayer::new("").native_zoom_range(8..=17).tile_size(512)
         };
         let map = cx.new(|_| Map::new(tiles, projection));
         if !sample || catlast {

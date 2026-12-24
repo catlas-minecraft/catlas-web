@@ -31,6 +31,46 @@ fn signed_tiles_and_edges() {
     }
 }
 #[test]
+fn tile_grid_cells_clip_to_viewport_and_format_labels() {
+    let (mut c, layer) = setup();
+    let cells = layer.grid(c);
+    assert_eq!(cells.len(), 4);
+    assert_eq!(cells[0].label(), "17/-1/-1");
+    assert_eq!(cells[0].world_label(), "X -512..0  Z -512..0");
+    assert_eq!(cells[0].min, Point::new(0., -256.));
+    assert_eq!(cells[0].max, Point::new(512., 256.));
+    assert_eq!(cells[0].visible_min, Point::new(0., 0.));
+    assert_eq!(cells[0].visible_max, Point::new(512., 256.));
+    assert_eq!(cells[3].label(), "17/0/0");
+    assert_eq!(cells[3].world_label(), "X 0..512  Z 0..512");
+    assert_eq!(cells[3].visible_min, Point::new(512., 256.));
+    assert_eq!(cells[3].visible_max, Point::new(1024., 512.));
+
+    // At overzoom inside a single tile, the visible bounds clamp to the viewport.
+    c.center = Point::new(256., 256.);
+    c.zoom = 22.;
+    let overzoom = layer.grid(c);
+    assert_eq!(overzoom.len(), 1);
+    assert_eq!(overzoom[0].label(), "17/0/0");
+    assert_eq!(overzoom[0].visible_min, Point::new(0., 0.));
+    assert_eq!(overzoom[0].visible_max, c.size);
+    assert_eq!(overzoom[0].visible_size(), c.size);
+
+    // y-up projection still normalizes min <= max.
+    c.zoom = 17.;
+    c.projection.y_up = true;
+    for cell in layer.grid(c) {
+        assert!(cell.min.x < cell.max.x);
+        assert!(cell.min.y < cell.max.y);
+        assert!(cell.visible_min.x < cell.visible_max.x);
+        assert!(cell.visible_min.y < cell.visible_max.y);
+    }
+
+    // Zero-sized viewport yields no grid cells.
+    c.size = Point::default();
+    assert!(layer.grid(c).is_empty());
+}
+#[test]
 fn zoom_out_keeps_signed_children_in_their_parent_quadrants() {
     let (mut c, layer) = setup();
     let child = Tile { z: 17, x: -5, y: 2 };

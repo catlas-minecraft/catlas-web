@@ -196,6 +196,74 @@ impl TileLayer {
             corner(t.x as f64 + 1., t.y as f64 + 1.),
         )
     }
+    pub fn grid(&self, c: Camera) -> Vec<TileGridCell> {
+        self.visible(c)
+            .into_iter()
+            .filter_map(|tile| {
+                let d = self.span(c, tile.z);
+                let world_a = c
+                    .projection
+                    .unproject(Point::new(tile.x as f64, tile.y as f64) * d);
+                let world_b = c
+                    .projection
+                    .unproject(Point::new(tile.x as f64 + 1., tile.y as f64 + 1.) * d);
+                let world_min = Point::new(world_a.x.min(world_b.x), world_a.y.min(world_b.y));
+                let world_max = Point::new(world_a.x.max(world_b.x), world_a.y.max(world_b.y));
+                let a = c.screen(world_a);
+                let b = c.screen(world_b);
+                let min = Point::new(a.x.min(b.x), a.y.min(b.y));
+                let max = Point::new(a.x.max(b.x), a.y.max(b.y));
+                let visible_min = Point::new(min.x.max(0.), min.y.max(0.));
+                let visible_max = Point::new(max.x.min(c.size.x), max.y.min(c.size.y));
+                (visible_max.x > visible_min.x && visible_max.y > visible_min.y).then_some(
+                    TileGridCell {
+                        tile,
+                        min,
+                        max,
+                        visible_min,
+                        visible_max,
+                        world_min,
+                        world_max,
+                    },
+                )
+            })
+            .collect()
+    }
+}
+fn format_coord(v: f64) -> String {
+    let v = if v == 0. { 0. } else { v };
+    if v.fract() == 0. {
+        format!("{v:.0}")
+    } else {
+        format!("{v:.1}")
+    }
+}
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TileGridCell {
+    pub tile: Tile,
+    pub min: Point,
+    pub max: Point,
+    pub visible_min: Point,
+    pub visible_max: Point,
+    pub world_min: Point,
+    pub world_max: Point,
+}
+impl TileGridCell {
+    pub fn label(&self) -> String {
+        format!("{}/{}/{}", self.tile.z, self.tile.x, self.tile.y)
+    }
+    pub fn world_label(&self) -> String {
+        format!(
+            "X {}..{}  Z {}..{}",
+            format_coord(self.world_min.x),
+            format_coord(self.world_max.x),
+            format_coord(self.world_min.y),
+            format_coord(self.world_max.y),
+        )
+    }
+    pub fn visible_size(&self) -> Point {
+        self.visible_max - self.visible_min
+    }
 }
 pub type LayerId = u64;
 #[derive(Clone, Debug)]

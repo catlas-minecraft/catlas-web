@@ -36,6 +36,7 @@ gpui_kit::assets::icon_assets!(
         Settings,
         SlidersHorizontal,
         Database,
+        Grid3x3,
         UserRoundCheck,
         UserRound,
         LogOut,
@@ -93,6 +94,8 @@ pub(super) fn apply_theme(light: bool, cx: &mut App) {
         kit.colors.secondary_foreground = rgb(t.text).into();
         kit.colors.list_hover = rgb(t.hover).into();
         kit.colors.muted_foreground = rgb(t.muted).into();
+        kit.colors.switch = rgb(if light { 0xc3d3da } else { 0x455464 }).into();
+        kit.colors.switch_thumb = rgb(if light { 0xffffff } else { 0x101317 }).into();
     });
 }
 
@@ -363,9 +366,9 @@ impl Catlas {
                 .w_full()
                 .h(px(36.))
                 .toggled(self.settings.open)
-                .on_click(cx.listener(|s, _, _, cx| {
+                .on_click(cx.listener(|s, _, w, cx| {
                     if !s.busy {
-                        s.toggle_settings(cx);
+                        s.toggle_settings(w, cx);
                     }
                 }));
             if self.settings.open {
@@ -854,7 +857,7 @@ impl Render for Catlas {
                 }
                 if s.settings.open {
                     if e.keystroke.key == "escape" {
-                        s.close_settings(cx);
+                        s.close_settings(w, cx);
                     }
                     return;
                 }

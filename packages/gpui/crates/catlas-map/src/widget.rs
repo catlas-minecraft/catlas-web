@@ -1,8 +1,9 @@
 use super::*;
 use gpui::{
-    Bounds, Context, EventEmitter, MouseButton, MouseDownEvent, MouseMoveEvent, MouseUpEvent,
-    PathBuilder, PinchEvent, Pixels, RenderImage, ScrollEvent, ScrollSource, Window, canvas, div,
-    fill, point, prelude::*, px, rgb, rgba, size,
+    BorderStyle, Bounds, ContentMask, Context, EventEmitter, MouseButton, MouseDownEvent,
+    MouseMoveEvent, MouseUpEvent, PathBuilder, PinchEvent, Pixels, RenderImage, ScrollEvent,
+    ScrollSource, SharedString, TextAlign, TextRun, Window, canvas, div, fill, point, prelude::*,
+    px, quad, rgb, rgba, size,
 };
 use lru::LruCache;
 use sha2::{Digest, Sha256};
@@ -114,6 +115,7 @@ pub struct Map {
     pub overlay: LayerGroup,
     range: RangeInclusive<f64>,
     enabled: bool,
+    debug_grid: bool,
     layer: TileLayer,
     tile_generation: u64,
     origin: Point,
@@ -151,6 +153,7 @@ impl Map {
             overlay: LayerGroup::default(),
             range: *layer.native.start() as f64..=(*layer.native.end() as f64 + 5.),
             enabled: true,
+            debug_grid: false,
             layer,
             tile_generation: 0,
             origin: Point::default(),
@@ -240,6 +243,15 @@ impl Map {
     pub fn clear_tile_layer(&mut self, cx: &mut Context<Self>) {
         self.enabled = false;
         self.retry(cx);
+    }
+    pub fn debug_grid(&self) -> bool {
+        self.debug_grid
+    }
+    pub fn set_debug_grid(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        if self.debug_grid != enabled {
+            self.debug_grid = enabled;
+            cx.notify();
+        }
     }
     /// Preserve the displayed frame until the camera moves, without refilling storage.
     pub fn forget_tiles(&mut self) {
@@ -446,6 +458,161 @@ impl Map {
         }
         Ok(())
     }
+    fn paint_debug_grid(
+        &self,
+        bounds: Bounds<Pixels>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let cells = self.layer.grid(self.camera);
+        if cells.is_empty() {
+            return;
+        }
+        let origin = self.origin;
+        let width = self.camera.size.x;
+        let height = self.camera.size.y;
+        let ratio = window.scale_factor() as f64;
+        let snap = |v: f64| (v * ratio).round() as i64;
+        let mut xs = Vec::new();
+        let mut ys = Vec::new();
+        for cell in &cells {
+            if cell.min.x >= 0. && cell.min.x < width {
+                let x = snap(cell.min.x);
+                if !xs.contains(&x) {
+                    xs.push(x);
+                }
+            }
+            if cell.min.y >= 0. && cell.min.y < height {
+                let y = snap(cell.min.y);
+                if !ys.contains(&y) {
+                    ys.push(y);
+                }
+            }
+        }
+        window.with_content_mask(Some(ContentMask { bounds }), |window| {
+            let shadow = rgba(0x0b111766);
+            let line = rgba(0xe7eff799);
+            for x in xs {
+                let x = origin.x + x as f64 / ratio;
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(px((x + 1.) as f32), px(origin.y as f32)),
+                        size(px(1.), px(height as f32)),
+                    ),
+                    shadow,
+                ));
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(px(x as f32), px(origin.y as f32)),
+                        size(px(1.), px(height as f32)),
+                    ),
+                    line,
+                ));
+            }
+            for y in ys {
+                let y = origin.y + y as f64 / ratio;
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(px(origin.x as f32), px((y + 1.) as f32)),
+                        size(px(width as f32), px(1.)),
+                    ),
+                    shadow,
+                ));
+                window.paint_quad(fill(
+                    Bounds::new(
+                        point(px(origin.x as f32), px(y as f32)),
+                        size(px(width as f32), px(1.)),
+                    ),
+                    line,
+                ));
+            }
+
+            let font = window.text_style().font();
+            let title_size = px(11.);
+            let title_height = px(14.);
+            let coords_size = px(10.);
+            let coords_height = px(13.);
+            let line_gap = 1.0_f64;
+            let pad_x = 6.0_f64;
+            let pad_y = 3.0_f64;
+            let margin = 6.0_f64;
+            let badge_bg = rgba(0x101317cc);
+            let badge_border = rgba(0xe7eff744);
+            let title_color = rgb(0xe7eff7).into();
+            let coords_color = rgb(0xa3b4c7).into();
+
+            for cell in &cells {
+                let title_text: SharedString = cell.label().into();
+                let title_run = TextRun {
+                    len: title_text.len(),
+                    font: font.clone(),
+                    color: title_color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let title =
+                    window
+                        .text_system()
+                        .shape_line(title_text, title_size, &[title_run], None);
+                let coords_text: SharedString = cell.world_label().into();
+                let coords_run = TextRun {
+                    len: coords_text.len(),
+                    font: font.clone(),
+                    color: coords_color,
+                    background_color: None,
+                    underline: None,
+                    strikethrough: None,
+                };
+                let coords =
+                    window
+                        .text_system()
+                        .shape_line(coords_text, coords_size, &[coords_run], None);
+                let text_w = (f32::from(title.width).max(f32::from(coords.width))) as f64;
+                let badge_w = text_w + pad_x * 2.;
+                let badge_h = f32::from(title_height) as f64
+                    + line_gap
+                    + f32::from(coords_height) as f64
+                    + pad_y * 2.;
+                let vis = cell.visible_size();
+                if vis.x < badge_w + margin * 2. || vis.y < badge_h + margin * 2. {
+                    continue;
+                }
+                let bx = origin.x + cell.visible_min.x + margin;
+                let by = origin.y + cell.visible_min.y + margin;
+                window.paint_quad(quad(
+                    Bounds::new(
+                        point(px(bx as f32), px(by as f32)),
+                        size(px(badge_w as f32), px(badge_h as f32)),
+                    ),
+                    px(4.),
+                    badge_bg,
+                    px(1.),
+                    badge_border,
+                    BorderStyle::Solid,
+                ));
+                let _ = title.paint(
+                    point(px((bx + pad_x) as f32), px((by + pad_y) as f32)),
+                    title_height,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
+                let _ = coords.paint(
+                    point(
+                        px((bx + pad_x) as f32),
+                        px((by + pad_y + f32::from(title_height) as f64 + line_gap) as f32),
+                    ),
+                    coords_height,
+                    TextAlign::Left,
+                    None,
+                    window,
+                    cx,
+                );
+            }
+        });
+    }
     fn paint(&mut self, b: Bounds<Pixels>, window: &mut Window, cx: &mut Context<Self>) {
         self.origin = coords(b.origin);
         let s = Point::new(
@@ -457,6 +624,9 @@ impl Map {
             self.changed(cx)
         }
         let _ = self.background(b, window, cx);
+        if self.debug_grid {
+            self.paint_debug_grid(b, window, cx);
+        }
         let screen = |p| pixels(self.origin + self.camera.screen(p));
         for (g, shape) in self
             .scene

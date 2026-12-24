@@ -6,6 +6,7 @@ use gpui_kit::{
     component::{
         Disableable as _,
         button::{Button, ButtonVariants},
+        switch::Switch,
     },
 };
 
@@ -278,13 +279,20 @@ impl Catlas {
         cx.notify();
     }
 
-    pub(super) fn toggle_settings(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn set_debug_grid(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.map
+            .update(cx, |map, cx| map.set_debug_grid(enabled, cx));
+        cx.notify();
+    }
+
+    pub(super) fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.settings.open {
-            self.close_settings(cx);
+            self.close_settings(window, cx);
         } else {
             self.flush_inspector_drafts(cx);
             self.settings.open = true;
             self.settings.cache.confirm = None;
+            self.focus.focus(window, cx);
             if self.settings.page == SettingsPage::Cache {
                 self.cache_action("stats", cx);
             }
@@ -292,21 +300,28 @@ impl Catlas {
         }
     }
 
-    pub(super) fn close_settings(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.settings.open {
             return;
         }
         self.settings.open = false;
         self.settings.cache.confirm = None;
+        self.focus.focus(window, cx);
         cx.notify();
     }
 
-    fn select_settings_page(&mut self, page: SettingsPage, cx: &mut Context<Self>) {
+    fn select_settings_page(
+        &mut self,
+        page: SettingsPage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         if self.settings.page == page {
             return;
         }
         self.settings.page = page;
         self.settings.cache.confirm = None;
+        self.focus.focus(window, cx);
         if page == SettingsPage::Cache {
             self.cache_action("stats", cx);
         }
@@ -353,9 +368,9 @@ impl Catlas {
             .px_2p5()
             .toggled(active)
             .accessibility_label(page.title())
-            .on_click(cx.listener(move |s, _, _, cx| {
+            .on_click(cx.listener(move |s, _, w, cx| {
                 if !s.busy {
-                    s.select_settings_page(page, cx);
+                    s.select_settings_page(page, w, cx);
                 }
             }));
         let btn = if compact { btn.flex_1() } else { btn.w_full() };
@@ -482,53 +497,132 @@ impl Catlas {
                 )
         };
 
-        col().gap_6().child(
-            col()
-                .gap_3()
-                .child(
-                    col()
-                        .gap_1()
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(t.muted))
-                                .child("APPEARANCE"),
-                        )
-                        .child(
-                            div()
-                                .text_base()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Theme"),
-                        )
-                        .child(label(
-                            t,
-                            "Choose between the dark and light interface themes.",
-                        )),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_3()
-                        .child(theme_card(
-                            "settings-theme-dark",
-                            "Dark",
-                            "Low-glare dark workspace",
-                            I::Moon,
-                            false,
-                            &DARK,
-                        ))
-                        .child(theme_card(
-                            "settings-theme-light",
-                            "Light",
-                            "Bright high-contrast workspace",
-                            I::Sun,
-                            true,
-                            &LIGHT,
-                        )),
-                ),
-        )
+        let debug_grid = self.map.read(cx).debug_grid();
+
+        col()
+            .gap_6()
+            .child(
+                col()
+                    .gap_3()
+                    .child(
+                        col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.muted))
+                                    .child("APPEARANCE"),
+                            )
+                            .child(
+                                div()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Theme"),
+                            )
+                            .child(label(
+                                t,
+                                "Choose between the dark and light interface themes.",
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_3()
+                            .child(theme_card(
+                                "settings-theme-dark",
+                                "Dark",
+                                "Low-glare dark workspace",
+                                I::Moon,
+                                false,
+                                &DARK,
+                            ))
+                            .child(theme_card(
+                                "settings-theme-light",
+                                "Light",
+                                "Bright high-contrast workspace",
+                                I::Sun,
+                                true,
+                                &LIGHT,
+                            )),
+                    ),
+            )
+            .child(div().h(px(1.)).bg(rgb(t.line)))
+            .child(
+                col()
+                    .gap_3()
+                    .child(
+                        div()
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(rgb(t.muted))
+                            .child("DEBUG"),
+                    )
+                    .child(
+                        row()
+                            .justify_between()
+                            .gap_4()
+                            .p_3p5()
+                            .rounded_xl()
+                            .bg(rgb(t.bg))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .child(
+                                row()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .gap_3()
+                                    .child(
+                                        div()
+                                            .w(px(32.))
+                                            .h(px(32.))
+                                            .flex_none()
+                                            .rounded_lg()
+                                            .bg(rgb(t.panel))
+                                            .border_1()
+                                            .border_color(rgb(t.line))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .text_color(rgb(if debug_grid {
+                                                t.accent
+                                            } else {
+                                                t.muted
+                                            }))
+                                            .child(I::Grid3x3),
+                                    )
+                                    .child(
+                                        col()
+                                            .gap_0p5()
+                                            .flex_1()
+                                            .min_w_0()
+                                            .child(
+                                                div()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(rgb(t.text))
+                                                    .child("Tile grid"),
+                                            )
+                                            .child(label(
+                                                t,
+                                                "Show tile boundaries with z/x/y and world X/Z coordinates.",
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                Switch::new("settings-debug-tile-grid")
+                                    .checked(debug_grid)
+                                    .color(rgb(t.accent))
+                                    .disabled(self.busy)
+                                    .accessibility_label("Tile grid")
+                                    .on_change(cx.listener(|s, checked: &bool, _, cx| {
+                                        if !s.busy {
+                                            s.set_debug_grid(*checked, cx);
+                                        }
+                                    })),
+                            ),
+                    ),
+            )
     }
 
     fn render_cache_page(&self, cx: &mut Context<Self>) -> Div {
@@ -797,7 +891,7 @@ impl Catlas {
             .ghost()
             .tooltip("Close settings (Esc)")
             .accessibility_label("Close settings")
-            .on_click(cx.listener(|s, _, _, cx| s.close_settings(cx)));
+            .on_click(cx.listener(|s, _, w, cx| s.close_settings(w, cx)));
 
         let page_content = match page {
             SettingsPage::General => self.render_general_page(cx),
@@ -950,7 +1044,7 @@ impl Catlas {
             .occlude()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|s, _, _, cx| s.close_settings(cx)),
+                cx.listener(|s, _, w, cx| s.close_settings(w, cx)),
             )
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .on_scroll(|_, _, cx| cx.stop_propagation())
