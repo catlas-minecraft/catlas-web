@@ -47,7 +47,10 @@ async function matchesFrame(page, samples) {
   );
 }
 async function exercise(browser, backend, origin) {
-  const page = await browser.newPage({ viewport: { width: 1160, height: 730 } });
+  const page = await browser.newPage({
+    serviceWorkers: "block",
+    viewport: { width: 1160, height: 730 },
+  });
   page.setDefaultTimeout(15000);
   const errors = [];
   const requests = [];
@@ -201,12 +204,12 @@ async function exercise(browser, backend, origin) {
     // First zoom out, with the replacement deliberately withheld.
     const expectMap = (...samples) => wait(() => matchesFrame(page, samples));
     await expectMap([335, 215, "detail"], [135, 215, "detail"]);
-    await click(43, 616);
+    await click(43, 563);
     await wait(() => tiles.includes("/tiles/world/16/-1/-1.png"));
     await expectMap([335, 215, "detail"], [135, 215, "empty"]);
     release();
     await expectMap([335, 215, "overview"], [135, 215, "overview"]);
-    await click(43, 570);
+    await click(43, 517);
     await expectMap([335, 215, "detail"], [135, 215, "detail"]);
     // A near miss on the draft start closes only after three vertices.
     await page.keyboard.press("3");
@@ -225,7 +228,7 @@ async function exercise(browser, backend, origin) {
     await click(198, 26);
     await expectMap([300, 220, "detail"], [350, 270, "detail"]);
     // At z22 an area grid cell spans 32px. Preview and commit its center.
-    for (let i = 0; i < 5; i++) await click(43, 570);
+    for (let i = 0; i < 5; i++) await click(43, 517);
     await page.keyboard.press("3");
     await frame();
     await page.mouse.move(313, 214);
@@ -256,7 +259,7 @@ async function exercise(browser, backend, origin) {
     await click(198, 26);
     await expectMap([300, 214, "selected"]);
     await click(198, 26);
-    for (let i = 0; i < 5; i++) await click(43, 616);
+    for (let i = 0; i < 5; i++) await click(43, 563);
     await page.keyboard.press("2");
     await frame();
     await capture("draw-line-picker");
@@ -366,6 +369,30 @@ async function exercise(browser, backend, origin) {
     await wait(() => !signedIn);
     await frame();
     await capture("signed-out");
+    // Open settings from bottom of the left bar, switch theme & page, and close with Escape.
+    await click(32, 668);
+    await capture("settings-general-dark");
+    await click(813, 310);
+    await capture("settings-general-light");
+    await click(304, 189);
+    await page.waitForTimeout(200);
+    await frame();
+    await capture("settings-cache-light");
+    await click(304, 149);
+    await click(555, 310);
+    await click(304, 189);
+    await page.waitForTimeout(200);
+    await frame();
+    await capture("settings-cache-dark");
+    await page.setViewportSize({ width: 390, height: 760 });
+    await frame();
+    await capture("settings-mobile");
+    await page.setViewportSize({ width: 1160, height: 730 });
+    await page.waitForTimeout(250);
+    await frame();
+    await page.keyboard.press("Escape");
+    await frame();
+    await capture("settings-closed");
     if (!backend) {
       const previous = tiles.length;
       const calls = requests.length;
@@ -404,6 +431,13 @@ async function exercise(browser, backend, origin) {
       preview: { port: 0, host: "127.0.0.1" },
     });
     const url = "http://127.0.0.1:" + server.httpServer.address().port;
+    if (engine === "chromium") {
+      const { checkTiles } = await import("./tile-cache.e2e.ts");
+      const page = await browser.newPage();
+      const tile = await solidTile(page, "#804080");
+      await page.close();
+      await checkTiles(browser, url, tile.body);
+    }
     for (const backend of ["", "?webgl"]) await exercise(browser, backend, url);
   } finally {
     await browser.close();

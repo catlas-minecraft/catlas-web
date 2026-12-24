@@ -28,7 +28,17 @@ vp install
 
 `vp run gpui:dev` を実行し、[Catlast を使う編集画面](http://127.0.0.1:5173/worlds/world?tiles=catlast) または [API 不要のサンプル](http://127.0.0.1:5173/sample?tiles=catlast) を開きます。ローカルでのタイル生成は不要です。編集画面の「Catlast tiles」で、表示位置と編集内容を保ったまま背景を切り替えられます。緑色のときは公開タイルを使用しています。
 
-開発サーバーとプレビューは `/catlas/tiles/{worldSlug}/{z}/{x}/{y}.png` を同じパスの `https://catlast.tsutori.ngo` に転送します。例えば [world の z10、X=-1、Z=-1](https://catlast.tsutori.ngo/catlas/tiles/world/10/-1/-1.png) です。API の接続先は変わりません。地形や配信範囲が異なるため、公開側の欠損部分にローカル画像を補う処理は行いません。
+開発サーバーとプレビューは `/catlas/tiles/{worldSlug}/world.json` とその設定が指定するタイル `/catlas/tiles/{worldSlug}/{z}/{x}/{y}.gif` を同じパスの `https://catlast.tsutori.ngo` に転送します。例えば [world の z10、X=-1、Z=-1](https://catlast.tsutori.ngo/catlas/tiles/world/10/-1/-1.gif) です。API の接続先は変わりません。地形や配信範囲が異なるため、公開側の欠損部分にローカル画像を補う処理は行いません。
+
+### タイルキャッシュ
+
+Vite は `web/tile-worker.ts?worker&url` を通じてモジュール形式の Service Worker をビルドします。本番では `/tile-worker.js` を HTTPS で JavaScript として配信してください。開発時は localhost または 127.0.0.1 を使います。
+
+公開タイルは Cookie なしで取得し、ワールドと URL テンプレート別に Cache Storage に保存します。画像は自動失効せず、404 は15分経過後の次回取得時に再確認します。ブラウザによるストレージ削除や容量制限を受けます。設定ファイルと API は対象外です。
+
+地図の Reload は表示範囲を再確認します。ETag がある画像は `If-None-Match` を送信し、304 なら保存済み画像を使います。外部配信では CORS で `ETag` を公開し、`If-None-Match` を許可してください。配信側 CDN のキャッシュは残ります。
+
+左バー下の歯車（Settings）の Cache ページで画像と 404 の件数を確認し、現在の地図または全地図のタイルを削除できます。削除後の表示は移動・ズームまたは Reload まで維持されます。
 
 ### ローカルのタイル
 

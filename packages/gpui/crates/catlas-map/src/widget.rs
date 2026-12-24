@@ -5,6 +5,7 @@ use gpui::{
     fill, point, prelude::*, px, rgb, rgba, size,
 };
 use lru::LruCache;
+use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
@@ -13,21 +14,58 @@ use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageBitmap};
 
-async fn load(url: String) -> Result<Option<ImageBitmap>, JsValue> {
-    let w = web_sys::window().unwrap();
-    let response: web_sys::Response = JsFuture::from(w.fetch_with_str(&url)).await?.dyn_into()?;
+#[wasm_bindgen::prelude::wasm_bindgen]
+extern "C" {
+    #[wasm_bindgen(js_namespace = Date, js_name = now)]
+    fn now_ms() -> f64;
+}
+
+enum RasterTile {
+    Image(ImageBitmap),
+    Missing(f64),
+}
+
+pub fn template_id(template: &str) -> String {
+    format!("{:x}", Sha256::digest(template.as_bytes()))
+}
+
+async fn load(template: &str, url: &str, reload: bool) -> Result<RasterTile, JsValue> {
+    use web_sys::{Headers, RequestCache, RequestCredentials, RequestInit, Response};
+    let window = web_sys::window().unwrap();
+    let headers = Headers::new()?;
+    // Accept keeps arbitrary third-party tile URLs free of custom-header preflights.
+    headers.set(
+        "Accept",
+        &format!(
+            "image/*, application/x-catlas-{}{};q=0",
+            template_id(template),
+            if reload { "-reload" } else { "" }
+        ),
+    )?;
+    let init = RequestInit::new();
+    init.set_headers_headers(&headers);
+    init.set_credentials(RequestCredentials::Omit);
+    init.set_cache(RequestCache::NoStore);
+    let response: Response = JsFuture::from(window.fetch_with_str_and_init(url, &init))
+        .await?
+        .dyn_into()?;
     if response.status() == 404 {
-        return Ok(None);
+        let until = response
+            .headers()
+            .get("X-Catlas-Until")?
+            .and_then(|s| s.parse::<f64>().ok())
+            .filter(|v| v.is_finite())
+            .unwrap_or_else(|| now_ms() + 900_000.);
+        return Ok(RasterTile::Missing(until));
     }
     if !response.ok() {
         return Err(response.status().into());
     }
-    let blob: web_sys::Blob = JsFuture::from(response.blob()?).await?.dyn_into()?;
-    Ok(Some(
-        JsFuture::from(w.create_image_bitmap_with_blob(&blob)?)
-            .await?
-            .dyn_into()?,
-    ))
+    let blob = JsFuture::from(response.blob()?).await?.dyn_into()?;
+    let bitmap = JsFuture::from(window.create_image_bitmap_with_blob(&blob)?)
+        .await?
+        .dyn_into()?;
+    Ok(RasterTile::Image(bitmap))
 }
 struct Press {
     start: Point,
@@ -46,7 +84,9 @@ pub struct Map {
     origin: Point,
     press: Option<Press>,
     preview: HashMap<LayerId, Shape>,
-    tiles: LruCache<Tile, Option<ImageBitmap>>,
+    tiles: LruCache<Tile, RasterTile>,
+    reload: HashSet<Tile>,
+    cleared_view: Option<Camera>,
     pending: HashSet<Tile>,
     failed: HashSet<Tile>,
     raster: HtmlCanvasElement,
@@ -81,6 +121,8 @@ impl Map {
             origin: Point::default(),
             press: None,
             preview: HashMap::new(),
+            reload: HashSet::new(),
+            cleared_view: None,
             tiles: LruCache::new(128.try_into().unwrap()),
             pending: HashSet::new(),
             failed: HashSet::new(),
@@ -150,11 +192,27 @@ impl Map {
         self.layer = layer;
         self.retry(cx);
     }
+    pub fn tile_template(&self) -> &str {
+        if self.enabled {
+            &self.layer.template
+        } else {
+            ""
+        }
+    }
+    pub fn reload_visible(&mut self) {
+        self.reload = self.layer.visible(self.camera).into_iter().collect();
+    }
     pub fn clear_tile_layer(&mut self, cx: &mut Context<Self>) {
         self.enabled = false;
         self.retry(cx);
     }
+    /// Preserve the displayed frame until the camera moves, without refilling storage.
+    pub fn forget_tiles(&mut self) {
+        self.cleared_view = Some(self.camera);
+    }
     pub fn retry(&mut self, cx: &mut Context<Self>) {
+        self.cleared_view = None;
+        self.reload.clear();
         self.tile_generation += 1;
         self.pending.clear();
         self.failed.clear();
@@ -172,6 +230,9 @@ impl Map {
         cx.notify()
     }
     fn request(&mut self, t: Tile, cx: &mut Context<Self>) {
+        if matches!(self.tiles.peek(&t), Some(RasterTile::Missing(until)) if *until <= now_ms()) {
+            self.tiles.pop(&t);
+        }
         if self.pending.len() >= 8
             || self.tiles.contains(&t)
             || self.failed.contains(&t)
@@ -180,9 +241,11 @@ impl Map {
             return;
         }
         let url = self.layer.url(t);
+        let template = self.layer.template.clone();
+        let reload = self.reload.remove(&t);
         let generation = self.tile_generation;
         cx.spawn(async move |this, cx| {
-            let result = load(url).await;
+            let result = load(&template, &url, reload).await;
             let _ = this.update(cx, |map, cx| {
                 // A previous layer can have an in-flight request for the same tile.
                 if generation != map.tile_generation {
@@ -218,6 +281,11 @@ impl Map {
         if width == 0 || height == 0 {
             return Ok(());
         }
+        if let Some(old) = self.cleared_view
+            && (old.center != c.center || old.zoom != c.zoom || old.size != c.size)
+        {
+            self.retry(cx);
+        }
         let tiles = if self.enabled {
             self.layer.visible(c)
         } else {
@@ -230,8 +298,10 @@ impl Map {
             self.tiles.resize(capacity.try_into().unwrap());
         }
         self.failed.retain(|tile| tiles.contains(tile));
-        for t in &tiles {
-            self.request(*t, cx)
+        if self.cleared_view.is_none() {
+            for t in &tiles {
+                self.request(*t, cx)
+            }
         }
         let key = [
             c.center.x,
@@ -265,7 +335,7 @@ impl Map {
             if !missing.is_empty() {
                 let start = draws.len();
                 for (child, bitmap) in self.tiles.iter() {
-                    if bitmap.is_some()
+                    if matches!(bitmap, RasterTile::Image(_))
                         && child.z > target_zoom
                         && child
                             .ancestor(target_zoom)
@@ -277,7 +347,7 @@ impl Map {
                 draws[start..].sort_unstable_by_key(|(tile, _)| tile.z);
             }
             for (t, source) in draws {
-                let Some(Some(bitmap)) = self.tiles.get(&source) else {
+                let Some(RasterTile::Image(bitmap)) = self.tiles.get(&source) else {
                     continue;
                 };
                 let (a, b) = self.layer.rect(c, t);

@@ -7,7 +7,7 @@ use std::ops::{Add, Mul, RangeInclusive, Sub};
 #[cfg(target_arch = "wasm32")]
 mod widget;
 #[cfg(target_arch = "wasm32")]
-pub use widget::Map;
+pub use widget::{Map, template_id};
 
 #[derive(Clone, Copy, Debug, Default, PartialEq)]
 pub struct Point {

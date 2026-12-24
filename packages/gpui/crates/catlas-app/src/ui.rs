@@ -33,6 +33,9 @@ gpui_kit::assets::icon_assets!(
         PanelRight,
         Check,
         Trash,
+        Settings,
+        SlidersHorizontal,
+        Database,
         UserRoundCheck,
         UserRound,
         LogOut,
@@ -103,7 +106,7 @@ pub(super) struct Theme {
     pub(super) line: u32,
     pub(super) accent: u32,
 }
-const DARK: Theme = Theme {
+pub(super) const DARK: Theme = Theme {
     bg: 0x101317,
     panel: 0x191e24,
     text: 0xe7eff7,
@@ -113,7 +116,7 @@ const DARK: Theme = Theme {
     line: 0x303940,
     accent: 0x6ee5ba,
 };
-const LIGHT: Theme = Theme {
+pub(super) const LIGHT: Theme = Theme {
     bg: 0xe9eff2,
     panel: 0xffffff,
     text: 0x162932,
@@ -277,9 +280,7 @@ impl Catlas {
                 .accessibility_label(theme_label)
                 .on_click(cx.listener(|s, _, _, cx| {
                     if !s.busy {
-                        s.light = !s.light;
-                        apply_theme(s.light, cx);
-                        cx.notify();
+                        s.set_theme(!s.light, cx);
                     }
                 })),
         );
@@ -555,7 +556,13 @@ impl Catlas {
     }
     fn tools(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let mut bar = col().w(px(64.)).flex_none().p_2().bg(rgb(t.panel));
+        let mut bar = col()
+            .w(px(64.))
+            .flex_none()
+            .p_2()
+            .bg(rgb(t.panel))
+            .border_r_1()
+            .border_color(rgb(t.line));
         for (key, title, icon, kind) in [
             ("escape", "Select (Esc)", I::MousePointer2, None),
             ("1", "Point (1)", I::MapPin, Some(Kind::Node)),
@@ -596,7 +603,7 @@ impl Catlas {
                         }
                         if delta == 0. {
                             s.status.clear();
-                            s.refresh_tile_layer(cx);
+                            s.fetch_layer(true, cx);
                             s.viewport(cx)
                         } else {
                             s.map
@@ -605,7 +612,27 @@ impl Catlas {
                     })),
             );
         }
-        bar
+        let settings_btn = {
+            let btn = Button::new("open-settings")
+                .icon(I::Settings)
+                .accessibility_label("Settings")
+                .tooltip("Settings")
+                .w_full()
+                .h(px(36.))
+                .toggled(self.settings.open)
+                .on_click(cx.listener(|s, _, _, cx| {
+                    if !s.busy {
+                        s.toggle_settings(cx);
+                    }
+                }));
+            if self.settings.open {
+                btn.primary()
+            } else {
+                btn.ghost()
+            }
+        };
+        bar.child(div().h(px(1.)).mx_1().bg(rgb(t.line)))
+            .child(settings_btn)
     }
     pub(super) fn tag(&mut self, id: Id, k: String, v: String, cx: &mut Context<Self>) {
         self.editor.edit(|g| {
@@ -988,11 +1015,15 @@ impl Catlas {
             .child(label(t, self.status.clone()).truncate());
         div()
             .size_full()
+            .relative()
             .flex()
             .flex_col()
             .child(header)
             .child(main)
             .child(footer)
+            .when(self.settings.open, |d| {
+                d.child(self.render_settings_modal(width, cx))
+            })
     }
 }
 impl Render for Catlas {
@@ -1076,6 +1107,12 @@ impl Render for Catlas {
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 if s.input.is_some() {
                     s.input_key(e, w, cx);
+                    return;
+                }
+                if s.settings.open {
+                    if e.keystroke.key == "escape" {
+                        s.close_settings(cx);
+                    }
                     return;
                 }
                 if w.has_focused_input(cx) {

@@ -1,0 +1,23 @@
+import swUrl from "./tile-worker.ts?worker&url";
+import init from "./pkg/catlas_app.js";
+
+const status = document.getElementById("boot")!;
+const fail = (error: unknown) => {
+  status.textContent = "Unable to start Catlas. Check WebGPU or WebGL2 support. " + error;
+  status.style.zIndex = "1";
+};
+window.addEventListener("contextmenu", (event) => event.preventDefault());
+window.addEventListener("unhandledrejection", (event) => fail(event.reason), { once: true });
+try {
+  if (navigator.serviceWorker) {
+    const ready = navigator.serviceWorker
+      .register(swUrl, { type: "module" })
+      .then(() => navigator.serviceWorker.ready)
+      .catch(() => null);
+    await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
+  }
+  await init();
+  status.textContent = "";
+} catch (error) {
+  fail(error);
+}

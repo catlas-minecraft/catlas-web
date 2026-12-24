@@ -4,6 +4,7 @@ mod editor;
 mod input;
 mod inspector;
 mod sample;
+mod settings;
 mod ui;
 use catlas_core::{Editor, Id, Kind, Point3D, Vertex};
 use catlas_map::{
@@ -40,12 +41,9 @@ fn update_tile_query(catlast: bool) {
         let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&url.href()));
     }
 }
-fn demo_layer(slug: &str, catlast: bool) -> TileLayer {
-    let template = if catlast {
-        "/catlas/tiles/{worldSlug}/{z}/{x}/{y}.png"
-    } else {
-        option_env!("CATLAS_TILE_TEMPLATE").unwrap_or("/tiles/{worldSlug}/{z}/{x}/{y}.png")
-    };
+fn demo_layer(slug: &str) -> TileLayer {
+    let template =
+        option_env!("CATLAS_TILE_TEMPLATE").unwrap_or("/tiles/{worldSlug}/{z}/{x}/{y}.png");
     let min = if !template.contains("{z}") {
         17
     } else {
@@ -86,6 +84,7 @@ struct Catlas {
     cursor: Option<Point>, // Logical pixels relative to the map
     camera: Camera,
     panel: Panel,
+    settings: settings::SettingsState,
     status: String,
     config_generation: u64,
     worlds: Vec<Value>,
@@ -123,20 +122,41 @@ impl Catlas {
         update_tile_query(self.catlast);
     }
     fn refresh_tile_layer(&mut self, cx: &mut Context<Self>) {
+        self.fetch_layer(false, cx)
+    }
+    fn apply_layer(&mut self, layer: TileLayer, reload: bool, cx: &mut Context<Self>) {
+        self.map.update(cx, |m, cx| {
+            m.set_tile_layer(layer, cx);
+            if reload {
+                m.reload_visible();
+            }
+        });
+        if self.settings.open && self.settings.page == settings::SettingsPage::Cache {
+            self.cache_action("stats", cx);
+        }
+    }
+    fn fetch_layer(&mut self, reload: bool, cx: &mut Context<Self>) {
         self.config_generation += 1;
         let generation = self.config_generation;
-        if self.catlast || self.sample {
-            let layer = demo_layer(&self.slug, self.catlast);
-            self.map.update(cx, |m, cx| m.set_tile_layer(layer, cx));
+        if self.sample && !self.catlast {
+            let layer = demo_layer(&self.slug);
+            self.apply_layer(layer, reload, cx);
             return;
         }
-        self.map.update(cx, |m, cx| m.clear_tile_layer(cx));
-        let Some(url) = self
-            .worlds
-            .first()
-            .and_then(|w| w["configUrl"].as_str())
-            .map(str::to_owned)
-        else {
+        if !reload {
+            self.map.update(cx, |m, cx| m.clear_tile_layer(cx));
+            if self.settings.open && self.settings.page == settings::SettingsPage::Cache {
+                self.cache_action("stats", cx);
+            }
+        }
+        let Some(url) = (if self.catlast {
+            Some(format!("/catlas/tiles/{}/world.json", self.slug))
+        } else {
+            self.worlds
+                .first()
+                .and_then(|w| w["configUrl"].as_str())
+                .map(str::to_owned)
+        }) else {
             return;
         };
         cx.spawn(async move |this, cx| {
@@ -146,7 +166,7 @@ impl Catlas {
                     return;
                 }
                 match result {
-                    Ok(layer) => s.map.update(cx, |m, cx| m.set_tile_layer(layer, cx)),
+                    Ok(layer) => s.apply_layer(layer, reload, cx),
                     Err(e) => s.status = format!("World config: {e}. Retry with refresh."),
                 }
                 cx.notify()
@@ -180,13 +200,13 @@ impl Catlas {
             update_tile_query(true);
         }
         let catlast = page_url().search_params().get("tiles").as_deref() == Some("catlast");
-        let tiles = if sample || catlast {
-            demo_layer(&slug, catlast)
+        let tiles = if sample && !catlast {
+            demo_layer(&slug)
         } else {
             TileLayer::new("").native_zoom_range(8..=17)
         };
         let map = cx.new(|_| Map::new(tiles, projection));
-        if !sample && !catlast {
+        if !sample || catlast {
             map.update(cx, |m, cx| m.clear_tile_layer(cx));
         }
         if sample {
@@ -217,6 +237,7 @@ impl Catlas {
             cursor: None,
             camera: Camera::new(projection),
             panel: Panel::Inspect,
+            settings: Default::default(),
             status: String::new(),
             config_generation: 0,
             worlds: vec![],
@@ -235,6 +256,9 @@ impl Catlas {
             pending_viewport: None,
             hover: None,
         };
+        if catlast {
+            app.refresh_tile_layer(cx);
+        }
         if !sample {
             app.refresh(cx);
             app.layers(cx)

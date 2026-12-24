@@ -16,9 +16,9 @@
   "scripts": {
     "gpui:dev": "bash packages/gpui/build.sh release && vp dev --config packages/gpui/vite.config.mjs",
     "gpui:debug": "bash packages/gpui/build.sh dev && vp dev --config packages/gpui/vite.config.mjs",
-    "gpui:build": "bash packages/gpui/build.sh release && vp build --config packages/gpui/vite.config.mjs",
+    "gpui:build": "bash packages/gpui/build.sh release && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.mjs",
     "gpui:test": "cargo test -p catlas-app -p catlas-core -p catlas-map --locked",
-    "gpui:e2e": "node packages/gpui/e2e.cjs",
+    "gpui:e2e": "node --import tsx packages/gpui/e2e.cjs",
     "dev": "pnpm --recursive --parallel run dev",
     "clean": "node scripts/clean.mjs",
     "codegen": "vp run @catlas/api-client#codegen",

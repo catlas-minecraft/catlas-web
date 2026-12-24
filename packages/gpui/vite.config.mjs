@@ -26,9 +26,16 @@ function installTiles(server) {
       // Only forward tile paths. Cookies and API credentials stay on the editor origin.
       const tile = await fetch("https://catlast.tsutori.ngo/catlas/tiles" + req.url, {
         method: req.method,
+        headers: req.headers["if-none-match"]
+          ? { "If-None-Match": req.headers["if-none-match"] }
+          : {},
         redirect: "error",
         signal: AbortSignal.timeout(15000),
       });
+      for (const header of ["etag", "cache-control"]) {
+        const value = tile.headers.get(header);
+        if (value) res.setHeader(header, value);
+      }
       if (!tile.ok) return res.writeHead(tile.status).end();
       if (tile.headers.get("content-type")?.split(";")[0] !== tileType(req.url))
         return res.writeHead(502).end();
@@ -55,6 +62,11 @@ function installTiles(server) {
 export default defineConfig({
   root,
   build: { outDir: "../dist", emptyOutDir: true },
+  worker: {
+    format: "es",
+    // Keep the service worker at the origin root for /worlds and /sample.
+    rolldownOptions: { output: { entryFileNames: "[name].js" } },
+  },
   server: {
     host: "127.0.0.1",
     proxy: {
