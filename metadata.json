@@ -1,0 +1,56 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01MAM4NHEZ7BSCKV1KG3N9WNDJ",
+  "strategy": "manual-commit",
+  "branch": "main",
+  "checkpoints_count": 4,
+  "files_touched": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "package.json",
+    "packages/gpui/README.md",
+    "packages/gpui/crates/catlas-app/src/lib.rs",
+    "packages/gpui/crates/catlas-app/src/ui.rs",
+    "packages/gpui/crates/catlas-map/Cargo.toml",
+    "packages/gpui/crates/catlas-map/src/lib.rs",
+    "packages/gpui/crates/catlas-map/src/widget.rs",
+    "packages/gpui/e2e.cjs",
+    "packages/gpui/tile-cache.e2e.ts",
+    "packages/gpui/tsconfig.json",
+    "packages/gpui/vite.config.mjs",
+    "packages/gpui/web/index.html",
+    "packages/gpui/web/main.js",
+    "packages/gpui/web/main.ts",
+    "packages/gpui/web/tile-worker.ts"
+  ],
+  "sessions": [
+    {
+      "metadata": "/0/metadata.json",
+      "transcript": "/0/full.jsonl",
+      "compact_transcript": "/0/transcript.jsonl",
+      "content_hash": "/0/content_hash.txt",
+      "prompt": "/0/prompt.txt"
+    }
+  ],
+  "token_usage": {
+    "input_tokens": 61393,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 6554929,
+    "output_tokens": 20924,
+    "api_call_count": 76
+  },
+  "redaction": {
+    "replacements": 52,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 58,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  }
+}

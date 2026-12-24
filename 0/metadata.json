@@ -1,0 +1,66 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01MAM4NHEZ7BSCKV1KG3N9WNDJ",
+  "session_id": "01a2a81a-dedd-7af3-aeb1-9487a10b8a2d",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-24T13:43:23.053429Z",
+  "branch": "main",
+  "checkpoints_count": 4,
+  "save_step_count": 4,
+  "files_touched": [
+    "Cargo.lock",
+    "Cargo.toml",
+    "package.json",
+    "packages/gpui/README.md",
+    "packages/gpui/crates/catlas-app/src/lib.rs",
+    "packages/gpui/crates/catlas-app/src/ui.rs",
+    "packages/gpui/crates/catlas-map/Cargo.toml",
+    "packages/gpui/crates/catlas-map/src/lib.rs",
+    "packages/gpui/crates/catlas-map/src/widget.rs",
+    "packages/gpui/e2e.cjs",
+    "packages/gpui/tile-cache.e2e.ts",
+    "packages/gpui/tsconfig.json",
+    "packages/gpui/vite.config.mjs",
+    "packages/gpui/web/index.html",
+    "packages/gpui/web/main.js",
+    "packages/gpui/web/main.ts",
+    "packages/gpui/web/tile-worker.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "44286d0c1029",
+  "checkpoint_transcript_start": 373,
+  "transcript_lines_at_start": 373,
+  "compact_transcript_start": 67,
+  "token_usage": {
+    "input_tokens": 61393,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 6554929,
+    "output_tokens": 20924,
+    "api_call_count": 76
+  },
+  "session_token_usage": {
+    "input_tokens": 104733,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 8454570,
+    "output_tokens": 30425,
+    "api_call_count": 126
+  },
+  "redaction": {
+    "replacements": 52,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 58,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 8
+  }
+}

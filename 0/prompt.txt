@@ -1,0 +1,61 @@
+Implement the plan.
+
+---
+
+typescriptで書いて〜:sob:
+
+---
+
+しっかりviteで組み込んで
+
+---
+
+改めてそこら辺の技術要件まとめて
+
+---
+
+import swUrl from "./sw.ts?worker&url";
+
+await navigator.serviceWorker.register(swUrl, {
+  type: "module",
+});
+これでやったほうが良いんじゃない?
+そんなことない？
+
+---
+
+vite-plugin-pwa
+これとどっちが良いだろう。
+
+すごい余計な記述が多い気がするんだけど、これ導入しても短くはならん？
+
+---
+
+window.catlasCache = async (template, action) => {
+  const reply = await send(template, { action });
+  if (!reply || "error" in reply || typeof reply.value !== "string")
+    throw new Error("Tile cache unavailable");
+  return reply.value;
+};
+window.catlasTile = async (template, path, reload) => {
+  const url = new URL(path, location.href).href;
+  const reply = await send(template, { action: "load", url, reload });
+  if (!reply) {
+    const response = await fetch(url, { credentials: "omit", cache: "no-store" });
+    if (response.status === 404) return Date.now() + missingLifetime;
+    if (!response.ok) throw new Error("Tile HTTP " + response.status);
+    return createImageBitmap(await response.blob());
+  }
+  if ("error" in reply) throw new Error(reply.error);
+  if (typeof reply.value === "string") throw new Error("Invalid tile");
+  return reply.value;
+};
+これ何してるの
+
+---
+
+普通にwasmからfetchしたらだめなん？
+
+---
+
+はい
