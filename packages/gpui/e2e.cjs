@@ -387,7 +387,7 @@ async function exercise(browser, backend, origin) {
     await click(965, 26);
     await capture("review");
     for (const action of ["abandon", "publish"]) {
-      await click(975, 181);
+      await click(1010, 668);
       await type("map edit");
       await wait(() => requests.some((p) => p.endsWith("/" + action)));
       await frame();

@@ -5,6 +5,7 @@ mod editor;
 mod home;
 mod input;
 mod inspector;
+mod review;
 mod sample;
 mod settings;
 mod ui;
@@ -71,6 +72,7 @@ struct Catlas {
     home: home::HomeState,
     world_form: Option<home::WorldForm>,
     inspector: inspector::InspectorState,
+    review: review::ReviewState,
     locale: String,
     slug: String,
     map: gpui::Entity<Map>,
@@ -217,6 +219,7 @@ impl Catlas {
             home: home::HomeState::new(window, cx),
             world_form: None,
             inspector: inspector::InspectorState::new(window, cx),
+            review: Default::default(),
             locale: browser_locale(),
             map,
             slug,

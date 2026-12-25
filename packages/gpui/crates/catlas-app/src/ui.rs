@@ -1,5 +1,4 @@
 use super::*;
-use catlas_core::Entity as FeatureEntity;
 use gpui::{Anchor, Div, KeyDownEvent, MouseButton, MouseMoveEvent, SharedString, div, px, rgb};
 
 use gpui_kit::{
@@ -54,7 +53,10 @@ gpui_kit::assets::icon_assets!(
         House,
         TrainFront,
         TrainFrontTunnel,
-        TrainTrack
+        TrainTrack,
+        Pencil,
+        TriangleAlert,
+        Upload
     ]
 );
 
@@ -393,50 +395,6 @@ impl Catlas {
         });
         self.changed(cx)
     }
-    fn review(&self, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let mut panel = col().child(
-            div()
-                .text_lg()
-                .font_weight(gpui::FontWeight::SEMIBOLD)
-                .child("Review changes"),
-        );
-        let errors = self.editor.graph().validate();
-        if errors.is_empty() && self.editor.dirty() {
-            panel = panel.child(button(cx, t, "Publish", true, |s, _| {
-                s.ask("Changeset comment", "", |s, c, cx| s.save(c, cx));
-            }))
-        }
-        for (id, reason) in errors {
-            panel = panel.child(
-                div()
-                    .text_color(rgb(0xe97d55))
-                    .child(format!("{id:?} {reason}")),
-            )
-        }
-        for c in self.editor.changes() {
-            let info = |e: &FeatureEntity| {
-                if e.geometry_kind == Kind::Node {
-                    format!("({}, {}, {}) {:?}", e.geom.x, e.geom.y, e.geom.z, e.tags)
-                } else {
-                    format!("{:?} {:?}", e.node_refs, e.tags)
-                }
-            };
-            let mut card = col()
-                .p_3()
-                .rounded_md()
-                .bg(rgb(t.control))
-                .child(format!("{} {:?}", c.action, c.id));
-            if let Some(e) = c.before {
-                card = card.child(label(t, format!("− {}", info(e))))
-            }
-            if let Some(e) = c.after {
-                card = card.child(label(t, format!("+ {}", info(e))))
-            }
-            panel = panel.child(card)
-        }
-        panel
-    }
     fn workspace(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let compact = width < 720.;
@@ -674,42 +632,47 @@ impl Catlas {
             )
             .relative()
             .when(visible, |d| {
-                let body = match self.panel {
-                    Panel::Inspect => self.render_inspector(cx),
-                    Panel::Review => self.review(cx),
-                    Panel::History => {
-                        let mut list = col().child("Changesets");
-                        for h in &self.history {
-                            list = list.child(
-                                col()
-                                    .p_3()
-                                    .rounded_md()
-                                    .bg(rgb(t.control))
-                                    .child(format!(
-                                        "#{}  {}",
-                                        h["id"],
-                                        h["comment"].as_str().unwrap_or_default()
-                                    ))
-                                    .child(label(
-                                        t,
-                                        h["createdAt"].as_str().unwrap_or_default().to_owned(),
-                                    )),
-                            )
+                let sidebar = if self.panel == Panel::Review {
+                    self.render_review_sidebar(width, cx)
+                } else {
+                    let body = match self.panel {
+                        Panel::Inspect => self.render_inspector(cx),
+                        Panel::Review => unreachable!(),
+                        Panel::History => {
+                            let mut list = col().child("Changesets");
+                            for h in &self.history {
+                                list = list.child(
+                                    col()
+                                        .p_3()
+                                        .rounded_md()
+                                        .bg(rgb(t.control))
+                                        .child(format!(
+                                            "#{}  {}",
+                                            h["id"],
+                                            h["comment"].as_str().unwrap_or_default()
+                                        ))
+                                        .child(label(
+                                            t,
+                                            h["createdAt"].as_str().unwrap_or_default().to_owned(),
+                                        )),
+                                )
+                            }
+                            list
                         }
-                        list
+                    };
+                    let mut sidebar = col()
+                        .w(px(self.sidebar.min((width - 72.).max(0.))))
+                        .flex_none()
+                        .bg(rgb(t.panel))
+                        .p_4();
+                    if self.panel != Panel::Inspect {
+                        sidebar =
+                            sidebar.child(button(cx, t, "Back to inspector", false, |s, _| {
+                                s.panel = Panel::Inspect
+                            }))
                     }
+                    sidebar.child(div().id("panel").overflow_y_scroll().flex_1().child(body))
                 };
-                let mut sidebar = col()
-                    .w(px(self.sidebar.min((width - 72.).max(0.))))
-                    .flex_none()
-                    .bg(rgb(t.panel))
-                    .p_4();
-                if self.panel != Panel::Inspect {
-                    sidebar = sidebar.child(button(cx, t, "Back to inspector", false, |s, _| {
-                        s.panel = Panel::Inspect
-                    }))
-                }
-                sidebar = sidebar.child(div().id("panel").overflow_y_scroll().flex_1().child(body));
                 let splitter = div()
                     .w(px(5.))
                     .cursor_col_resize()

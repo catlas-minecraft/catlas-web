@@ -100,7 +100,7 @@ impl InspectorState {
     }
 }
 
-fn kind_name(kind: Kind) -> &'static str {
+pub(super) fn kind_name(kind: Kind) -> &'static str {
     match kind {
         Kind::Node => "Point",
         Kind::Line => "Line",
@@ -108,7 +108,7 @@ fn kind_name(kind: Kind) -> &'static str {
     }
 }
 
-fn kind_icon(kind: Kind) -> I {
+pub(super) fn kind_icon(kind: Kind) -> I {
     match kind {
         Kind::Node => I::MapPin,
         Kind::Line => I::Route,
@@ -116,7 +116,7 @@ fn kind_icon(kind: Kind) -> I {
     }
 }
 
-fn feature_icon(feature: &Feature) -> I {
+pub(super) fn feature_icon(feature: &Feature) -> I {
     match feature.id.as_str() {
         "portal.nether" => I::Sparkles,
         "building.generic" => I::Building2,
@@ -143,7 +143,7 @@ fn feature_icon(feature: &Feature) -> I {
     }
 }
 
-fn icon_badge(t: &'static Theme, icon: I, size: f32) -> Div {
+pub(super) fn icon_badge(t: &'static Theme, icon: I, size: f32) -> Div {
     div()
         .w(px(size))
         .h(px(size))
@@ -163,7 +163,7 @@ fn category_for(feature: &Feature) -> Option<&'static Category> {
     CATEGORIES.iter().find(|c| c.id == feature.category)
 }
 
-fn format_y(y: f64) -> String {
+pub(super) fn format_y(y: f64) -> String {
     if y == 0.0 { "0".into() } else { y.to_string() }
 }
 
