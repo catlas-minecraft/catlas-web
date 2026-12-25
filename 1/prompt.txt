@@ -1,0 +1,30 @@
+パスに座標を含めるようにしたい。
+履歴に残らないようにしたいね
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"#が良いかな","question":"URLには地図の中心座標とズームをどう入れますか？","questionItemId":"[\"request_user_input_async\",\"call_9513a93f54f3457a886207747f528bdf\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"地図を動かしても履歴を増やさず、戻るボタンで前のページに戻れるようにする","question":"「履歴に残らない」は、どの挙動を想定していますか？","questionItemId":"[\"request_user_input_async\",\"call_9513a93f54f3457a886207747f528bdf\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"ワールド編集画面のみ","question":"どの画面を対象にしますか？","questionItemId":"[\"request_user_input_async\",\"call_9513a93f54f3457a886207747f528bdf\",2]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"#17.5/120/-45（ズーム/X/Z）","question":"`#` 以降の並びはどれがよいですか？ 地図の操作時は `replaceState` で今の履歴だけを書き換えます。","questionItemId":"[\"request_user_input_async\",\"call_9891f35371d74ebfa4be10edbb870ce8\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+Implement the plan.
