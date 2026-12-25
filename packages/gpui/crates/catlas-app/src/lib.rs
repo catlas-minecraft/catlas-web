@@ -219,7 +219,7 @@ impl Catlas {
             home: home::HomeState::new(window, cx),
             world_form: None,
             inspector: inspector::InspectorState::new(window, cx),
-            review: Default::default(),
+            review: review::ReviewState::new(window, cx),
             locale: browser_locale(),
             map,
             slug,

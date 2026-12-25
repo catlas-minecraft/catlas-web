@@ -57,6 +57,7 @@ async function exercise(browser, backend, origin) {
   page.setDefaultTimeout(15000);
   const errors = [];
   const requests = [];
+  const comments = [];
   const uploads = [];
   const tiles = [];
   const detail = await solidTile(page, "#804080");
@@ -127,6 +128,9 @@ async function exercise(browser, backend, origin) {
         body: `<meta http-equiv="refresh" content="0;url=${path}${backend}#${hash}">`,
       });
     }
+    if (path.endsWith("/changesets") && req.method() === "POST") {
+      comments.push(req.postDataJSON().comment);
+    }
     if (path.endsWith("/upload")) {
       uploads.push(req.postDataJSON());
       if (uploads.length === 1) return route.fulfill({ status: 409, body: "Conflict" });
@@ -171,12 +175,6 @@ async function exercise(browser, backend, origin) {
   };
   const click = async (x, y) => {
     await page.mouse.click(x, y);
-    await frame();
-  };
-  const type = async (text) => {
-    await page.keyboard.insertText(text);
-    await frame();
-    await page.keyboard.press("Enter");
     await frame();
   };
   try {
@@ -386,14 +384,25 @@ async function exercise(browser, backend, origin) {
     await capture("restored");
     await click(965, 26);
     await capture("review");
-    for (const action of ["abandon", "publish"]) {
-      await click(1010, 668);
-      await type("map edit");
-      await wait(() => requests.some((p) => p.endsWith("/" + action)));
-      await frame();
-    }
+    // Enter a multi-line changeset comment inline, hit a conflict once (preserving the comment),
+    // then retry via the keyboard shortcut.
+    await click(1010, 612);
+    await page.keyboard.insertText("map edit");
+    await page.keyboard.press("Enter");
+    await page.keyboard.insertText("added station");
+    await frame();
+    await capture("review-comment");
+    await click(1010, 668);
+    await wait(() => requests.some((p) => p.endsWith("/abandon")));
+    await frame();
+    await capture("review-conflict");
+    await click(1010, 588);
+    await page.keyboard.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
+    await wait(() => requests.some((p) => p.endsWith("/publish")));
+    await frame();
     // Wait for the post-publish viewport reload before closing the app.
     await wait(() => requests.filter((p) => p.endsWith("/viewport")).length > count);
+    assert.deepEqual(comments, ["map edit\nadded station", "map edit\nadded station"]);
     assert.equal(uploads.length, 2);
     assert.deepEqual(uploads[0].create.ways, []);
     assert.equal(await page.evaluate(() => sessionStorage.getItem("draft:7:world")), null);

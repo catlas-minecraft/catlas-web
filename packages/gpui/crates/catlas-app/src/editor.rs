@@ -347,6 +347,7 @@ impl Catlas {
     }
     pub fn changed(&mut self, cx: &mut Context<Self>) {
         self.panel = Panel::Inspect;
+        self.review.publish_error = None;
         self.status.clear();
         self.layers(cx);
         cx.notify()

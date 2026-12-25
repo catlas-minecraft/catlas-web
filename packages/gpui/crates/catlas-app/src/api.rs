@@ -93,6 +93,8 @@ impl Catlas {
         self.editor.rebase(base);
         self.resizing = false;
         self.show_sidebar = None;
+        self.review.clear_comment = true;
+        self.review.publish_error = None;
         self.history.clear();
         self.changed(cx);
     }
@@ -324,6 +326,7 @@ impl Catlas {
         }
         self.request_id += 1;
         self.busy = true;
+        self.review.publish_error = None;
         self.status = "Publishing…".into();
         let slug = self.slug.clone();
         let payload = self.editor.payload();
@@ -336,11 +339,14 @@ impl Catlas {
                         s.editor.published(diff);
                         s.stash();
                         s.layers(cx);
+                        s.review.clear_comment = true;
+                        s.review.publish_error = None;
                         s.status = "Changes published".into();
                         s.panel = Panel::Inspect;
                         s.viewport(cx)
                     }
                     Err(e) => {
+                        s.review.publish_error = Some(e.clone());
                         s.status = e;
                         s.stash();
                     }

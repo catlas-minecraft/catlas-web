@@ -6,14 +6,16 @@ use super::{
 use catlas_core::{Change, Entity as FeatureEntity, Graph, Id, Kind, parse_hex_color};
 use catlas_map::Point;
 use gpui::{
-    Context, Div, FontWeight, InteractiveElement, MouseButton, ParentElement, SharedString,
-    StatefulInteractiveElement, Styled, div, prelude::FluentBuilder, px, rgb, rgba,
+    AppContext as _, Context, Div, Focusable as _, FontWeight, InteractiveElement, MouseButton,
+    ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
+    prelude::FluentBuilder, px, rgb, rgba,
 };
 use gpui_kit::{
     assets::IconName as I,
     component::{
-        Disableable as _,
+        Disableable as _, Sizable as _,
         button::{Button, ButtonVariants},
+        input::{InputEvent, Textarea, TextareaState},
     },
 };
 use std::collections::BTreeSet;
@@ -38,10 +40,43 @@ impl ReviewFilter {
     }
 }
 
-#[derive(Default)]
 pub(super) struct ReviewState {
     pub(super) filter: ReviewFilter,
     pub(super) vertices_open: bool,
+    pub(super) comment: gpui::Entity<TextareaState>,
+    pub(super) clear_comment: bool,
+    pub(super) publish_error: Option<String>,
+    _comment_sub: Subscription,
+}
+
+impl ReviewState {
+    pub(super) fn new(window: &mut Window, cx: &mut Context<Catlas>) -> Self {
+        let comment = cx.new(|cx| {
+            TextareaState::new(window, cx)
+                .placeholder("Describe your changes…")
+                .soft_wrap(true)
+                .auto_grow(2, 4)
+        });
+        let _comment_sub = cx.subscribe_in(&comment, window, |s, _, ev: &InputEvent, _, cx| {
+            if matches!(
+                ev,
+                InputEvent::PressEnter {
+                    secondary: true,
+                    ..
+                }
+            ) {
+                s.publish_from_review(cx);
+            }
+        });
+        Self {
+            filter: ReviewFilter::All,
+            vertices_open: false,
+            comment,
+            clear_comment: false,
+            publish_error: None,
+            _comment_sub,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -681,6 +716,33 @@ fn render_geometry_diff_rows(t: &'static Theme, light: bool, change: &Change<'_>
 }
 
 impl Catlas {
+    pub(super) fn sync_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review.clear_comment {
+            self.review.clear_comment = false;
+            if self
+                .review
+                .comment
+                .read(cx)
+                .focus_handle(cx)
+                .is_focused(window)
+            {
+                self.focus.focus(window, cx);
+            }
+            self.review
+                .comment
+                .update(cx, |input, cx| input.set_value("", window, cx));
+        }
+    }
+
+    pub(super) fn publish_from_review(&mut self, cx: &mut Context<Self>) {
+        if self.busy {
+            return;
+        }
+        let comment = self.review.comment.read(cx).value().trim().to_owned();
+        self.save(comment, cx);
+        cx.notify();
+    }
+
     pub(super) fn inspect_from_review(&mut self, id: Id, cx: &mut Context<Self>) {
         if self.busy {
             return;
@@ -782,8 +844,9 @@ impl Catlas {
                     .h(px(30.))
                     .tooltip("Back to inspector")
                     .accessibility_label("Back to inspector")
-                    .on_click(cx.listener(|s, _, _, cx| {
+                    .on_click(cx.listener(|s, _, w, cx| {
                         s.panel = Panel::Inspect;
+                        s.focus.focus(w, cx);
                         cx.notify();
                     })),
             )
@@ -875,6 +938,7 @@ impl Catlas {
         // 3. Fixed bottom publish footer (shown whenever there are changes to publish or resolve)
         let show_footer = dirty || total_changes > 0 || !errors.is_empty() || has_draft;
         let can_publish = !self.busy && dirty && errors.is_empty() && !has_draft;
+        let is_mac = cx.platform_info().is_mac();
         let footer = show_footer.then(|| {
             let status_hint = if !errors.is_empty() {
                 let n = errors.len();
@@ -889,17 +953,44 @@ impl Catlas {
                     "Finish or cancel your drawing before publishing.".to_owned(),
                 ))
             } else {
-                None
+                self.review
+                    .publish_error
+                    .as_ref()
+                    .map(|err| (tone_danger(light).text, err.clone()))
             };
 
             let mut f = col()
                 .flex_none()
-                .gap_2()
+                .gap_2p5()
                 .px_4()
                 .py_3()
                 .border_t_1()
                 .border_color(rgb(t.line))
                 .bg(rgb(t.panel));
+
+            f = f.child(
+                col()
+                    .gap_1p5()
+                    .child(
+                        row()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(rgb(t.text))
+                                    .child("Changeset comment"),
+                            )
+                            .child(label(t, "Optional")),
+                    )
+                    .child(
+                        Textarea::new(&self.review.comment)
+                            .small()
+                            .w_full()
+                            .disabled(self.busy)
+                            .aria_label("Changeset comment"),
+                    ),
+            );
 
             if let Some((color, text)) = status_hint {
                 f = f.child(
@@ -933,15 +1024,15 @@ impl Catlas {
                     } else {
                         "Publish changes"
                     })
+                    .tooltip(if is_mac {
+                        "Publish changes (⌘Enter)"
+                    } else {
+                        "Publish changes (Ctrl+Enter)"
+                    })
                     .w_full()
                     .h(px(36.))
                     .disabled(!can_publish)
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
-                            s.ask("Changeset comment", "", |s, c, cx| s.save(c, cx));
-                            cx.notify();
-                        }
-                    })),
+                    .on_click(cx.listener(|s, _, _, cx| s.publish_from_review(cx))),
             )
         });
 
@@ -1005,8 +1096,9 @@ impl Catlas {
                     .bg(rgb(t.panel))
                     .border_1()
                     .border_color(rgb(t.line))
-                    .on_click(cx.listener(|s, _, _, cx| {
+                    .on_click(cx.listener(|s, _, w, cx| {
                         s.panel = Panel::Inspect;
+                        s.focus.focus(w, cx);
                         cx.notify();
                     })),
             )
