@@ -12,43 +12,6 @@ concurrency:
   cancel-in-progress: true
 permissions: {}
 jobs:
-  build:
-    name: Build
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - uses: voidzero-dev/setup-vp@v1
-        with:
-          run-install: false
-      - name: Install dependencies
-        uses: ./.github/actions/setup
-      - name: Install PostgreSQL client library
-        run: sudo apt-get update && sudo apt-get install -y libpq-dev
-      - run: vp run @catlas/api-client#codegen
-      - name: Check source state
-        run: git add packages/*/src && git diff-index --cached HEAD --exit-code
-          packages/*/src
-  types:
-    name: Types
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        uses: ./.github/actions/setup
-      - run: pnpm check
-  test:
-    name: Test
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-      - name: Install dependencies
-        uses: ./.github/actions/setup
-      - run: pnpm vitest
-        env:
-          NODE_OPTIONS: --max_old_space_size=8192
   rust:
     name: Rust
     runs-on: ubuntu-latest
@@ -108,8 +71,6 @@ jobs:
         with:
           run-install: false
       - run: vp install --frozen-lockfile
-      - run: vp check
-      - run: vp test --passWithNoTests
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: wasm32-unknown-unknown
@@ -118,5 +79,6 @@ jobs:
       - run: vp run gpui:test
       - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - run: vp run gpui:build
+      - run: vp check
       - run: vp exec playwright install --with-deps chromium
       - run: vp run gpui:e2e

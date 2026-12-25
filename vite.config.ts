@@ -1,42 +1,11 @@
 import { defineConfig } from "vite-plus";
-import solid from "vite-plugin-solid";
 
 export default defineConfig({
   staged: {
     "*": "vp check --fix",
   },
   lint: {
-    ignorePatterns: ["packages/catlas-api-client/src/generated.ts", ".opencode/"],
+    ignorePatterns: [".opencode/"],
     options: { typeAware: true, typeCheck: true },
-  },
-  plugins: [solid()],
-  test: {
-    environment: "happy-dom",
-    exclude: [
-      "**/node_modules/**",
-      "**/dist/**",
-      "**/.direnv/**",
-      "**/.{idea,git,cache,output,temp}/**",
-    ],
-    server: {
-      deps: {
-        inline: [
-          "@tanstack/history",
-          "@tanstack/router-core",
-          "@tanstack/solid-query",
-          "@tanstack/solid-router",
-          "@solid-primitives/refs",
-          "@solid-primitives/utils",
-          "@solidjs/meta",
-          "@ark-ui/solid",
-          "@ark-ui/solid/select",
-          "@zag-js/select",
-          "@zag-js/solid",
-          "lucide-solid",
-          "solid-js",
-          "solid-js/web",
-        ],
-      },
-    },
   },
 });

@@ -1,17 +1,5 @@
 {
   "private": true,
-  "workspaces": [
-    "packages/catlas-api-client",
-    "packages/catlas-editor",
-    "packages/catlas-features",
-    "packages/catlas-leaflet",
-    "packages/catlas-solid-ol",
-    "packages/catlas-viewer",
-    "packages/catlas-viewer-ol",
-    "packages/domain",
-    "packages/louis",
-    "packages/schema"
-  ],
   "type": "module",
   "scripts": {
     "gpui:dev": "bash packages/gpui/build.sh release && vp dev --config packages/gpui/vite.config.mjs",
@@ -19,44 +7,19 @@
     "gpui:build": "bash packages/gpui/build.sh release && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.mjs",
     "gpui:test": "cargo test -p catlas-app -p catlas-core -p catlas-map --locked",
     "gpui:e2e": "node --import tsx packages/gpui/e2e.cjs",
-    "dev": "pnpm --recursive --parallel run dev",
-    "clean": "node scripts/clean.mjs",
-    "codegen": "vp run @catlas/api-client#codegen",
     "db:down": "docker compose down",
     "db:down:volumes": "docker compose down -v",
     "db:up": "docker compose up -d",
     "db:schema": "bash scripts/generate-diesel-schema.sh",
-    "build": "tsc -b tsconfig.build.json && pnpm --recursive run build",
-    "check": "tsc -b tsconfig.json",
-    "check-recursive": "pnpm --recursive exec tsc -b tsconfig.json",
     "db:migrate": "cargo run -p catlas-api --bin migrate --quiet",
-    "test": "vp test",
-    "coverage": "vp test --coverage",
     "prepare": "vp config"
   },
-  "dependencies": {
-    "vite-plus": "catalog:"
-  },
   "devDependencies": {
-    "@effect/build-utils": "^0.7.9",
-    "@effect/language-service": "0.81.0",
-    "@effect/vitest": "0.29.0",
     "@types/node": "^22.19.17",
-    "babel-plugin-annotate-pure-calls": "^0.5.0",
-    "effect": "^3.21.1",
-    "glob": "^11.1.0",
     "playwright": "1.62.1",
-    "portless": "catalog:",
-    "solid-js": "^1.9.12",
-    "tslib": "^2.8.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
-    "vite": "catalog:",
-    "vite-plugin-solid": "^2.11.10",
-    "vitest": "npm:@voidzero-dev/vite-plus-test@^0.1.18"
+    "vite-plus": "0.1.18"
   },
-  "packageManager": "pnpm@10.14.0",
-  "pnpm": {
-    "patchedDependencies": {}
-  }
+  "packageManager": "pnpm@10.14.0"
 }

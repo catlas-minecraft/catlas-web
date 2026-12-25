@@ -1,13 +1,18 @@
 {
-  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "types": ["vite-plus/client"],
+    "target": "ES2022",
     "module": "ESNext",
+    "moduleDetection": "force",
     "moduleResolution": "Bundler",
     "lib": ["ES2022", "DOM", "DOM.Iterable", "WebWorker"],
-    "noEmit": true,
-    "composite": false,
-    "incremental": false
+    "types": ["vite-plus/client"],
+    "strict": true,
+    "exactOptionalPropertyTypes": true,
+    "noUnusedLocals": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "forceConsistentCasingInFileNames": true,
+    "noEmit": true
   },
   "include": ["web/*.ts", "tile-cache.e2e.ts"]
 }

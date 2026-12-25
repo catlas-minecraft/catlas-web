@@ -19,7 +19,7 @@ Run commands from the repository root. On Apple Silicon, enter `nix develop`. Se
 
 ## Style and Testing
 
-Use rustfmt with four-space indentation, `snake_case` functions and modules, and `UpperCamelCase` types. Run `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings`. Target only the editor crates for Wasm checks. Use two spaces for JavaScript and run `vp check` for formatting and linting. `vp test` runs Vitest, which currently has no test files.
+Use rustfmt with four-space indentation, `snake_case` functions and modules, and `UpperCamelCase` types. Run `cargo fmt --all -- --check` and `cargo clippy --workspace --all-targets --locked -- -D warnings`. Target only the editor crates for Wasm checks. Use two spaces for JavaScript and run `vp check` for formatting and linting.
 
 - **Workspace** — Run `cargo test --workspace --all-targets --locked` for host tests.
 - **API** — Add endpoint tests in `packages/api_rs/src/modules/tests.rs`. Run ignored database tests serially against a disposable PostGIS database using `TEST_DATABASE_URL`.

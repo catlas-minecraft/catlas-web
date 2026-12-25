@@ -8,8 +8,6 @@ build/
 docs/*
 !docs/
 !docs/geospatial-api-spec.md
-scratchpad/*
-!scratchpad/tsconfig.json
 .direnv/
 .idea/
 .env
@@ -18,9 +16,6 @@ scratchpad/*
 .env.test.local
 .env.production.local
 .cache
-
-packages/*/public/tiles
-
 
 # Added by cargo
 

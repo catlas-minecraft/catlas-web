@@ -11,7 +11,7 @@ publish = false
 gpui = { version = "=0.3.0", default-features = false }
 gpui_platform = { version = "=0.3.0", default-features = false }
 gpui_platform_web = { version = "=0.3.0", default-features = false }
-serde = { version = "1", features = ["derive", "rc"] }
+serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
@@ -30,13 +30,11 @@ web-sys = { version = "0.3", features = [
   "Cache",
   "CacheStorage",
   "Document",
-  "HtmlElement",
   "HtmlCanvasElement",
   "CanvasRenderingContext2d",
   "ImageBitmap",
   "Blob",
   "ImageData",
-  "History",
 ] }
 
 [profile.gpui-dev]

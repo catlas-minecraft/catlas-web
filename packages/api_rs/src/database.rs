@@ -1,3 +1,8 @@
+#![expect(
+    clippy::redundant_field_names,
+    reason = "Diesel's QueryableByName derive generates explicit field initializers"
+)]
+
 use std::error::Error;
 
 use diesel::{

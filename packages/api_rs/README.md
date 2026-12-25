@@ -12,9 +12,9 @@ vp install
 Create the local environment file from `.env.example`, then start PostGIS and apply migrations:
 
 ```sh
-vp run -w db:up
-vp run -w db:migrate
-vp run -w db:schema
+vp run db:up
+vp run db:migrate
+vp run db:schema
 ```
 
 The `db:up` command also starts Jaeger with its local OTLP receiver. Open the
@@ -48,16 +48,6 @@ and `DELETE` logs out.
 `GET /api/users/{userId}` is an unauthenticated lookup by public ID and returns
 the user object or `404` when it does not exist.
 
-Regenerate the shared API client's `openapi-fetch` types directly from the Rust service:
-
-```sh
-vp run @catlas/api-client#codegen
-```
-
-The OpenAPI JSON is streamed from `print-openapi` to `openapi-typescript` and
-written to `packages/catlas-api-client/src/generated.ts`; no intermediate
-specification file is written.
-
 The API also applies pending embedded migrations before binding the HTTP server.
 The `db:migrate` task uses the same migration runner and PostgreSQL advisory lock.
 `db:schema` regenerates `src/schema.rs` from the migrated database with Diesel CLI. The generated
@@ -68,10 +58,10 @@ file is committed and must not be edited manually.
 Local data can be recreated from the Diesel migrations:
 
 ```sh
-vp run -w db:down:volumes
-vp run -w db:up
-vp run -w db:migrate
-vp run -w db:schema
+vp run db:down:volumes
+vp run db:up
+vp run db:migrate
+vp run db:schema
 ```
 
 SQL migrations are the source of truth for the database schema. Create future forward-only
@@ -80,8 +70,8 @@ Diesel table definitions:
 
 ```sh
 nix develop --command diesel migration generate --no-down <migration_name>
-vp run -w db:migrate
-vp run -w db:schema
+vp run db:migrate
+vp run db:schema
 ```
 
 Do not use `diesel migration generate --diff-schema`. Diesel `table!` definitions do not preserve

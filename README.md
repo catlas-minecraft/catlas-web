@@ -1,31 +1,44 @@
-# Effect Monorepo Template
+# Catlas
 
-This template provides a solid foundation for building scalable and maintainable TypeScript applications with Effect.
+Catlas は Rust 製の地理空間 API と、ブラウザで動く GPUI マップエディタで構成されています。
 
-## Running Code
+## エディタを試す
 
-This template leverages [tsx](https://tsx.is) to allow execution of TypeScript files via NodeJS as if they were written in plain JavaScript.
-
-To execute a file with `tsx`:
+リポジトリのルートで次のコマンドを実行します。
 
 ```sh
-pnpm tsx ./path/to/the/file.ts
+nix develop
+vp install
+vp run gpui:dev
 ```
 
-## Operations
+開発サーバーの URL に `/sample` を付けて開くと、API を起動せずに地図を試せます。
+Rust の変更を反映するには開発サーバーを再起動してください。
 
-**Building**
+デバッグビルドは `vp run gpui:debug`、本番ビルドは `vp run gpui:build` です。
+ビルド環境、タイル配信、E2E の詳細は [GPUI エディタ](packages/gpui/README.md) を参照してください。
 
-To build all packages in the monorepo:
+## API を起動する
+
+Docker を起動し、初回は `.env.example` をもとに `.env` を作成します。
+別のターミナルでリポジトリのルートから実行してください。
 
 ```sh
-pnpm build
+nix develop
+vp run db:up
+vp run db:migrate
+cargo run -p catlas-api
 ```
 
-**Testing**
+[API のセットアップ](packages/api_rs/README.md) と [地理空間 API 仕様](docs/geospatial-api-spec.md) に認証やデータベースの詳細があります。
 
-To test all packages in the monorepo:
+## 検証
 
 ```sh
-pnpm test
+vp check
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --all-targets --locked
 ```
+
+エディタだけをテストするには `vp run gpui:test` を実行します。
