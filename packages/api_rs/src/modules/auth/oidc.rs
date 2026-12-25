@@ -382,9 +382,14 @@ fn frontend_redirect(
 ) -> Response<AuthRedirectResponse> {
     let mut redirect = auth.post_login_redirect_uri.clone();
     if let Some(return_to) = safe_return_to(return_to) {
-        redirect.set_path(&return_to);
+        let (path, fragment) = return_to
+            .split_once('#')
+            .map_or((return_to.as_str(), None), |(path, hash)| {
+                (path, Some(hash))
+            });
+        redirect.set_path(path);
         redirect.set_query(None);
-        redirect.set_fragment(None);
+        redirect.set_fragment(fragment);
     }
     if error {
         let mut pairs = redirect.query_pairs_mut();
@@ -488,6 +493,18 @@ mod tests {
     };
 
     use super::{OIDC_STATE_TTL, ResolveUsername, valid_state_timestamp};
+
+    #[test]
+    fn login_redirect_preserves_map_position() {
+        use poem::IntoResponse;
+        let auth = super::AuthState::for_tests();
+        let response = super::frontend_redirect(&auth, Some("/worlds/world#17.5/120/-45"), false)
+            .into_response();
+        let location = super::Url::parse(response.headers()["location"].to_str().unwrap()).unwrap();
+        assert_eq!(location.origin(), auth.post_login_redirect_uri.origin());
+        assert_eq!(location.path(), "/worlds/world");
+        assert_eq!(location.fragment(), Some("17.5/120/-45"));
+    }
 
     #[test]
     fn state_ttl_is_measured_from_the_stored_second() {

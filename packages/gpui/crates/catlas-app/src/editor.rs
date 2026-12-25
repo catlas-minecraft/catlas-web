@@ -22,7 +22,8 @@ impl Catlas {
         let mut group = LayerGroup::default();
         self.drag_snap = None;
         self.targets.clear();
-        let can_drag = self.editor.mode.is_none();
+        let editing = self.user.is_some();
+        let can_drag = editing && self.editor.mode.is_none();
         for kind in [Kind::Area, Kind::Line, Kind::Node] {
             for (id, e) in graph.0.iter().filter(|(_, e)| e.geometry_kind == kind) {
                 let selected = Some(*id) == self.editor.selected;
@@ -53,7 +54,9 @@ impl Catlas {
                     .draggable(can_drag)
                     .color(0xf3f8ff),
                 };
-                group.add(if selected {
+                group.add(if !editing {
+                    graphic.passive()
+                } else if selected {
                     graphic.color(GOLD)
                 } else {
                     graphic
@@ -313,6 +316,7 @@ impl Catlas {
                 }
                 return;
             }
+            _ if self.user.is_none() => return,
             MapEvent::Drag(i, p) => {
                 self.preview_drag(i, p, cx);
                 return;

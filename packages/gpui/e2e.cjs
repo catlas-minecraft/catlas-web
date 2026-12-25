@@ -104,10 +104,12 @@ async function exercise(browser, backend, origin) {
     if (path === "/auth/oidc/login") {
       signedIn = true;
       const target = new URL(req.url()).searchParams.get("returnTo");
-      assert.equal(target, "/worlds/world");
+      const [path, hash] = target.split("#");
+      assert.equal(path, "/worlds/world");
+      assert.ok(hash);
       return route.fulfill({
         contentType: "text/html",
-        body: `<meta http-equiv="refresh" content="0;url=${target}${backend}">`,
+        body: `<meta http-equiv="refresh" content="0;url=${path}${backend}#${hash}">`,
       });
     }
     if (path.endsWith("/upload")) {
@@ -124,7 +126,7 @@ async function exercise(browser, backend, origin) {
     const json = path.endsWith("/viewport")
       ? { nodes: [], ways: [], wayNodes: [] }
       : path.endsWith("/session")
-        ? { user: signedIn ? { username: "Tester" } : null }
+        ? { user: signedIn ? { id: 7, username: "Tester" } : null }
         : path.endsWith("/config")
           ? { oidcEnabled: true }
           : { id: 1, name: "World", slug: "world", configUrl: "/tiles/world/world.json" };
@@ -196,16 +198,32 @@ async function exercise(browser, backend, origin) {
     signedIn = false;
     requests.length = 0;
     tiles.length = 0;
-    await page.goto(origin + "/worlds/world" + backend);
+    await page.goto(origin + "/worlds/world" + backend + "#17/10/5");
     await wait(
       () =>
         requests.includes("/worlds/world/viewport") && tiles.includes("/tiles/world/17/-1/-1.png"),
     );
     assert.ok(tiles.every((path) => path.startsWith("/tiles/")));
     await frame();
+    const expectMap = (...samples) => wait(() => matchesFrame(page, samples));
+    await page.keyboard.press("1");
+    await click(335, 215);
+    await page.mouse.move(400, 250);
+    await expectMap([335, 215, "detail"], [400, 250, "detail"], [1000, 300, "empty"]);
+    await capture("viewer");
+    const signIn = async () => {
+      const viewport = page.waitForRequest("**/worlds/world/viewport?**");
+      await page.mouse.click(1112, 26);
+      await viewport;
+      await wait(() => signedIn);
+      await expectMap([1000, 300, "dark"]);
+    };
+    await signIn();
+    assert.equal(new URL(page.url()).hash, "#17/10/5");
+    await page.evaluate(() => (location.hash = "#17/0/0"));
+    await frame();
     await capture("workspace");
     // First zoom out, with the replacement deliberately withheld.
-    const expectMap = (...samples) => wait(() => matchesFrame(page, samples));
     await expectMap([335, 215, "detail"], [135, 215, "detail"]);
     await click(43, 563);
     await wait(() => tiles.includes("/tiles/world/16/-1/-1.png"));
@@ -336,10 +354,13 @@ async function exercise(browser, backend, origin) {
     await page.keyboard.press("Enter");
     await frame();
     await capture("tag");
+    await click(1132, 26);
+    await click(1020, 126);
+    await wait(() => !signedIn);
+    await expectMap([1000, 300, "empty"]);
+    assert.ok(await page.evaluate(() => sessionStorage.getItem("draft:7:world")));
+    await signIn();
     const count = requests.filter((p) => p.endsWith("/viewport")).length;
-    await page.mouse.click(1112, 26);
-    await wait(() => signedIn && requests.filter((p) => p.endsWith("/viewport")).length > count);
-    await frame();
     await capture("restored");
     await click(965, 26);
     await capture("review");
@@ -350,10 +371,10 @@ async function exercise(browser, backend, origin) {
       await frame();
     }
     // Wait for the post-publish viewport reload before closing the app.
-    await wait(() => requests.filter((p) => p.endsWith("/viewport")).length > count + 1);
+    await wait(() => requests.filter((p) => p.endsWith("/viewport")).length > count);
     assert.equal(uploads.length, 2);
     assert.deepEqual(uploads[0].create.ways, []);
-    assert.equal(await page.evaluate(() => sessionStorage.getItem("draft:world")), null);
+    assert.equal(await page.evaluate(() => sessionStorage.getItem("draft:7:world")), null);
     assert.deepEqual(uploads[0], uploads[1]);
     assert.deepEqual(uploads[0].create.nodes[0].tags, { name: "駅" });
     assert.equal(uploads[0].create.nodes.length, 1);
@@ -378,12 +399,12 @@ async function exercise(browser, backend, origin) {
     await capture("settings-grid-on");
     await page.keyboard.press("Escape");
     await frame();
-    await expectMap([460, 500, "grid"]);
+    await expectMap([612, 500, "grid"]);
     await capture("debug-grid");
     await page.reload();
-    await expectMap([5, 5, "light"], [460, 500, "grid"]);
+    await expectMap([5, 5, "light"], [612, 500, "grid"]);
     await page.goto(origin + "/worlds/test-map" + backend);
-    await expectMap([5, 5, "light"], [460, 500, "grid"]);
+    await expectMap([5, 5, "light"], [612, 500, "grid"]);
     await click(32, 668);
     await click(555, 310);
     await click(904, 525);
@@ -399,12 +420,12 @@ async function exercise(browser, backend, origin) {
     await frame();
     await page.keyboard.press("Escape");
     await frame();
-    await expectMap([460, 500, "empty"]);
+    await expectMap([612, 500, "empty"]);
     await capture("settings-closed");
     if (!backend) {
       await page.evaluate(() => localStorage.setItem("catlas:preferences:v1", "{"));
       await page.reload();
-      await expectMap([5, 5, "dark"], [460, 500, "empty"], [335, 215, "detail"]);
+      await expectMap([5, 5, "dark"], [612, 500, "empty"], [335, 215, "detail"]);
       await page.addInitScript(() => {
         Object.defineProperty(window, "localStorage", {
           get() {

@@ -18,7 +18,10 @@ required environment variables are configured. `OIDC_AUDIENCE` can trust an
 additional ID token audience while the client ID audience remains required. The
 `(issuer, subject)` pair is
 stored in `core.oidc_user_identities`; email and other profile data are not
-stored. The callback redirects to the configured frontend URL.
+stored. The callback redirects to the configured frontend URL. The optional
+`returnTo` login parameter can specify a path on that frontend, including
+a map position fragment such as `/worlds/world#17/10/5`. Encode the fragment
+delimiter as `%23` in the login query.
 
 `POST /api/auth/session` is a development-only login. It accepts
 `{ "userId": string }`, where the public ID is 1–128 lowercase ASCII letters,

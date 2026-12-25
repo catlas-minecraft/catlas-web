@@ -191,8 +191,8 @@ impl Catlas {
                     }
                 })),
         );
-        if let Some(name) = &self.user {
-            let name = name.clone();
+        if let Some(user) = &self.user {
+            let name = user.name.clone();
             let busy = self.busy;
             let entity = cx.entity().downgrade();
             controls = controls.child(
@@ -279,7 +279,7 @@ impl Catlas {
         controls
     }
     pub(super) fn command(&mut self, key: &str, cx: &mut Context<Self>) {
-        if self.busy {
+        if self.busy || self.user.is_none() {
             return;
         }
         self.flush_inspector_drafts(cx);
@@ -309,24 +309,26 @@ impl Catlas {
             .bg(rgb(t.panel))
             .border_r_1()
             .border_color(rgb(t.line));
-        for (key, title, icon, kind) in [
-            ("escape", "Select (Esc)", I::MousePointer2, None),
-            ("1", "Point (1)", I::MapPin, Some(Kind::Node)),
-            ("2", "Line (2)", I::Route, Some(Kind::Line)),
-            ("3", "Area (3)", I::Pentagon, Some(Kind::Area)),
-        ] {
-            let btn = Button::new(title)
-                .icon(icon)
-                .tooltip(title)
-                .accessibility_label(title)
-                .w_full()
-                .h(px(44.))
-                .on_click(cx.listener(move |s, _, _, cx| s.command(key, cx)));
-            bar = bar.child(if self.editor.mode == kind {
-                btn.primary()
-            } else {
-                btn.ghost()
-            });
+        if self.user.is_some() {
+            for (key, title, icon, kind) in [
+                ("escape", "Select (Esc)", I::MousePointer2, None),
+                ("1", "Point (1)", I::MapPin, Some(Kind::Node)),
+                ("2", "Line (2)", I::Route, Some(Kind::Line)),
+                ("3", "Area (3)", I::Pentagon, Some(Kind::Area)),
+            ] {
+                let btn = Button::new(title)
+                    .icon(icon)
+                    .tooltip(title)
+                    .accessibility_label(title)
+                    .w_full()
+                    .h(px(44.))
+                    .on_click(cx.listener(move |s, _, _, cx| s.command(key, cx)));
+                bar = bar.child(if self.editor.mode == kind {
+                    btn.primary()
+                } else {
+                    btn.ghost()
+                });
+            }
         }
         bar = bar.child(div().flex_1());
         for (name, delta, icon) in [
@@ -401,13 +403,9 @@ impl Catlas {
         );
         let errors = self.editor.graph().validate();
         if errors.is_empty() && self.editor.dirty() {
-            if self.user.is_some() {
-                panel = panel.child(button(cx, t, "Publish", true, |s, _| {
-                    s.ask("Changeset comment", "", |s, c, cx| s.save(c, cx));
-                }))
-            } else {
-                panel = panel.child(label(t, "Sign in to publish."))
-            }
+            panel = panel.child(button(cx, t, "Publish", true, |s, _| {
+                s.ask("Changeset comment", "", |s, c, cx| s.save(c, cx));
+            }))
         }
         for (id, reason) in errors {
             panel = panel.child(
@@ -442,7 +440,8 @@ impl Catlas {
     fn workspace(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let compact = width < 720.;
-        let visible = self.show_sidebar.unwrap_or(!compact);
+        let editing = self.user.is_some();
+        let visible = editing && self.show_sidebar.unwrap_or(!compact);
         let dirty = self.editor.dirty();
         let change_count = if dirty {
             self.editor.changes().len()
@@ -639,64 +638,19 @@ impl Catlas {
             .border_b_1()
             .border_color(rgb(t.line))
             .child(brand)
-            .when(!compact, |d| d.child(header_divider(t)))
-            .child(edit_actions)
+            .when(editing && !compact, |d| d.child(header_divider(t)))
+            .when(editing, |d| d.child(edit_actions))
             .child(div().flex_1().min_w_2())
-            .child(
-                header_group()
-                    .child(history_btn)
-                    .child(review_btn)
-                    .child(sidebar_btn),
-            )
-            .when(!compact, |d| d.child(header_divider(t)))
+            .when(editing, |d| {
+                d.child(
+                    header_group()
+                        .child(history_btn)
+                        .child(review_btn)
+                        .child(sidebar_btn),
+                )
+            })
+            .when(editing && !compact, |d| d.child(header_divider(t)))
             .child(self.auth(!dirty, cx));
-        let body = match self.panel {
-            Panel::Inspect => self.render_inspector(cx),
-            Panel::Review => self.review(cx),
-            Panel::History => {
-                let mut list = col().child("Changesets");
-                for h in &self.history {
-                    list = list.child(
-                        col()
-                            .p_3()
-                            .rounded_md()
-                            .bg(rgb(t.control))
-                            .child(format!(
-                                "#{}  {}",
-                                h["id"],
-                                h["comment"].as_str().unwrap_or_default()
-                            ))
-                            .child(label(
-                                t,
-                                h["createdAt"].as_str().unwrap_or_default().to_owned(),
-                            )),
-                    )
-                }
-                list
-            }
-        };
-        let mut sidebar = col()
-            .w(px(self.sidebar.min((width - 72.).max(0.))))
-            .flex_none()
-            .bg(rgb(t.panel))
-            .p_4();
-        if self.panel != Panel::Inspect {
-            sidebar = sidebar.child(button(cx, t, "Back to inspector", false, |s, _| {
-                s.panel = Panel::Inspect
-            }))
-        }
-        sidebar = sidebar.child(div().id("panel").overflow_y_scroll().flex_1().child(body));
-        let splitter = div()
-            .w(px(5.))
-            .cursor_col_resize()
-            .bg(rgb(t.panel))
-            .border_l_1()
-            .border_color(rgb(t.line))
-            .hover(move |d| d.bg(rgb(t.accent)))
-            .on_mouse_down(
-                MouseButton::Left,
-                cx.listener(|s, _, _, _| s.resizing = true),
-            );
         let main = div()
             .flex()
             .flex_1()
@@ -718,6 +672,54 @@ impl Catlas {
             )
             .relative()
             .when(visible, |d| {
+                let body = match self.panel {
+                    Panel::Inspect => self.render_inspector(cx),
+                    Panel::Review => self.review(cx),
+                    Panel::History => {
+                        let mut list = col().child("Changesets");
+                        for h in &self.history {
+                            list = list.child(
+                                col()
+                                    .p_3()
+                                    .rounded_md()
+                                    .bg(rgb(t.control))
+                                    .child(format!(
+                                        "#{}  {}",
+                                        h["id"],
+                                        h["comment"].as_str().unwrap_or_default()
+                                    ))
+                                    .child(label(
+                                        t,
+                                        h["createdAt"].as_str().unwrap_or_default().to_owned(),
+                                    )),
+                            )
+                        }
+                        list
+                    }
+                };
+                let mut sidebar = col()
+                    .w(px(self.sidebar.min((width - 72.).max(0.))))
+                    .flex_none()
+                    .bg(rgb(t.panel))
+                    .p_4();
+                if self.panel != Panel::Inspect {
+                    sidebar = sidebar.child(button(cx, t, "Back to inspector", false, |s, _| {
+                        s.panel = Panel::Inspect
+                    }))
+                }
+                sidebar = sidebar.child(div().id("panel").overflow_y_scroll().flex_1().child(body));
+                let splitter = div()
+                    .w(px(5.))
+                    .cursor_col_resize()
+                    .bg(rgb(t.panel))
+                    .border_l_1()
+                    .border_color(rgb(t.line))
+                    .hover(move |d| d.bg(rgb(t.accent)))
+                    .on_mouse_down(
+                        MouseButton::Left,
+                        cx.listener(|s, _, _, _| s.resizing = true),
+                    );
+
                 if compact {
                     d.child(sidebar.absolute().right_0().top_0().bottom_0().occlude())
                 } else {

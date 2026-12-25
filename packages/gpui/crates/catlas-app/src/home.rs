@@ -789,83 +789,87 @@ impl Catlas {
             .collect();
 
         // Hero / Workspace title bar
-        let hero =
-            row()
-                .flex_wrap()
-                .justify_between()
-                .items_end()
-                .gap_4()
-                .child(
-                    col()
-                        .gap_1p5()
-                        .flex_1()
-                        .min_w(px(220.))
-                        .child(
-                            row()
-                                .gap_2()
-                                .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(rgb(t.accent)))
-                                .child(
+        let hero = row()
+            .flex_wrap()
+            .justify_between()
+            .items_end()
+            .gap_4()
+            .child(
+                col()
+                    .gap_1p5()
+                    .flex_1()
+                    .min_w(px(220.))
+                    .child(
+                        row()
+                            .gap_2()
+                            .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(rgb(t.accent)))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.muted))
+                                    .child("WORKSPACE"),
+                            ),
+                    )
+                    .child(
+                        row()
+                            .gap_2p5()
+                            .items_center()
+                            .child(
+                                div()
+                                    .text_3xl()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.text))
+                                    .child("Worlds"),
+                            )
+                            .when(!self.worlds.is_empty(), |r| {
+                                r.child(
                                     div()
+                                        .px_2p5()
+                                        .py_0p5()
+                                        .rounded_full()
+                                        .bg(rgb(t.panel))
+                                        .border_1()
+                                        .border_color(rgb(t.line))
                                         .text_xs()
                                         .font_weight(FontWeight::SEMIBOLD)
                                         .text_color(rgb(t.muted))
-                                        .child("WORKSPACE"),
-                                ),
-                        )
-                        .child(
-                            row()
-                                .gap_2p5()
-                                .items_center()
-                                .child(
-                                    div()
-                                        .text_3xl()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(t.text))
-                                        .child("Worlds"),
+                                        .child(self.worlds.len().to_string()),
                                 )
-                                .when(!self.worlds.is_empty(), |r| {
-                                    r.child(
-                                        div()
-                                            .px_2p5()
-                                            .py_0p5()
-                                            .rounded_full()
-                                            .bg(rgb(t.panel))
-                                            .border_1()
-                                            .border_color(rgb(t.line))
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(t.muted))
-                                            .child(self.worlds.len().to_string()),
-                                    )
-                                }),
-                        )
-                        .child(div().text_sm().text_color(rgb(t.muted)).child(
-                            "Select a world to edit map features, or create a new namespace.",
-                        )),
-                )
-                .child(
-                    row()
-                        .gap_2()
-                        .child(
-                            Button::new("refresh-worlds")
-                                .icon(I::RefreshCw)
-                                .w(px(36.))
-                                .h(px(36.))
-                                .ghost()
-                                .bg(rgb(t.panel))
-                                .border_1()
-                                .border_color(rgb(t.line))
-                                .disabled(self.busy || self.home.loading)
-                                .tooltip("Refresh worlds")
-                                .accessibility_label("Refresh worlds")
-                                .on_click(cx.listener(|s, _, _, cx| {
-                                    if !s.busy {
-                                        s.status.clear();
-                                        s.refresh(cx);
-                                    }
-                                })),
-                        )
-                        .child(
+                            }),
+                    )
+                    .child(div().text_sm().text_color(rgb(t.muted)).child(
+                        if self.user.is_some() {
+                            "Select a world to edit map features, or create a new world."
+                        } else {
+                            "Select a world to explore its map."
+                        },
+                    )),
+            )
+            .child(
+                row()
+                    .gap_2()
+                    .child(
+                        Button::new("refresh-worlds")
+                            .icon(I::RefreshCw)
+                            .w(px(36.))
+                            .h(px(36.))
+                            .ghost()
+                            .bg(rgb(t.panel))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .disabled(self.busy || self.home.loading)
+                            .tooltip("Refresh worlds")
+                            .accessibility_label("Refresh worlds")
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                if !s.busy {
+                                    s.status.clear();
+                                    s.refresh(cx);
+                                }
+                            })),
+                    )
+                    .when(self.user.is_some(), |d| {
+                        d.child(
                             Button::new("new-world")
                                 .primary()
                                 .icon(I::Plus)
@@ -875,8 +879,9 @@ impl Catlas {
                                 .on_click(cx.listener(|s, _, w, cx| {
                                     s.open_world_form(w, cx);
                                 })),
-                        ),
-                );
+                        )
+                    }),
+            );
 
         let mut content = col()
             .w_full()

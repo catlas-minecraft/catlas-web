@@ -68,6 +68,35 @@ async fn publish(slug: String, comment: String, payload: Value) -> Result<Upload
     result
 }
 impl Catlas {
+    fn set_user(&mut self, user: Option<SessionUser>, cx: &mut Context<Self>) {
+        let changed = self.user.as_ref().map(|u| u.id) != user.as_ref().map(|u| u.id);
+        self.user = user;
+        if !changed {
+            return;
+        }
+        if self.slug.is_empty() {
+            self.world_form = None;
+            self.status.clear();
+            return;
+        }
+        // Only carry published geometry across account changes.
+        let base = std::mem::take(&mut self.editor.base);
+        self.editor = self
+            .user
+            .as_ref()
+            .and_then(|u| {
+                let key = format!("draft:{}:{}", u.id, self.slug);
+                let data = storage()?.get_item(&key).ok()??;
+                serde_json::from_str(&data).ok()
+            })
+            .unwrap_or_default();
+        self.editor.rebase(base);
+        self.resizing = false;
+        self.show_sidebar = None;
+        self.history.clear();
+        self.changed(cx);
+    }
+
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
         let slug = self.slug.clone();
         if slug.is_empty() {
@@ -79,11 +108,24 @@ impl Catlas {
             let config = get("auth/config").await.unwrap_or_default();
             let session = get("auth/session").await.unwrap_or_default();
             let _ = this.update(cx, |s, cx| {
-                s.user = session["user"]["username"].as_str().map(str::to_owned);
+                let user = &session["user"];
+                s.set_user(
+                    user["id"]
+                        .as_i64()
+                        .zip(user["username"].as_str())
+                        .map(|(id, name)| SessionUser {
+                            id,
+                            name: name.to_owned(),
+                        }),
+                    cx,
+                );
                 s.oidc = config["oidcEnabled"] == true;
                 s.developer = config["developerAuthEnabled"] == true;
                 cx.notify()
             });
+        })
+        .detach();
+        cx.spawn(async move |this, cx| {
             let response = get(&format!(
                 "worlds{}",
                 if slug.is_empty() {
@@ -174,7 +216,8 @@ impl Catlas {
         if self.sample || self.slug.is_empty() {
             return true;
         }
-        let key = format!("draft:{}", self.slug);
+        let Some(user) = &self.user else { return true };
+        let key = format!("draft:{}:{}", user.id, self.slug);
         if !self.editor.dirty() && self.editor.draft.is_empty() {
             if let Some(store) = storage() {
                 let _ = store.remove_item(&key);
@@ -196,11 +239,18 @@ impl Catlas {
     }
     pub fn login(&mut self) {
         let path = browser().location().pathname().unwrap_or_default();
-        let target = js_sys::encode_uri_component(&path);
+        let target = js_sys::encode_uri_component(&format!("{path}{}", page_url().hash()));
         self.navigate(&format!("/api/auth/oidc/login?returnTo={target}"))
     }
     pub fn session(&mut self, dev_user: Option<String>, cx: &mut Context<Self>) {
         let logout = dev_user.is_none();
+        if logout && !self.slug.is_empty() {
+            self.flush_inspector_drafts(cx);
+            if !self.stash() {
+                return;
+            }
+        }
+        self.busy = true;
         cx.spawn(async move |this, cx| {
             let result = request(
                 if logout { "DELETE" } else { "POST" },
@@ -209,10 +259,9 @@ impl Catlas {
             )
             .await;
             let _ = this.update(cx, |s, cx| {
-                if logout {
-                    s.user = None
-                }
+                s.busy = false;
                 match result {
+                    Ok(_) if logout => s.set_user(None, cx),
                     Ok(_) => s.refresh(cx),
                     Err(e) => s.status = e,
                 }

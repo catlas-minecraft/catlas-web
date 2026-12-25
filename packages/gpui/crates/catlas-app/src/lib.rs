@@ -59,6 +59,10 @@ enum Panel {
     History,
 }
 struct Coordinates(Point);
+struct SessionUser {
+    id: i64,
+    name: String,
+}
 struct Catlas {
     coords: gpui::Entity<Coordinates>,
     focus: FocusHandle,
@@ -79,7 +83,7 @@ struct Catlas {
     status: String,
     config_generation: u64,
     worlds: Vec<Value>,
-    user: Option<String>,
+    user: Option<SessionUser>,
     oidc: bool,
     developer: bool,
     history: Vec<Value>,
@@ -205,10 +209,6 @@ impl Catlas {
         }
         let focus = cx.focus_handle();
         focus.focus(window, cx);
-        let editor = storage()
-            .and_then(|s| s.get_item(&format!("draft:{slug}")).ok().flatten())
-            .and_then(|v| serde_json::from_str(&v).ok())
-            .unwrap_or_default();
         let mut app = Self {
             coords: cx.new(|_| Coordinates(Point::default())),
             focus,
@@ -219,7 +219,7 @@ impl Catlas {
             locale: browser_locale(),
             map,
             slug,
-            editor,
+            editor: Editor::default(),
             targets: vec![],
             drag_snap: None,
             cursor: None,
