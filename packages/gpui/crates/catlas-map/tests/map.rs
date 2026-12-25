@@ -283,3 +283,24 @@ fn cache_deadline_matches_http_cache_policy() {
         );
     }
 }
+
+#[test]
+fn context_tile_matches_renderer() {
+    let (mut c, layer) = setup();
+    for (zoom, z) in [(16.9, 16), (22., 17), (7., 8)] {
+        c.zoom = zoom;
+        let d = layer.span(c, z);
+        assert_eq!(
+            layer.tile_at(c, Point::new(-0.01, d)),
+            Tile { z, x: -1, y: 1 }
+        );
+        assert_eq!(
+            layer.tile_at(c, Point::new(-d, 0.)),
+            Tile { z, x: -1, y: 0 }
+        );
+        for tile in layer.visible(c) {
+            let (a, b) = layer.rect(c, tile);
+            assert_eq!(layer.tile_at(c, c.world((a + b) * 0.5)), tile);
+        }
+    }
+}

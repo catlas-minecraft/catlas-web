@@ -1,5 +1,5 @@
 use super::{
-    Catlas, Target,
+    Catlas,
     ui::{Theme, button, col, label, row},
 };
 use catlas_core::{
@@ -1293,37 +1293,9 @@ impl Catlas {
         col().gap_1().child(field_label).child(control)
     }
 
-    fn render_geometry_section(&self, e: &FeatureEntity, cx: &mut Context<Self>) -> Div {
+    fn render_geometry_section(&self, e: &FeatureEntity, _cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let id = e.key();
         let mut section = col().gap_2().child(label(t, "GEOMETRY"));
-
-        if let (Id::Way(_), Some(Target::Item(target))) = (id, self.hover) {
-            match target {
-                Id::Way(_) if id != target => {
-                    section = section.child(button(cx, t, "Join lines", true, move |s, cx| {
-                        s.editor.edit(|g| g.join(id, target));
-                        s.changed(cx);
-                        if s.editor.graph().0.contains_key(&target) {
-                            s.status = "Select lines that share exactly one endpoint.".into()
-                        }
-                    }));
-                }
-                Id::Node(n) => {
-                    section =
-                        section.child(button(cx, t, "Split at vertex", true, move |s, cx| {
-                            let next = s.editor.alloc();
-                            s.editor.edit(|g| g.split(id, n, next));
-                            s.changed(cx);
-                            if !s.editor.graph().0.contains_key(&Id::Way(next)) {
-                                s.status = "Select a single interior vertex on the line.".into()
-                            }
-                        }));
-                }
-                _ => {}
-            }
-        }
-
         match e.geometry_kind {
             Kind::Node => {
                 let coords = row()

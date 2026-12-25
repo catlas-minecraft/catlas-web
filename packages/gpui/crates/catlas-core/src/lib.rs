@@ -344,24 +344,28 @@ impl Graph {
             }
         }
     }
+    fn split_index(&self, way: Id, n: i64) -> Option<usize> {
+        let w = self.0.get(&way)?;
+        let ids = &w.node_refs;
+        let at = ids.iter().position(|v| *v == n)?;
+        (w.geometry_kind == Kind::Line
+            && at > 0
+            && at + 1 < ids.len()
+            && !ids[at + 1..].contains(&n))
+        .then_some(at)
+    }
+    pub fn can_split(&self, way: Id, n: i64) -> bool {
+        self.split_index(way, n).is_some()
+    }
     pub fn split(&mut self, way: Id, n: i64, new_id: i64) {
         if self.0.contains_key(&Id::Way(new_id)) {
             return;
         }
-        let Some(w) = self.0.get_mut(&way) else {
+        let Some(at) = self.split_index(way, n) else {
             return;
         };
+        let w = self.0.get_mut(&way).unwrap();
         let ids = &w.node_refs;
-        let Some(at) = ids.iter().position(|v| *v == n) else {
-            return;
-        };
-        if w.geometry_kind != Kind::Line
-            || at == 0
-            || at + 1 == ids.len()
-            || ids[at + 1..].contains(&n)
-        {
-            return;
-        }
         let mut other = w.clone();
         other.id = new_id;
         other.version = 0;
@@ -369,19 +373,18 @@ impl Graph {
         w.node_refs.truncate(at + 1);
         self.put(other);
     }
-    pub fn join(&mut self, a: Id, b: Id) {
-        let (Some(mut lhs), Some(rhs)) = (self.0.get(&a).cloned(), self.0.get(&b)) else {
-            return;
-        };
-        let x = &mut lhs.node_refs;
-        let mut y = rhs.node_refs.clone();
+    fn join_order(&self, a: Id, b: Id) -> Option<(bool, bool)> {
+        let lhs = self.0.get(&a)?;
+        let rhs = self.0.get(&b)?;
+        let x = &lhs.node_refs;
+        let y = &rhs.node_refs;
         if a == b
             || lhs.geometry_kind != Kind::Line
             || rhs.geometry_kind != Kind::Line
             || x.len() < 2
             || y.len() < 2
         {
-            return;
+            return None;
         }
         let pairs = [
             x.last() == y.first(),
@@ -390,12 +393,24 @@ impl Graph {
             x.last() == y.last(),
         ];
         if pairs.iter().filter(|v| **v).count() != 1 {
-            return;
+            return None;
         }
-        if pairs[2] || pairs[3] {
+        Some((pairs[2] || pairs[3], pairs[1] || pairs[2]))
+    }
+    pub fn can_join(&self, a: Id, b: Id) -> bool {
+        self.join_order(a, b).is_some()
+    }
+    pub fn join(&mut self, a: Id, b: Id) {
+        let Some((reverse, swap)) = self.join_order(a, b) else {
+            return;
+        };
+        let mut lhs = self.0[&a].clone();
+        let x = &mut lhs.node_refs;
+        let mut y = self.0[&b].node_refs.clone();
+        if reverse {
             y.reverse()
         }
-        if pairs[1] || pairs[2] {
+        if swap {
             std::mem::swap(x, &mut y)
         }
         x.extend_from_slice(&y[1..]);

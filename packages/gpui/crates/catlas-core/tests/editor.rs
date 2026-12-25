@@ -280,3 +280,31 @@ fn drag_snap_matches_drop_for_shared_vertices_and_midpoints() {
         assert_eq!(e.graph().0[&e.selected.unwrap()].geom, preview);
     }
 }
+
+#[test]
+fn context_line_actions_preserve_selected_tags_and_history() {
+    let mut e = line();
+    let a = e.selected.unwrap();
+    let id = e.alloc();
+    let b = Id::Way(id);
+    assert!(!e.graph().can_split(a, -1));
+    assert!(!e.graph().can_split(a, -3));
+    assert!(e.graph().can_split(a, -2));
+    e.edit(|g| g.split(a, -2, id));
+    assert!(e.graph().can_join(a, b));
+    assert!(!e.graph().can_join(a, a));
+    e.edit(|g| {
+        g.0.get_mut(&b)
+            .unwrap()
+            .tags
+            .insert("name".into(), "Other".into());
+    });
+    let tags = e.graph().0[&a].tags.clone();
+    e.edit(|g| g.join(a, b));
+    assert_eq!(e.graph().0[&a].tags, tags);
+    assert!(!e.graph().0.contains_key(&b));
+    e.undo();
+    assert_eq!(e.graph().0[&b].tags["name"], "Other");
+    e.redo();
+    assert_eq!(e.graph().0[&a].node_refs, [-1, -2, -3]);
+}

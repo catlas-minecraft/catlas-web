@@ -234,6 +234,26 @@ impl Map {
             self.changed(cx);
         }
     }
+    /// Include passive features without enabling drag or left-click interaction.
+    pub fn context_at(
+        &self,
+        position: gpui::Point<Pixels>,
+    ) -> (Point, Option<LayerId>, Option<(Tile, String)>) {
+        let p = coords(position) - self.origin;
+        let world = self.camera.world(p);
+        let hit = self
+            .scene
+            .query(self.camera, p, p)
+            .into_iter()
+            .rev()
+            .find(|g| g.contains(world, self.camera.scale()))
+            .map(|g| g.id);
+        let tile = (!self.tile_template().is_empty()).then(|| {
+            let t = self.layer.tile_at(self.camera, world);
+            (t, self.layer.url(t))
+        });
+        (world, hit, tile)
+    }
     pub fn tile_template(&self) -> &str {
         if self.enabled {
             &self.layer.template

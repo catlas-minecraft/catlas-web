@@ -172,11 +172,23 @@ impl TileLayer {
     pub fn span(&self, c: Camera, z: u8) -> f64 {
         self.size as f64 * (c.projection.reference_zoom - z as f64).exp2()
     }
+    fn tile_zoom(&self, c: Camera) -> u8 {
+        (c.zoom.floor() as u8).clamp(*self.native.start(), *self.native.end())
+    }
+    pub fn tile_at(&self, c: Camera, world: Point) -> Tile {
+        let z = self.tile_zoom(c);
+        let p = c.projection.project(world) * (1. / self.span(c, z));
+        Tile {
+            z,
+            x: p.x.floor() as i64,
+            y: p.y.floor() as i64,
+        }
+    }
     pub fn visible(&self, c: Camera) -> Vec<Tile> {
         if c.size.x <= 0. || c.size.y <= 0. {
             return vec![];
         }
-        let z = (c.zoom.floor() as u8).clamp(*self.native.start(), *self.native.end());
+        let z = self.tile_zoom(c);
         let k = 1. / self.span(c, z);
         let lo = c.projection.project(c.world(Point::default())) * k;
         let hi = c.projection.project(c.world(c.size)) * k;

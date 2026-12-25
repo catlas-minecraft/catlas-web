@@ -1,5 +1,6 @@
 #![cfg(target_arch = "wasm32")]
 mod api;
+mod context_menu;
 mod editor;
 mod home;
 mod input;
@@ -97,7 +98,7 @@ struct Catlas {
     load: Option<gpui::Task<()>>,
     url_update: Option<gpui::Task<()>>,
     pending_viewport: Option<catlas_core::Viewport>,
-    hover: Option<Target>,
+    copy_notice: Option<(&'static str, gpui::Task<()>)>,
 }
 fn storage() -> Option<web_sys::Storage> {
     browser().session_storage().ok().flatten()
@@ -243,7 +244,7 @@ impl Catlas {
             load: None,
             url_update: None,
             pending_viewport: None,
-            hover: None,
+            copy_notice: None,
         };
         if !sample {
             app.refresh(cx);

@@ -657,18 +657,20 @@ impl Catlas {
             .min_h_0()
             .child(self.tools(cx))
             .child(
-                div()
-                    .flex_1()
-                    .min_w_0()
-                    .on_mouse_down(
-                        MouseButton::Left,
-                        cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
-                    )
-                    .on_mouse_down(
-                        MouseButton::Right,
-                        cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
-                    )
-                    .child(self.map.clone()),
+                self.map_surface(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .on_mouse_down(
+                            MouseButton::Left,
+                            cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
+                        )
+                        .on_mouse_down(
+                            MouseButton::Right,
+                            cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
+                        ),
+                    cx,
+                ),
             )
             .relative()
             .when(visible, |d| {
@@ -811,7 +813,9 @@ impl Render for Catlas {
         } else if let Some(form) = &self.world_form {
             self.render_world_form(form, window.viewport_size().width.into(), cx)
         } else if self.sample {
-            div().size_full().child(self.map.clone())
+            div()
+                .size_full()
+                .child(self.map_surface(div().size_full(), cx))
         } else if self.slug.is_empty() {
             self.render_home(window.viewport_size().width.into(), cx)
         } else {
@@ -876,7 +880,23 @@ impl Render for Catlas {
                 MouseButton::Left,
                 cx.listener(|s, _, _, _| s.resizing = false),
             )
+            .relative()
             .child(body)
+            .when_some(self.copy_notice.as_ref(), |d, (text, _)| {
+                d.child(
+                    div()
+                        .absolute()
+                        .bottom(px(48.))
+                        .left(px(24.))
+                        .rounded_md()
+                        .px_3()
+                        .py_2()
+                        .bg(rgb(t.panel))
+                        .border_1()
+                        .border_color(rgb(t.line))
+                        .child(*text),
+                )
+            })
     }
 }
 

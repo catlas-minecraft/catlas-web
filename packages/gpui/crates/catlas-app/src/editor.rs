@@ -327,10 +327,7 @@ impl Catlas {
                     self.layers(cx);
                 }
             }
-            MapEvent::Context(_, hit) => {
-                self.hover = hit.and_then(target);
-                self.panel = Panel::Inspect
-            }
+            MapEvent::Context(..) => return,
             MapEvent::Click(p, hit) => {
                 self.cursor = Some(self.camera.screen(p));
                 let resolved = hit.and_then(target);
@@ -349,7 +346,6 @@ impl Catlas {
         cx.notify()
     }
     pub fn changed(&mut self, cx: &mut Context<Self>) {
-        self.hover = None;
         self.panel = Panel::Inspect;
         self.status.clear();
         self.layers(cx);

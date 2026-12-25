@@ -66,6 +66,21 @@ async function exercise(browser, backend, origin) {
     release = resolve;
   });
   let signedIn = true;
+  let mapData = { nodes: [], ways: [], wayNodes: [] };
+  // Exercise the clipboard boundary without replacing the developer's clipboard.
+  await page.addInitScript(() => {
+    Object.defineProperty(navigator, "clipboard", {
+      value: {
+        async writeText(value) {
+          window.copied = value;
+        },
+      },
+    });
+  });
+  const rightClick = async (x, y) => {
+    await page.mouse.click(x, y, { button: "right" });
+    await frame();
+  };
   let created;
   page.on("pageerror", (e) => errors.push(e.message));
   page.on("console", (m) => {
@@ -124,7 +139,7 @@ async function exercise(browser, backend, origin) {
       });
     }
     const json = path.endsWith("/viewport")
-      ? { nodes: [], ways: [], wayNodes: [] }
+      ? mapData
       : path.endsWith("/session")
         ? { user: signedIn ? { id: 7, username: "Tester" } : null }
         : path.endsWith("/config")
@@ -211,6 +226,13 @@ async function exercise(browser, backend, origin) {
     await page.mouse.move(400, 250);
     await expectMap([335, 215, "detail"], [400, 250, "detail"], [1000, 300, "empty"]);
     await capture("viewer");
+    await rightClick(335, 215);
+    await capture("viewer-menu");
+    await click(420, 285);
+    assert.equal(await page.evaluate(() => window.copied), origin + "/tiles/world/17/-1/-1.png");
+    await rightClick(335, 215);
+    await click(420, 257);
+    assert.equal(await page.evaluate(() => window.copied), "-267.0, -154.0");
     const signIn = async () => {
       const viewport = page.waitForRequest("**/worlds/world/viewport?**");
       await page.mouse.click(1112, 26);
@@ -444,6 +466,18 @@ async function exercise(browser, backend, origin) {
       await page.goto(origin + "/sample");
       await wait(() => tiles.slice(previous).includes("/tiles/world/17/0/0.png"));
       await frame();
+      await rightClick(590, 375);
+      await click(650, 445);
+      assert.equal(await page.evaluate(() => window.copied), origin + "/tiles/world/17/0/0.png");
+      await page.evaluate(() => {
+        navigator.clipboard.writeText = async () => {
+          throw new DOMException("Denied", "NotAllowedError");
+        };
+      });
+      await rightClick(590, 375);
+      await click(650, 417);
+      await capture("copy-denied");
+      assert.equal(await page.evaluate(() => window.copied), origin + "/tiles/world/17/0/0.png");
       await page.mouse.move(580, 365);
       await page.mouse.down();
       await page.mouse.move(680, 400, { steps: 5 });
@@ -491,6 +525,51 @@ async function exercise(browser, backend, origin) {
     await page.waitForURL(worldUrl + "#17/0/0");
     await page.evaluate(() => (location.hash = "#16.50/-2.50/4"));
     await page.waitForURL(worldUrl + "#16.5/-2.5/4");
+    if (backend) {
+      signedIn = true;
+      mapData = {
+        nodes: [-180, -80, 20, 120].map((x, i) => ({
+          id: i + 1,
+          version: 1,
+          tags: {},
+          geom: { x, y: 0, z: -100 },
+        })),
+        ways: [
+          { id: 11, version: 1, tags: { name: "A" }, geometryKind: "line", nodeRefs: [1, 2, 3] },
+          { id: 12, version: 1, tags: { name: "B" }, geometryKind: "line", nodeRefs: [3, 4] },
+        ],
+        wayNodes: [],
+      };
+      await page.goto(origin + "/worlds/test-map" + backend + "#17/0/0");
+      await expectMap([380, 274, "vertex"]);
+      await rightClick(305, 274);
+      await click(360, 344);
+      assert.equal(await page.evaluate(() => window.copied), "way/11");
+      await rightClick(305, 274);
+      await click(360, 316);
+      await expectMap([305, 274, "selected"]);
+      // Dismissing the menu must preserve the selected line.
+      await rightClick(305, 274);
+      await page.keyboard.press("Escape");
+      await frame();
+      await rightClick(380, 274);
+      await capture("split-menu");
+      await click(440, 344);
+      await expectMap([405, 274, "line"]);
+      await rightClick(405, 274);
+      await click(470, 344);
+      await expectMap([405, 274, "selected"]);
+      for (const accept of [false, true]) {
+        await rightClick(510, 274);
+        const dialog = page.waitForEvent("dialog").then(async (prompt) => {
+          const message = prompt.message();
+          await (accept ? prompt.accept() : prompt.dismiss());
+          assert.match(message, /selected line \(#11\)/);
+        });
+        await Promise.all([dialog, click(565, 344)]);
+        await expectMap([510, 274, accept ? "selected" : "line"]);
+      }
+    }
     assert.deepEqual(errors, []);
     console.log(engine, backend || "auto", "passed");
   } finally {
