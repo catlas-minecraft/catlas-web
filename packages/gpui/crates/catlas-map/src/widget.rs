@@ -222,6 +222,7 @@ impl Map {
     /// Replace the basemap without changing the camera or vector layers.
     pub fn set_tile_layer(&mut self, layer: TileLayer, cx: &mut Context<Self>) {
         self.enabled = true;
+        let old_zoom = self.camera.zoom;
         self.range = *layer.native.start() as f64..=(*layer.native.end() as f64 + 5.);
         self.camera.zoom = self
             .camera
@@ -229,6 +230,9 @@ impl Map {
             .clamp(*self.range.start(), *self.range.end());
         self.layer = layer;
         self.retry(cx);
+        if self.camera.zoom != old_zoom {
+            self.changed(cx);
+        }
     }
     pub fn tile_template(&self) -> &str {
         if self.enabled {
@@ -266,6 +270,11 @@ impl Map {
         self.tiles.clear();
         self.signature = None;
         cx.notify()
+    }
+    pub fn set_view(&mut self, center: Point, zoom: f64, cx: &mut Context<Self>) {
+        self.camera.center = center;
+        self.camera.zoom = zoom.clamp(*self.range.start(), *self.range.end());
+        self.changed(cx);
     }
     pub fn zoom_at(&mut self, p: Point, delta: f64, cx: &mut Context<Self>) {
         let z = (self.camera.zoom + delta).clamp(*self.range.start(), *self.range.end());

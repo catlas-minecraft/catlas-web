@@ -7,6 +7,7 @@ mod inspector;
 mod sample;
 mod settings;
 mod ui;
+mod view_url;
 use catlas_core::{Editor, Id, Kind, Point3D, Vertex};
 use catlas_map::{
     Camera, CircleMarker, LayerGroup, Map, MapEvent, Marker, Point, Polygon, Polyline, Projection,
@@ -90,6 +91,7 @@ struct Catlas {
     resizing: bool,
     sample: bool,
     load: Option<gpui::Task<()>>,
+    url_update: Option<gpui::Task<()>>,
     pending_viewport: Option<catlas_core::Viewport>,
     hover: Option<Target>,
 }
@@ -179,7 +181,18 @@ impl Catlas {
         } else {
             TileLayer::new("").native_zoom_range(8..=17).tile_size(512)
         };
-        let map = cx.new(|_| Map::new(tiles, projection));
+        let map = cx.new(|_| {
+            let map = Map::new(tiles, projection);
+            if sample || slug.is_empty() {
+                return map;
+            }
+            let (center, zoom) = view_url::read();
+            // World configs can lower the minimum zoom below the placeholder's 8.
+            map.zoom_range(0.0..=22.0).center(center).zoom(zoom)
+        });
+        if !sample && !slug.is_empty() {
+            view_url::listen(cx);
+        }
         map.update(cx, |m, cx| m.set_debug_grid(preferences.debug_grid, cx));
         if !sample {
             map.update(cx, |m, cx| m.clear_tile_layer(cx));
@@ -228,6 +241,7 @@ impl Catlas {
             resizing: false,
             sample,
             load: None,
+            url_update: None,
             pending_viewport: None,
             hover: None,
         };

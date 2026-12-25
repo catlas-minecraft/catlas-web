@@ -192,7 +192,7 @@ async function exercise(browser, backend, origin) {
       slug: "test-map",
       configUrl,
     });
-    await page.waitForURL("**/worlds/test-map");
+    await page.waitForURL((url) => url.pathname === "/worlds/test-map");
     signedIn = false;
     requests.length = 0;
     tiles.length = 0;
@@ -430,7 +430,46 @@ async function exercise(browser, backend, origin) {
       await frame();
       assert.equal(requests.length, calls);
       await capture("sample");
+      assert.equal(new URL(page.url()).hash, "");
     }
+    const previousUrl = page.url();
+    const worldUrl = origin + "/worlds/world" + backend;
+    const viewport = () =>
+      page.waitForRequest("**/worlds/world/viewport?**").then((req) => {
+        const [x, z, right, bottom] = new URL(req.url()).searchParams
+          .get("bbox")
+          .split(",")
+          .map(Number);
+        return [(x + right) / 2, (z + bottom) / 2, right - x];
+      });
+    const initial = viewport();
+    await page.goto(worldUrl + "#17.5/120.25/-45");
+    const [x, z, width] = await initial;
+    assert.ok(Math.abs(x - 120.25) < 0.001 && Math.abs(z + 45) < 0.001);
+    const historyLength = () => page.evaluate(() => history.length);
+    const before = await historyLength();
+    await page.mouse.move(330, 300);
+    await page.mouse.down();
+    await page.mouse.move(390, 330, { steps: 5 });
+    await page.mouse.up();
+    await wait(() => !page.url().endsWith("#17.5/120.25/-45"));
+    await click(43, 563);
+    await wait(() => page.url().startsWith(worldUrl + "#16.5/"));
+    assert.equal(await historyLength(), before);
+    const [, targetX, targetZ] = new URL(page.url()).hash.split("/").map(Number);
+    const restored = viewport();
+    await page.reload();
+    const [rx, rz, rw] = await restored;
+    assert.ok(Math.abs(rx - targetX) < 0.01 && Math.abs(rz - targetZ) < 0.01);
+    assert.ok(Math.abs(rw - 2 * width) < 0.01);
+    await page.goBack();
+    await page.waitForURL(previousUrl);
+    await page.goto(worldUrl + "#99/3/-2");
+    await page.waitForURL(worldUrl + "#22/3/-2");
+    await page.evaluate(() => (location.hash = "#NaN/1/2"));
+    await page.waitForURL(worldUrl + "#17/0/0");
+    await page.evaluate(() => (location.hash = "#16.50/-2.50/4"));
+    await page.waitForURL(worldUrl + "#16.5/-2.5/4");
     assert.deepEqual(errors, []);
     console.log(engine, backend || "auto", "passed");
   } finally {

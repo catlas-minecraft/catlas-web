@@ -280,6 +280,7 @@ impl Catlas {
     pub fn handle_map(&mut self, event: MapEvent, cx: &mut Context<Self>) {
         if let MapEvent::ViewChanged(c) = event {
             self.camera = c;
+            self.sync_view_url(cx);
             if self.editor.mode.is_some() {
                 self.overlay(cx);
             }
