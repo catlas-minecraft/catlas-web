@@ -1,0 +1,25 @@
+右クリックの機能を色々追加したい
+とりあえず欲しいのはタイルクリックでtileの画像URLコピー
+他にもLineとか色々提案して
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"タイルURL・XZ座標コピー、地物の選択・IDコピー、既存のLine分割・結合","question":"初回の右クリックメニューはどこまで入れたいですか？ どの案でも地物の上からタイル画像URLをコピーできます。","questionItemId":"[\"request_user_input_async\",\"call_e15838029dc943ca9d8ac56f4db50db1\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"閲覧中も編集時も使える","question":"タイルURLのコピーは誰が使えるようにしますか？","questionItemId":"[\"request_user_input_async\",\"call_e15838029dc943ca9d8ac56f4db50db1\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"選択中のLineのタグだけが残ることを確認してから結合","question":"Lineを結合するとき、2本のタグが異なる場合はどうしますか？","questionItemId":"[\"request_user_input_async\",\"call_c4e8f8346599416f861d3100d0b6911b\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+Implement the plan.
