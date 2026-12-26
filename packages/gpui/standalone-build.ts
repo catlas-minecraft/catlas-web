@@ -1,7 +1,15 @@
 import { cpSync, lstatSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { relative, resolve, sep } from "node:path";
+import type { Plugin } from "vite-plus";
 
-function readWorlds(base, output) {
+interface World {
+  slug: string;
+  name: string;
+  configUrl: string;
+  source?: string;
+}
+
+function readWorlds(base: string, output: string): World[] {
   const file = resolve(base, "standalone.config.json");
   if (!existsSync(file)) {
     console.warn(
@@ -9,10 +17,12 @@ function readWorlds(base, output) {
     );
     return [];
   }
-  const { worlds } = JSON.parse(readFileSync(file, "utf8"));
+  const { worlds }: { worlds?: unknown } = JSON.parse(readFileSync(file, "utf8"));
   if (!Array.isArray(worlds)) throw new Error("standalone.config.json requires a worlds array");
-  const seen = new Set();
-  return worlds.map(({ slug, name, tileDir, configUrl }) => {
+  const seen = new Set<string>();
+  return worlds.map((world: unknown) => {
+    if (!world || typeof world !== "object") throw new Error("Invalid world entry");
+    const { slug, name, tileDir, configUrl } = world as Record<string, unknown>;
     if (
       typeof slug !== "string" ||
       slug.length > 64 ||
@@ -46,9 +56,9 @@ function readWorlds(base, output) {
   });
 }
 
-export function standaloneData(base) {
+export function standaloneData(base: string): Plugin {
   const output = resolve(base, "dist-standalone");
-  let worlds;
+  let worlds: World[];
   return {
     name: "catlas-standalone-data",
     apply: "build",

@@ -12,7 +12,8 @@
     "isolatedModules": true,
     "skipLibCheck": true,
     "forceConsistentCasingInFileNames": true,
+    "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["web/*.ts", "tile-cache.e2e.ts"]
+  "include": ["web/*.ts", "tile-cache.e2e.ts", "vite.config.ts", "standalone-build.test.ts"]
 }

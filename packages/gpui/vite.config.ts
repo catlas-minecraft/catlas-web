@@ -1,4 +1,4 @@
-import { standaloneData } from "./standalone-build.mjs";
+import { standaloneData } from "./standalone-build";
 import { defineConfig } from "vite-plus";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";

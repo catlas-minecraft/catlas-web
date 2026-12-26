@@ -12,14 +12,14 @@ import { tmpdir } from "node:os";
 import { resolve } from "node:path";
 import test from "node:test";
 import { build } from "vite-plus";
-import { standaloneData } from "./standalone-build.mjs";
+import { standaloneData } from "./standalone-build.ts";
 
 await test("Standalone rebuilds public data without changing the originals", async (t) => {
   const base = mkdtempSync(resolve(realpathSync(tmpdir()), "catlas-"));
   t.after(() => rmSync(base, { recursive: true, force: true }));
   const output = resolve(base, "dist-standalone");
   const file = resolve(base, "standalone.config.json");
-  const config = (worlds) => writeFileSync(file, JSON.stringify({ worlds }));
+  const config = (worlds: unknown[]) => writeFileSync(file, JSON.stringify({ worlds }));
   const run = () =>
     build({
       root: base,
