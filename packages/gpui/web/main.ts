@@ -16,6 +16,7 @@ try {
       .catch(() => null);
     await Promise.race([ready, new Promise((resolve) => setTimeout(resolve, 3000))]);
   }
+  Reflect.set(window, "catlasLicenses", import.meta.env.PROD);
   Reflect.set(window, "catlasStandalone", import.meta.env.MODE === "standalone");
   await init();
   status.textContent = "";

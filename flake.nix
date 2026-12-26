@@ -44,6 +44,7 @@
         packages = with pkgs; [
           nodejs
           rustToolchain
+          cargo-about
           wasm-bindgen-cli_0_2_130
           dieselCli
           vp

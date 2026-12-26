@@ -661,6 +661,7 @@ impl Catlas {
                             ),
                     ),
             )
+            .when(self.show_licenses, |d| d.child(row().child(self.licenses_button())))
     }
 
     fn render_cache_page(&self, cx: &mut Context<Self>) -> Div {

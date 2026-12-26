@@ -40,7 +40,7 @@ async function test() {
           "base64",
         ),
       );
-    if (/^(index\.html|tile-worker\.js|assets\/[\w.-]+)$/.test(file))
+    if (/^(index\.html|licenses\.html|tile-worker\.js|assets\/[\w.-]+)$/.test(file))
       return res.end(readFileSync(paths.join(__dirname, "dist-standalone", file)));
     res.writeHead(404).end();
   });
@@ -54,6 +54,12 @@ async function test() {
       await page.goto(base);
       await manifest;
       await page.waitForTimeout(750);
+      const popup = page.context().waitForEvent("page", { timeout: 5000 });
+      await page.mouse.click(580, 714);
+      const licenses = await popup;
+      await licenses.waitForURL(base + "licenses.html");
+      await licenses.getByRole("searchbox").waitFor();
+      await licenses.close();
       const opened = page.waitForResponse("**/tiles/*/world.json");
       await page.mouse.click(250, 245);
       await opened;

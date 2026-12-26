@@ -28,6 +28,7 @@ gpui_kit::assets::icon_assets!(
         Moon,
         ArrowRight,
         ArrowLeft,
+        ExternalLink,
         Compass,
         PanelRight,
         Check,
@@ -881,5 +882,26 @@ impl Render for Coordinates {
         div()
             .text_xs()
             .child(format!("X {:.1}    Z {:.1}", self.0.x, self.0.y))
+    }
+}
+
+impl Catlas {
+    pub(super) fn licenses_button(&self) -> Button {
+        let url = if self.standalone {
+            "./licenses.html"
+        } else {
+            "/licenses.html"
+        };
+        Button::new("licenses")
+            .link()
+            .h(px(36.))
+            .px_3()
+            .icon(I::ExternalLink)
+            .label("Licenses")
+            .accessibility_label("Licenses (opens in a new tab)")
+            .tooltip("Open third-party licenses in a new tab")
+            .on_click(move |_, _, _| {
+                let _ = browser().open_with_url_and_target_and_features(url, "_blank", "noopener");
+            })
     }
 }

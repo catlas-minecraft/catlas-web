@@ -78,7 +78,10 @@ jobs:
       - run: cargo clippy -p catlas-app -p catlas-map -p catlas-core --locked --target wasm32-unknown-unknown -- -D warnings
       - run: vp run gpui:test
       - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
+      - run: cargo install cargo-about --version 0.9.0 --locked
       - run: vp run gpui:build
       - run: vp check
       - run: vp exec playwright install --with-deps chromium
       - run: vp run gpui:e2e
+      - run: node packages/gpui/license-source.test.mjs
+      - run: node packages/gpui/licenses.test.mjs

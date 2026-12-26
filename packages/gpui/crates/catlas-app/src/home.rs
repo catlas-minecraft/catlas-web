@@ -1227,5 +1227,8 @@ impl Catlas {
                     .justify_center()
                     .child(content),
             )
+            .when(self.show_licenses, |d| {
+                d.child(row().justify_center().child(self.licenses_button()))
+            })
     }
 }

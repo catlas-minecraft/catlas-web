@@ -82,6 +82,7 @@ struct Catlas {
     show_sidebar: Option<bool>,
     resizing: bool,
     standalone: bool,
+    show_licenses: bool,
     load: Option<gpui::Task<()>>,
     url_update: Option<gpui::Task<()>>,
     pending_viewport: Option<catlas_core::Viewport>,
@@ -214,6 +215,10 @@ impl Catlas {
             show_sidebar: None,
             resizing: false,
             standalone,
+            show_licenses: js_sys::Reflect::get(&browser(), &"catlasLicenses".into())
+                .ok()
+                .and_then(|value| value.as_bool())
+                .unwrap_or(false),
             load: None,
             url_update: None,
             pending_viewport: None,

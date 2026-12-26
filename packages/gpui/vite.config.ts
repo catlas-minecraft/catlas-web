@@ -1,3 +1,4 @@
+import { execFileSync } from "node:child_process";
 import { standaloneData } from "./standalone-build";
 import { defineConfig } from "vite-plus";
 import { fileURLToPath } from "node:url";
@@ -20,5 +21,18 @@ export default defineConfig(({ mode }) => ({
       "/api": process.env.CATLAS_API_ORIGIN || "http://127.0.0.1:3000",
     },
   },
-  plugins: [mode === "standalone" && standaloneData(resolve(root, ".."))],
+  plugins: [
+    {
+      name: "catlas-licenses",
+      apply: "build",
+      writeBundle({ dir }) {
+        if (!dir) throw Error("Expected a build output directory");
+        execFileSync(process.execPath, [resolve(root, "../licenses.mjs"), dir], {
+          cwd: resolve(root, "../../.."),
+          stdio: "inherit",
+        });
+      },
+    },
+    mode === "standalone" && standaloneData(resolve(root, "..")),
+  ],
 }));

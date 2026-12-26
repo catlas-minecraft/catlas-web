@@ -1,0 +1,18 @@
+targets = ["wasm32-unknown-unknown"]
+ignore-build-dependencies = true
+ignore-dev-dependencies = true
+ignore-transitive-dependencies = false
+accepted = [
+  "MIT",
+  "Apache-2.0",
+  "Unicode-3.0",
+  "BSD-3-Clause",
+  "BSD-2-Clause",
+  "Zlib",
+  "MPL-2.0",
+  "0BSD",
+  "CC0-1.0",
+  "BSL-1.0",
+]
+[private]
+ignore = true

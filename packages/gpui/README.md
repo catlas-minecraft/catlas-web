@@ -161,3 +161,14 @@ vp run gpui:build:standalone
 出力先の中身を HTTPS で配信します。Wasm は `application/wasm`、Service Worker は JavaScript として配信してください。サブディレクトリにも配置でき、URL の書き換え設定は不要です。例えば `/catlas/` が一覧、`/catlas/?world=survival#17/120/-45` が指定位置の地図です。
 
 手元では `python3 -m http.server 8080 --bind 127.0.0.1 --directory packages/gpui/dist-standalone` を実行し、http://127.0.0.1:8080/ を開きます。ビルド後に `vp run gpui:e2e:standalone` でテスト用の一覧とタイルを使った動作確認ができます。
+
+## サードパーティーライセンス
+
+`gpui:build` と `gpui:build:standalone` は配信先に `licenses.html` と `license-sources/` を生成します。両方を配信してください。
+`gpui:dev` と `gpui:debug` はライセンス収集を省略し、Licenses リンクを表示しません。
+
+Nix を使わずに本番ビルドする場合は `cargo install cargo-about --version 0.9.0 --locked` を実行してください。
+Cargo の依存取得後に cargo-about で原文を収集し、MPL の配布ソースは Cargo の標準レジストリキャッシュからコピーします。
+不足する MIT 原文は crate のリポジトリと `.cargo_vcs_info.json` のコミットを使い、GitHub から取得します。
+検証済みの原文は `target/license-cache/` に保存されます。キャッシュがない場合は raw.githubusercontent.com への接続が必要です。
+取得や検証に失敗するとビルドが停止します。エラーに表示された crate の配布内容、上流のライセンスと接続状況を確認してください。

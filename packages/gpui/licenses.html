@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Third-party licenses · Catlas</title>
+    <style>
+      :root {
+        color-scheme: light dark;
+        --accent: light-dark(#087761, #6ee5ba);
+        --line: light-dark(#cbd8dd, #364351);
+        --muted: light-dark(#4f6670, #a3b4c7);
+      }
+      body {
+        background: light-dark(#f7fafb, #101317);
+        color: light-dark(#162932, #e7eff7);
+        font: 16px/1.55 system-ui;
+        margin: 0 auto;
+        padding: 40px 5vw;
+        max-width: 820px;
+      }
+      a,
+      b {
+        color: var(--accent);
+      }
+      header {
+        font-weight: 700;
+        color: var(--accent);
+        letter-spacing: 0.08em;
+      }
+      h1 {
+        font-size: clamp(28px, 6vw, 44px);
+        letter-spacing: -0.04em;
+        margin: 28px 0 0;
+        line-height: 1.15;
+      }
+      p,
+      small {
+        color: var(--muted);
+      }
+      input {
+        border: 1px solid var(--line);
+        border-radius: 10px;
+        width: 100%;
+        padding: 14px;
+        font: inherit;
+        accent-color: var(--accent);
+      }
+      h2 {
+        font-size: 19px;
+        margin: 36px 0 12px;
+      }
+      details {
+        border-top: 1px solid var(--line);
+        overflow-wrap: anywhere;
+      }
+      summary {
+        padding: 15px 0;
+        cursor: pointer;
+        font-weight: 600;
+        display: flow-root list-item;
+      }
+      summary:hover,
+      summary::marker {
+        color: var(--accent);
+      }
+      small {
+        font-weight: 400;
+        margin-left: 4px;
+      }
+      b {
+        float: right;
+        font: 600 13px/2 system-ui;
+      }
+      pre {
+        white-space: pre-wrap;
+        font: 14px/1.65 monospace;
+        padding: 16px;
+        background: light-dark(white, #191e24);
+        border-radius: 8px;
+      }
+    </style>
+  </head>
+  <body>
+    <header>CATLAS</header>
+    <main>
+      <h1>Third-party licenses</h1>
+      <p>
+        Catlas uses the following open-source software, fonts and icons. Expand an item to read its
+        license and notices.
+      </p>
+      <input
+        type="search"
+        aria-label="Search by name or license"
+        placeholder="Search by name or license"
+      />
+      <p role="status"></p>
+      <section>
+        <h2>Fonts &amp; icons</h2>
+        <!-- assets -->
+      </section>
+      <section>
+        <h2>Open-source software</h2>
+        <!-- crates -->
+      </section>
+    </main>
+    <script>
+      const search = document.querySelector("input");
+      search.addEventListener("input", () => {
+        const query = search.value.trim().toLowerCase();
+        let count = 0;
+        for (const section of document.querySelectorAll("section")) {
+          const before = count;
+          for (const item of section.querySelectorAll("details")) {
+            item.hidden = !item.querySelector("summary").textContent.toLowerCase().includes(query);
+            if (!item.hidden) count++;
+          }
+          section.hidden = before === count;
+        }
+        document.querySelector('[role="status"]').textContent = query ? count + " results" : "";
+      });
+    </script>
+  </body>
+</html>
