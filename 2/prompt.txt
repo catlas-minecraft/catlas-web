@@ -1,0 +1,25 @@
+https://github.com/catlas-minecraft/catlas-web/issues/11
+
+実装したい
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"GPUI の設定内で開く専用画面","question":"Issue #11 は「ビルド番号ページの追加」というタイトルのみでした。どこから確認できるようにしますか？","questionItemId":"[\"request_user_input_async\",\"call_5046b73fc82c4c24b428798b1c1d5498\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"Git の短縮コミット SHA（推奨）","question":"ビルド番号には何を使いますか？","questionItemId":"[\"request_user_input_async\",\"call_5046b73fc82c4c24b428798b1c1d5498\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"Web 版のビルド番号、コミット SHA、ビルド日時、通常版／standalone の区別（推奨）","question":"ページに載せる情報はどこまでにしますか？","questionItemId":"[\"request_user_input_async\",\"call_5046b73fc82c4c24b428798b1c1d5498\",2]"}]
+</send_user_message_question_reply>
+
+---
+
+Implement the plan.
