@@ -4,7 +4,8 @@ import { readFileSync, writeFileSync, readdirSync, mkdirSync, copyFileSync } fro
 import { basename, dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-const root = dirname(fileURLToPath(import.meta.url));
+const here = dirname(fileURLToPath(import.meta.url));
+const root = join(here, "../..");
 const read = (path) => readFileSync(path, "utf8");
 const run = (cmd, ...args) =>
   execFileSync(cmd, args, { encoding: "utf8", maxBuffer: 64 * 1024 * 1024 }).trim();
@@ -39,7 +40,7 @@ async function generate(output) {
       "--manifest-path",
       join(root, "crates/catlas-app/Cargo.toml"),
       "-c",
-      join(root, "about.toml"),
+      join(here, "about.toml"),
       "--format",
       "json",
     ),
@@ -150,7 +151,7 @@ async function generate(output) {
     read(join(root, "web/public", "IBM-Plex-LICENSE.txt")),
     "https://github.com/IBM/plex",
   );
-  const html = read(join(root, "licenses.html"))
+  const html = read(join(here, "licenses.html"))
     .replace("<!-- assets -->", () => font + icons)
     .replace("<!-- crates -->", () => rows.join("\n"));
   writeFileSync(join(output, "licenses.html"), html);

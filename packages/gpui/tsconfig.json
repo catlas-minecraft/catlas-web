@@ -15,5 +15,5 @@
     "allowImportingTsExtensions": true,
     "noEmit": true
   },
-  "include": ["web/*.ts", "tile-cache.e2e.ts", "vite.config.ts", "standalone-build.test.ts"]
+  "include": ["web/*.ts", "e2e/*.ts", "vite.config.ts", "scripts/*.ts"]
 }

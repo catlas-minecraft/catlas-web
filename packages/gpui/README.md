@@ -2,6 +2,14 @@
 
 GPUI と WebAssembly を使った地図エディタです。Rust API とルートの Cargo ワークスペースおよび Cargo.lock を共有します。以下のコマンドはリポジトリのルートで実行します。
 
+## ディレクトリ構成
+
+- `crates/` — Rust のエディタ、地図描画、編集ロジック
+- `web/` — ブラウザのエントリーポイント、フォント、静的ファイル
+- `scripts/` — Wasm と standalone 版のビルド処理、単体テスト
+- `scripts/licenses/` — ライセンスページの生成処理、設定、テンプレート、テスト
+- `e2e/` — 通常版と standalone 版のブラウザテスト
+
 ## 起動
 
 Apple Silicon Mac では Nix で Rust 1.100.1、`wasm32-unknown-unknown` ターゲット、`wasm-bindgen-cli 0.2.130` を揃えます。リポジトリのルートで実行してください。

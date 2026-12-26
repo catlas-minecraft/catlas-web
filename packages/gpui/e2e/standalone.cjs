@@ -41,7 +41,7 @@ async function test() {
         ),
       );
     if (/^(index\.html|licenses\.html|tile-worker\.js|assets\/[\w.-]+)$/.test(file))
-      return res.end(readFileSync(paths.join(__dirname, "dist-standalone", file)));
+      return res.end(readFileSync(paths.join(__dirname, "../dist-standalone", file)));
     res.writeHead(404).end();
   });
   try {

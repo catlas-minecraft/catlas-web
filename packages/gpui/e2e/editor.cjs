@@ -609,12 +609,12 @@ async function exercise(browser, backend, origin) {
     server = await preview({
       // The test server must never proxy a request to a running development API.
       configFile: false,
-      build: { outDir: require("node:path").join(__dirname, "dist") },
+      build: { outDir: require("node:path").join(__dirname, "../dist") },
       preview: { port: 0, host: "127.0.0.1" },
     });
     const url = "http://127.0.0.1:" + server.httpServer.address().port;
     if (engine === "chromium") {
-      const { checkTiles } = await import("./tile-cache.e2e.ts");
+      const { checkTiles } = await import("./tile-cache.ts");
       const page = await browser.newPage();
       const tile = await solidTile(page, "#804080");
       await page.close();

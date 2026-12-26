@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 set -eu
-cd "$(dirname "$0")/../.."
+cd "$(dirname "$0")/../../.."
 profile="gpui-${1:-dev}"
 if [ "$#" -gt 0 ]; then shift; fi
 target=wasm32-unknown-unknown

@@ -83,5 +83,5 @@ jobs:
       - run: vp check
       - run: vp exec playwright install --with-deps chromium
       - run: vp run gpui:e2e
-      - run: node packages/gpui/license-source.test.mjs
-      - run: node packages/gpui/licenses.test.mjs
+      - run: node packages/gpui/scripts/licenses/license-source.test.mjs
+      - run: node packages/gpui/scripts/licenses/licenses.test.mjs

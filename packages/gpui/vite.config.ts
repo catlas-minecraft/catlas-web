@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { standaloneData } from "./standalone-build";
+import { standaloneData } from "./scripts/standalone-build";
 import { defineConfig } from "vite-plus";
 import { fileURLToPath } from "node:url";
 import { resolve } from "node:path";
@@ -27,7 +27,7 @@ export default defineConfig(({ mode }) => ({
       apply: "build",
       writeBundle({ dir }) {
         if (!dir) throw Error("Expected a build output directory");
-        execFileSync(process.execPath, [resolve(root, "../licenses.mjs"), dir], {
+        execFileSync(process.execPath, [resolve(root, "../scripts/licenses/licenses.mjs"), dir], {
           cwd: resolve(root, "../../.."),
           stdio: "inherit",
         });
