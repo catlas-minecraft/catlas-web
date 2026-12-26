@@ -353,6 +353,9 @@ impl Catlas {
                         }
                         if delta == 0. {
                             s.status.clear();
+                            if s.standalone {
+                                return s.refresh_static(cx);
+                            }
                             s.fetch_layer(true, cx);
                             s.viewport(cx)
                         } else {
@@ -434,7 +437,7 @@ impl Catlas {
                     )
                     .on_click(cx.listener(|s, _, _, _| {
                         if !s.busy {
-                            s.navigate("/")
+                            s.navigate(&s.world_url(""))
                         }
                     })),
             )
@@ -609,7 +612,7 @@ impl Catlas {
                 )
             })
             .when(editing && !compact, |d| d.child(header_divider(t)))
-            .child(self.auth(!dirty, cx));
+            .when(!self.standalone, |d| d.child(self.auth(!dirty, cx)));
         let main = div()
             .flex()
             .flex_1()

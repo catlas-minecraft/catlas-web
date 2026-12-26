@@ -100,6 +100,9 @@ impl Catlas {
     }
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.standalone {
+            return self.refresh_static(cx);
+        }
         let slug = self.slug.clone();
         if slug.is_empty() {
             self.home.loading = true;
@@ -164,7 +167,12 @@ impl Catlas {
         .detach()
     }
     pub fn viewport(&mut self, cx: &mut Context<Self>) {
-        if self.sample || self.slug.is_empty() || self.busy || self.camera.size.x == 0. {
+        if self.standalone
+            || self.sample
+            || self.slug.is_empty()
+            || self.busy
+            || self.camera.size.x == 0.
+        {
             return;
         }
         self.request_id += 1;
@@ -215,7 +223,7 @@ impl Catlas {
         .detach()
     }
     pub fn stash(&mut self) -> bool {
-        if self.sample || self.slug.is_empty() {
+        if self.standalone || self.sample || self.slug.is_empty() {
             return true;
         }
         let Some(user) = &self.user else { return true };

@@ -1,0 +1,10 @@
+{
+  "worlds": [
+    { "slug": "survival", "name": "Survival World", "tileDir": "./target/tiles/survival" },
+    {
+      "slug": "creative",
+      "name": "Creative World",
+      "configUrl": "https://example.com/creative/world.json"
+    }
+  ]
+}

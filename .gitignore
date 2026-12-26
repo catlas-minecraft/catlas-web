@@ -16,7 +16,8 @@ docs/*
 .env.test.local
 .env.production.local
 .cache
-
+.cloudflare
+G
 # Added by cargo
 
 /target

@@ -64,7 +64,12 @@ function expiresAt(headers: Headers, status: number, started: number, now: numbe
 
 async function tile(url: string, clientId: string, template: string, reload: boolean) {
   const client = await self.clients.get(clientId);
-  const world = client && (new URL(client.url).pathname.split("/")[2] || "world");
+  const clientUrl = client && new URL(client.url);
+  const world =
+    clientUrl &&
+    (import.meta.env.MODE === "standalone"
+      ? clientUrl.searchParams.get("world")
+      : clientUrl.pathname.split("/")[2] || "world");
   // Keep the handle across the download so deletion detaches in-flight writes.
   const cache = world
     ? await caches.open(`catlas-tiles-v1:${world}:${template}`).catch(() => null)

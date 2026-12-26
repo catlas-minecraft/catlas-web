@@ -8,6 +8,7 @@ mod inspector;
 mod review;
 mod sample;
 mod settings;
+mod standalone;
 mod ui;
 mod view_url;
 use catlas_core::{Editor, Id, Kind, Point3D, Vertex};
@@ -96,6 +97,7 @@ struct Catlas {
     sidebar: f32,
     show_sidebar: Option<bool>,
     resizing: bool,
+    standalone: bool,
     sample: bool,
     load: Option<gpui::Task<()>>,
     url_update: Option<gpui::Task<()>>,
@@ -173,8 +175,11 @@ impl Catlas {
     ) -> Self {
         let location = browser().location();
         let path = location.pathname().unwrap_or_default();
-        let sample = path == "/sample";
-        let slug = if sample {
+        let standalone = standalone::enabled();
+        let sample = !standalone && path == "/sample";
+        let slug = if standalone {
+            page_url().search_params().get("world").unwrap_or_default()
+        } else if sample {
             "world".into()
         } else {
             path.strip_prefix("/worlds/")
@@ -243,6 +248,7 @@ impl Catlas {
             sidebar: 300.,
             show_sidebar: None,
             resizing: false,
+            standalone,
             sample,
             load: None,
             url_update: None,

@@ -1,0 +1,80 @@
+import { cpSync, lstatSync, existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
+import { relative, resolve, sep } from "node:path";
+
+function readWorlds(base, output) {
+  const file = resolve(base, "standalone.config.json");
+  if (!existsSync(file)) {
+    console.warn(
+      "Missing standalone.config.json. Building an empty list. See standalone.config.example.json.",
+    );
+    return [];
+  }
+  const { worlds } = JSON.parse(readFileSync(file, "utf8"));
+  if (!Array.isArray(worlds)) throw new Error("standalone.config.json requires a worlds array");
+  const seen = new Set();
+  return worlds.map(({ slug, name, tileDir, configUrl }) => {
+    if (
+      typeof slug !== "string" ||
+      slug.length > 64 ||
+      !/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug) ||
+      seen.has(slug)
+    )
+      throw new Error("Invalid or duplicate world slug: " + slug);
+    seen.add(slug);
+    if (typeof name !== "string" || !name.trim()) throw new Error("Missing name for " + slug);
+    if ((tileDir === undefined) === (configUrl === undefined))
+      throw new Error(slug + " requires exactly one of tileDir or configUrl");
+    if (tileDir === undefined) {
+      if (
+        typeof configUrl !== "string" ||
+        !/^https?:\/\//i.test(configUrl) ||
+        !URL.canParse(configUrl)
+      )
+        throw new Error("Invalid configUrl for " + slug);
+      return { slug, name, configUrl };
+    }
+    if (typeof tileDir !== "string" || !tileDir.trim())
+      throw new Error("Invalid tileDir for " + slug);
+    const source = realpathSync(resolve(base, tileDir));
+    const out = existsSync(output) ? realpathSync(output) : output;
+    if (source === out || source.startsWith(out + sep) || out.startsWith(source + sep))
+      throw new Error("tileDir must be separate from dist-standalone: " + source);
+    const config = resolve(source, "world.json");
+    if (!lstatSync(config).isFile()) throw new Error("Expected file: " + config);
+    JSON.parse(readFileSync(config, "utf8"));
+    return { slug, name, source, configUrl: "./tiles/" + slug + "/world.json" };
+  });
+}
+
+export function standaloneData(base) {
+  const output = resolve(base, "dist-standalone");
+  let worlds;
+  return {
+    name: "catlas-standalone-data",
+    apply: "build",
+    buildStart() {
+      // Validate before Vite empties the output directory.
+      worlds = readWorlds(base, output);
+    },
+    writeBundle() {
+      const list = worlds.map(({ source, slug, name, configUrl }) => {
+        if (source) {
+          cpSync(source, resolve(output, "tiles", slug), {
+            recursive: true,
+            filter(path) {
+              if (lstatSync(path).isSymbolicLink()) return false;
+              const key = relative(source, path).split(sep).join("/");
+              return (
+                key === "" ||
+                key === "world.json" ||
+                /^\d+(?:\/-?\d+(?:\/-?\d+\.(?:gif|png))?)?$/.test(key)
+              );
+            },
+          });
+        }
+        return { slug, name, configUrl };
+      });
+      writeFileSync(resolve(output, "worlds.json"), JSON.stringify(list, null, 2) + "\n");
+    },
+  };
+}

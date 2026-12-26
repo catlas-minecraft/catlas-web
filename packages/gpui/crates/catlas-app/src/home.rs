@@ -387,7 +387,9 @@ impl Catlas {
                     .flex_wrap()
                     .justify_between()
                     .child(left)
-                    .child(self.auth(!back_to_worlds, cx)),
+                    .when(!self.standalone, |d| {
+                        d.child(self.auth(!back_to_worlds, cx))
+                    }),
             )
     }
 
@@ -701,13 +703,13 @@ impl Catlas {
                                     .text_color(rgb(t.text))
                                     .child(name),
                             )
-                            .child(
-                                div()
-                                    .truncate()
-                                    .text_xs()
-                                    .text_color(rgb(t.muted))
-                                    .child(format!("/worlds/{slug}")),
-                            ),
+                            .child(div().truncate().text_xs().text_color(rgb(t.muted)).child(
+                                if self.standalone {
+                                    format!("?world={slug}")
+                                } else {
+                                    format!("/worlds/{slug}")
+                                },
+                            )),
                     )
                     .child(open_pill),
             )
@@ -758,7 +760,7 @@ impl Catlas {
             .hover(move |d| d.border_color(rgb(t.accent)).bg(rgb(card_hover_bg)))
             .on_click(cx.listener(move |s, _, _, _| {
                 if !s.busy {
-                    s.navigate(&format!("/worlds/{nav_slug}"));
+                    s.navigate(&s.world_url(&nav_slug));
                 }
             }))
             .child(preview)
@@ -1017,7 +1019,14 @@ impl Catlas {
                                     .text_color(rgb(t.text))
                                     .child("Loading worlds…"),
                             )
-                            .child(label(t, "Connecting to the Catlas API.")),
+                            .child(label(
+                                t,
+                                if self.standalone {
+                                    "Loading worlds.json…"
+                                } else {
+                                    "Connecting to the Catlas API."
+                                },
+                            )),
                     )
             } else if let Some(err) = &self.home.load_error {
                 col()
@@ -1120,7 +1129,9 @@ impl Catlas {
                             )
                             .child(label(
                                 t,
-                                if self.user.is_some() {
+                                if self.standalone {
+                                    "Add a world to worlds.json."
+                                } else if self.user.is_some() {
                                     "Create your first world to start mapping features."
                                 } else {
                                     "Sign in to create a world, or explore the sample map below."
@@ -1301,7 +1312,9 @@ impl Catlas {
                     })),
             );
 
-        content = content.child(sample_card);
+        if !self.standalone {
+            content = content.child(sample_card);
+        }
 
         col()
             .size_full()

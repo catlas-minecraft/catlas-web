@@ -4,8 +4,10 @@
   "scripts": {
     "gpui:dev": "bash packages/gpui/build.sh release && vp dev --config packages/gpui/vite.config.mjs",
     "gpui:debug": "bash packages/gpui/build.sh dev && vp dev --config packages/gpui/vite.config.mjs",
-    "gpui:build": "bash packages/gpui/build.sh release && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.mjs",
+    "gpui:build": "bash packages/gpui/build.sh release --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.mjs",
+    "gpui:build:standalone": "bash packages/gpui/build.sh release --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.mjs --mode standalone",
     "gpui:test": "cargo test -p catlas-app -p catlas-core -p catlas-map --locked",
+    "gpui:e2e:standalone": "node packages/gpui/standalone.e2e.cjs",
     "gpui:e2e": "node --import tsx packages/gpui/e2e.cjs",
     "db:down": "docker compose down",
     "db:down:volumes": "docker compose down -v",

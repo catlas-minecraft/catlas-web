@@ -1,3 +1,4 @@
+import { standaloneData } from "./standalone-build.mjs";
 import { defineConfig } from "vite-plus";
 import { createReadStream, statSync } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -32,9 +33,10 @@ function installTiles(server) {
   });
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => ({
+  base: mode === "standalone" ? "./" : "/",
   root,
-  build: { outDir: "../dist", emptyOutDir: true },
+  build: { outDir: mode === "standalone" ? "../dist-standalone" : "../dist", emptyOutDir: true },
   worker: {
     format: "es",
     // Keep the service worker at the origin root for /worlds and /sample.
@@ -48,10 +50,11 @@ export default defineConfig({
     },
   },
   plugins: [
+    mode === "standalone" && standaloneData(resolve(root, "..")),
     {
       name: "catlas-tiles",
       configureServer: installTiles,
       configurePreviewServer: installTiles,
     },
   ],
-});
+}));

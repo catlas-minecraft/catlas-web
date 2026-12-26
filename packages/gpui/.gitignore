@@ -2,3 +2,5 @@
 /web/pkg
 /dist
 /node_modules
+/dist-standalone
+/standalone.config.json

@@ -137,3 +137,41 @@ CATLAS_BROWSER=webkit vp run gpui:e2e
 ```
 
 E2E はビルド済みのアプリを一時配信し、API と認証を模擬します。標準ではタイル欠損を再現し、`CATLAS_TEST_TILE` に PNG の絶対パスを指定すると原点タイルとして使います。インストール済みの Chrome で実行する場合は `CHROME_CHANNEL=chrome` を指定してください。
+
+## Standalone での静的配信
+
+API やデータベースを用意せず、CLI / Paper が生成したタイルを閲覧できます。ログイン、編集、API に保存した点・線・面の表示はありません。
+
+初回はリポジトリのルートで設定例をコピーし、公開するワールドに合わせて編集します。作成済みの場合はそのまま編集してください。
+
+```sh
+cp -n packages/gpui/standalone.config.example.json packages/gpui/standalone.config.json
+```
+
+`standalone.config.json` は Git 管理対象外です。各ワールドに一意の slug（英小文字と数字をハイフンで区切った1〜64文字）、表示名 name、次のどちらかを指定します。
+
+- `tileDir` は生成済みの `world.json` があるディレクトリです。設定ファイルからの相対パスまたは絶対パスを指定します。既存の設定と `{z}/{x}/{y}.gif` または `.png` の画像を `tiles/{slug}/` にコピーします。タイルは生成しません。
+- `configUrl` は外部配信する `world.json` の HTTP(S) URL です。別オリジンの場合は設定と画像の両方で CORS を許可します。
+
+```json
+{
+  "worlds": [
+    { "slug": "survival", "name": "Survival World", "tileDir": "./target/tiles/survival" },
+    {
+      "slug": "creative",
+      "name": "Creative World",
+      "configUrl": "https://example.com/creative/world.json"
+    }
+  ]
+}
+```
+
+```sh
+vp run gpui:build:standalone
+```
+
+毎回 `packages/gpui/dist-standalone/` を空にして、ビューアー、公開用の `worlds.json`、指定したローカルタイルを出力します。原本は出力先の外に置いてください。設定ファイルがない場合は警告を表示し、空の一覧を出力します。更新前の画像が残る場合は地図の Reload を使ってください。
+
+出力先の中身を HTTPS で配信します。Wasm は `application/wasm`、Service Worker は JavaScript として配信してください。サブディレクトリにも配置でき、URL の書き換え設定は不要です。例えば `/catlas/` が一覧、`/catlas/?world=survival#17/120/-45` が指定位置の地図です。
+
+手元では `python3 -m http.server 8080 --bind 127.0.0.1 --directory packages/gpui/dist-standalone` を実行し、http://127.0.0.1:8080/ を開きます。ビルド後に `vp run gpui:e2e:standalone` でテスト用の一覧とタイルを使った動作確認ができます。
