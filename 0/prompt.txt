@@ -1,0 +1,51 @@
+https://github.com/catlas-minecraft/catlas-web/issues/8
+これを作りたい。
+
+---
+
+実際にこういうページを作ったことがないから何が必要がどうすればいいか教えて
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"エディタ利用者に、使用しているOSSやフォントのライセンスを示す（おすすめ）","question":"今回のページで、誰に何を伝えたいですか？","questionItemId":"[\"request_user_input_async\",\"call_c80ce6b07d6d4accb67deb7e03bba40e\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+Implement the plan.
+
+---
+
+Lisensesのボタン、リンクだってわかりにくい
+
+---
+
+- サーバー
+
+---
+
+packages/gpui/noticesのやつは手動管理？
+どっからきたやつなん
+
+---
+
+packages/gpui/noticesのやつは手動管理？
+どっからきたやつなん
+
+---
+
+どうするん？
+
+---
+
+Implement the plan.
+
+---
+
+ビルド時に自動で組み立てるように出来ない？
+production onlyで。
+
+---
+
+Implement the plan.
