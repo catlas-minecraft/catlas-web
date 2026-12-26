@@ -494,17 +494,31 @@ async function exercise(browser, backend, origin) {
           .map(Number);
         return [(x + right) / 2, (z + bottom) / 2, right - x];
       });
+    // Hold the first viewport until the pan supersedes it.
+    let stale;
+    await page.route(
+      "**/worlds/world/viewport?**",
+      (route) => {
+        stale = route;
+      },
+      { times: 1 },
+    );
     const initial = viewport();
     await page.goto(worldUrl + "#17.5/120.25/-45");
     const [x, z, width] = await initial;
     assert.ok(Math.abs(x - 120.25) < 0.001 && Math.abs(z + 45) < 0.001);
     const historyLength = () => page.evaluate(() => history.length);
     const before = await historyLength();
+    await wait(() => stale);
+    const updated = page.waitForResponse("**/worlds/world/viewport?**");
     await page.mouse.move(330, 300);
     await page.mouse.down();
     await page.mouse.move(390, 330, { steps: 5 });
     await page.mouse.up();
     await wait(() => !page.url().endsWith("#17.5/120.25/-45"));
+    assert.ok((await updated).ok());
+    await stale.fulfill({ json: mapData });
+    await wait(() => stale.request().failure());
     await click(43, 563);
     await wait(() => page.url().startsWith(worldUrl + "#16.5/"));
     assert.equal(await historyLength(), before);

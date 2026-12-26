@@ -1,69 +1,75 @@
 use super::*;
 use catlas_core::{UploadResult, Viewport};
+use reqwest::{Client, Method, Response};
+use serde::de::DeserializeOwned;
 use std::time::Duration;
 use wasm_bindgen_futures::JsFuture;
 
 fn message(e: JsValue) -> String {
     format!("Network error: {e:?}")
 }
-async fn request(method: &str, path: &str, body: Option<Value>) -> Result<String, String> {
-    let init = web_sys::RequestInit::new();
-    init.set_method(method);
+
+thread_local! {
+    static CLIENT: Client = Client::new();
+}
+
+async fn request(method: Method, path: &str, body: Option<Value>) -> Result<Response, String> {
+    let url = format!("{}/api/{path}", page_url().origin());
+    let mut builder = CLIENT.with(|client| client.request(method, url));
     if let Some(payload) = body {
-        let headers = js_sys::Object::new();
-        js_sys::Reflect::set(&headers, &"Content-Type".into(), &"application/json".into())
-            .map_err(message)?;
-        init.set_headers(&headers);
-        init.set_body(&payload.to_string().into());
+        builder = builder.json(&payload);
     }
-    let response: web_sys::Response =
-        JsFuture::from(browser().fetch_with_str_and_init(&format!("/api/{path}"), &init))
-            .await
-            .map_err(message)?
-            .dyn_into()
-            .map_err(message)?;
-    let text = JsFuture::from(response.text().map_err(message)?)
+    let response = builder
+        .send()
         .await
-        .map_err(message)?
-        .as_string()
-        .unwrap_or_default();
-    if !response.ok() {
-        if response.status() == 502 && path.contains("/viewport?") {
+        .map_err(|e| format!("Network error: {e}"))?;
+    let status = response.status().as_u16();
+    if !response.status().is_success() {
+        if status == 502 && path.contains("/viewport?") {
             return Err("World data API unavailable (502). Map tiles load separately.".into());
         }
+        let text = response.text().await.unwrap_or_default();
         return Err(format!(
-            "{} {}: {}",
-            response.status(),
-            path,
+            "{status} {path}: {}",
             text.chars().take(160).collect::<String>()
         ));
     }
-    Ok(text)
+    Ok(response)
 }
-async fn json_request(method: &str, path: &str, body: Option<Value>) -> Result<Value, String> {
-    let text = request(method, path, body).await?;
-    serde_json::from_str(&text).map_err(|e| format!("{path}: {e}"))
+
+async fn json_request<T: DeserializeOwned>(
+    method: Method,
+    path: &str,
+    body: Option<Value>,
+) -> Result<T, String> {
+    request(method, path, body)
+        .await?
+        .json()
+        .await
+        .map_err(|e| format!("{path}: {e}"))
 }
+
 async fn get(path: &str) -> Result<Value, String> {
-    json_request("GET", path, None).await
+    json_request(Method::GET, path, None).await
 }
 async fn publish(slug: String, comment: String, payload: Value) -> Result<UploadResult, String> {
     if get("auth/session").await?["user"].is_null() {
         return Err("Sign in before publishing.".into());
     }
     let collection = format!("worlds/{slug}/changesets");
-    let created = json_request("POST", &collection, Some(json!({"comment":comment}))).await?;
+    let created: Value =
+        json_request(Method::POST, &collection, Some(json!({"comment":comment}))).await?;
     let id = created["id"].as_i64().ok_or("Missing changeset ID")?;
     let path = format!("{collection}/{id}");
     let result = async {
-        let body = request("POST", &format!("{path}/upload"), Some(payload)).await?;
-        let diff: UploadResult = serde_json::from_str(&body).map_err(|e| e.to_string())?;
-        request("POST", &format!("{path}/publish"), None).await?;
+        let diff: UploadResult =
+            json_request(Method::POST, &format!("{path}/upload"), Some(payload)).await?;
+        request(Method::POST, &format!("{path}/publish"), None).await?;
         Ok(diff)
     }
     .await;
     if result.is_err() {
-        let _ = request("POST", &format!("{path}/abandon"), None).await;
+        let _ = request(Method::POST, &format!("{path}/abandon"), None).await;
     }
     result
 }
@@ -181,9 +187,7 @@ impl Catlas {
         let delay = cx.background_executor().timer(Duration::from_millis(140));
         self.load = Some(cx.spawn(async move |this, cx| {
             delay.await;
-            let data = request("GET", &url, None)
-                .await
-                .and_then(|v| serde_json::from_str::<Viewport>(&v).map_err(|e| e.to_string()));
+            let data = json_request::<Viewport>(Method::GET, &url, None).await;
             let _ = this.update(cx, |s, cx| {
                 if id != s.request_id || s.busy {
                     return;
@@ -258,7 +262,7 @@ impl Catlas {
         self.busy = true;
         cx.spawn(async move |this, cx| {
             let result = request(
-                if logout { "DELETE" } else { "POST" },
+                if logout { Method::DELETE } else { Method::POST },
                 "auth/session",
                 dev_user.map(|id| json!({"userId":id})),
             )
@@ -306,7 +310,7 @@ impl Catlas {
         self.status.clear();
         self.busy = true;
         cx.spawn(async move |this, cx| {
-            let result = request("POST", "worlds", Some(body)).await;
+            let result = request(Method::POST, "worlds", Some(body)).await;
             let _ = this.update(cx, |s, cx| {
                 s.busy = false;
                 match result {
