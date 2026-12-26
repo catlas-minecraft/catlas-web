@@ -3,8 +3,23 @@
   "checkpoint_id": "01MAR95GK229J9QRNADHK2G421",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 4,
+  "checkpoints_count": 17,
   "files_touched": [
+    "package.json",
+    "packages/gpui/.gitignore",
+    "packages/gpui/README.md",
+    "packages/gpui/build.sh",
+    "packages/gpui/crates/catlas-app/src/api.rs",
+    "packages/gpui/crates/catlas-app/src/home.rs",
+    "packages/gpui/crates/catlas-app/src/lib.rs",
+    "packages/gpui/crates/catlas-app/src/standalone.rs",
+    "packages/gpui/crates/catlas-app/src/ui.rs",
+    "packages/gpui/standalone-build.mjs",
+    "packages/gpui/standalone-build.test.mjs",
+    "packages/gpui/standalone.config.example.json",
+    "packages/gpui/standalone.e2e.cjs",
+    "packages/gpui/vite.config.mjs",
+    "packages/gpui/web/main.ts",
     "packages/gpui/web/tile-worker.ts"
   ],
   "sessions": [
@@ -14,17 +29,31 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 152898,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 9439839,
+    "output_tokens": 31630,
+    "api_call_count": 91
+  },
   "redaction": {
-    "replacements": 74,
+    "replacements": 77,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 73,
+      "entropy": 78,
       "key_context": 1,
       "provider_token": 0,
       "shell_stdin": 0
