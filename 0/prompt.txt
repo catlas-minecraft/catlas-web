@@ -1,0 +1,21 @@
+余計なpackageやcrateなどまとめて
+
+---
+
+あとscriptも
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"4クレートは維持し、不要な依存・旧パッケージ設定・スクリプト・関連CIを整理する（推奨）","question":"現在は API と GPUI のみで、Rust の4クレートにはそれぞれ利用箇所があります。どこまでまとめますか？","questionItemId":"[\"request_user_input_async\",\"call_9fece29aeb8b4a50ac9c7098c4edf586\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"gpui:* と db:* を残し、古い汎用コマンドや重複を削除する（推奨）","question":"ルートの実行コマンドはどの形に揃えますか？","questionItemId":"[\"request_user_input_async\",\"call_9fece29aeb8b4a50ac9c7098c4edf586\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+Implement the plan.
