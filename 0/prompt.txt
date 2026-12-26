@@ -1,0 +1,21 @@
+vite configがmjsをtypescriptにした
+
+---
+
+い
+
+---
+
+Implement the plan.
+
+---
+
+packages/gpui/standalone-build.mjs これは？
+
+---
+
+うん
+
+---
+
+packages/gpui/standalone-build.test.mjs
