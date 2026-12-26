@@ -387,7 +387,7 @@ impl Catlas {
                     .flex_wrap()
                     .justify_between()
                     .child(left)
-                    .when(!self.standalone, |d| {
+                    .when(!self.standalone && !self.offline, |d| {
                         d.child(self.auth(!back_to_worlds, cx))
                     }),
             )
@@ -810,7 +810,7 @@ impl Catlas {
                                     .text_xs()
                                     .font_weight(FontWeight::SEMIBOLD)
                                     .text_color(rgb(t.muted))
-                                    .child("WORKSPACE"),
+                                    .child(if self.offline { "OFFLINE" } else { "WORKSPACE" }),
                             ),
                     )
                     .child(
@@ -840,13 +840,18 @@ impl Catlas {
                                 )
                             }),
                     )
-                    .child(div().text_sm().text_color(rgb(t.muted)).child(
-                        if self.user.is_some() {
-                            "Select a world to edit map features, or create a new world."
-                        } else {
-                            "Select a world to explore its map."
-                        },
-                    )),
+                    .child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(t.muted))
+                            .child(if self.offline {
+                                "Only previously viewed tiles are available."
+                            } else if self.user.is_some() {
+                                "Select a world to edit map features, or create a new world."
+                            } else {
+                                "Select a world to explore its map."
+                            }),
+                    ),
             )
             .child(
                 row()

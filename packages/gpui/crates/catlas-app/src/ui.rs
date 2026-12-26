@@ -354,8 +354,8 @@ impl Catlas {
                         }
                         if delta == 0. {
                             s.status.clear();
-                            if s.standalone {
-                                return s.refresh_static(cx);
+                            if s.offline || s.standalone {
+                                return s.refresh(cx);
                             }
                             s.fetch_layer(true, cx);
                             s.viewport(cx)
@@ -613,7 +613,12 @@ impl Catlas {
                 )
             })
             .when(editing && !compact, |d| d.child(header_divider(t)))
-            .when(!self.standalone, |d| d.child(self.auth(!dirty, cx)));
+            .when(self.offline, |d| {
+                d.child(div().text_sm().text_color(rgb(t.accent)).child("Offline"))
+            })
+            .when(!self.standalone && !self.offline, |d| {
+                d.child(self.auth(!dirty, cx))
+            });
         let main = div()
             .flex()
             .flex_1()

@@ -104,11 +104,15 @@ async fn cache_counts(world: &str, template: &str, action: &str) -> Result<Value
     let names = JsFuture::from(storage.keys())
         .await?
         .dyn_into::<js_sys::Array>()?;
-    for key in names
-        .iter()
-        .filter_map(|k| k.as_string())
-        .filter(|k| k.starts_with("catlas-tiles-v1:"))
-    {
+    for key in names.iter().filter_map(|k| k.as_string()) {
+        if key.starts_with("catlas-public-v1:")
+            && (action == "all" || (action == "current" && key.ends_with(&format!(":{world}"))))
+        {
+            JsFuture::from(storage.delete(&key)).await?;
+        }
+        if !key.starts_with("catlas-tiles-v1:") {
+            continue;
+        }
         if action == "all" || (action == "current" && key == current) {
             JsFuture::from(storage.delete(&key)).await?;
             continue;
@@ -382,6 +386,7 @@ impl Catlas {
                         && counts.is_some()
                         && s.map.read(cx).tile_template() == template
                     {
+                        view_url::clear((action == "current").then_some(world.as_str()));
                         s.map.update(cx, |map, _| map.forget_tiles());
                     }
                     s.settings.cache.pending = false;

@@ -82,6 +82,8 @@ struct Catlas {
     show_sidebar: Option<bool>,
     resizing: bool,
     standalone: bool,
+    offline: bool,
+    resuming: bool,
     show_licenses: bool,
     load: Option<gpui::Task<()>>,
     url_update: Option<gpui::Task<()>>,
@@ -132,15 +134,20 @@ impl Catlas {
         else {
             return;
         };
+        let slug = self.slug.clone();
         cx.spawn(async move |this, cx| {
-            let result = api::load_layer(&url).await;
+            let result = api::load_layer(&url, &slug).await;
             let _ = this.update(cx, |s, cx| {
                 if generation != s.config_generation {
                     return;
                 }
                 match result {
-                    Ok(layer) => s.apply_layer(layer, reload, cx),
-                    Err(e) => s.status = format!("World config: {e}. Retry with refresh."),
+                    Ok(layer) => {
+                        s.apply_layer(layer, reload, cx);
+                        s.resuming = false;
+                        s.remember_view(cx);
+                    }
+                    Err(e) => s.unavailable(format!("World config: {e}. Retry with refresh.")),
                 }
                 cx.notify()
             });
@@ -152,6 +159,7 @@ impl Catlas {
         cx: &mut Context<Self>,
         preferences: settings::Preferences,
     ) -> Self {
+        let resuming = view_url::resume();
         let location = browser().location();
         let path = location.pathname().unwrap_or_default();
         let standalone = standalone::enabled();
@@ -215,6 +223,8 @@ impl Catlas {
             show_sidebar: None,
             resizing: false,
             standalone,
+            offline: false,
+            resuming,
             show_licenses: js_sys::Reflect::get(&browser(), &"catlasLicenses".into())
                 .ok()
                 .and_then(|value| value.as_bool())
@@ -231,6 +241,9 @@ impl Catlas {
 }
 #[wasm_bindgen(start)]
 pub fn start() {
+    if view_url::redirect_launch() {
+        return;
+    }
     gpui_platform::web_init();
     use gpui_platform_web::{CanvasFontFallback, WebBackendPreference, WebPlatform};
     let backend = if page_url().search_params().has("webgl") {

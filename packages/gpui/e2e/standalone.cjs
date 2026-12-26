@@ -22,6 +22,8 @@ async function test() {
         ".html": "text/html",
         ".js": "text/javascript",
         ".wasm": "application/wasm",
+        ".svg": "image/svg+xml",
+        ".webmanifest": "application/manifest+json",
         ".png": "image/png",
       }[paths.extname(file)] || "application/json",
     );
@@ -40,7 +42,11 @@ async function test() {
           "base64",
         ),
       );
-    if (/^(index\.html|licenses\.html|tile-worker\.js|assets\/[\w.-]+)$/.test(file))
+    if (
+      /^(index\.html|licenses\.html|tile-worker\.js|manifest\.webmanifest|icons\/[\w.-]+|assets\/[\w.-]+)$/.test(
+        file,
+      )
+    )
       return res.end(readFileSync(paths.join(__dirname, "../dist-standalone", file)));
     res.writeHead(404).end();
   });
@@ -87,6 +93,32 @@ async function test() {
         );
         assert.equal(new URL(page.url()).hash, "#17/10/5");
       }
+      await require("./pwa.cjs")(page, base, base + "?world=beta#17/10/5");
+      // Resuming must also select the correct tile cache inside the worker.
+      assert(
+        await page.evaluate(async () => {
+          const name = (await caches.keys()).find((key) => key.startsWith("catlas-tiles-v1:beta:"));
+          const template = name.split(":").pop();
+          const response = await fetch("./tiles/beta/17/0/0.png", {
+            credentials: "omit",
+            cache: "no-store",
+            headers: { Accept: "image/*, application/x-catlas-" + template + ";q=0" },
+          });
+          return response.ok && response.headers.has("X-Catlas-Until");
+        }),
+      );
+      // Simulate eviction without removing the application shell or the other world.
+      await page.evaluate(async () => {
+        for (const key of await caches.keys()) {
+          if (key.startsWith("catlas-tiles-v1:beta:")) await caches.delete(key);
+        }
+      });
+      await page.goto(base + "?launch=pwa");
+      await page.waitForURL(base);
+      await page.waitForFunction(() => document.querySelector("#boot")?.textContent === "");
+      await page.goto(base + "?world=alpha#17/4/6");
+      await page.waitForFunction(() => document.querySelector("#boot")?.textContent === "");
+      assert.equal(new URL(page.url()).hash, "#17/4/6");
       await page.close();
     }
     assert.deepEqual(

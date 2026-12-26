@@ -42,21 +42,35 @@ fn decimal(n: f64) -> String {
     }
 }
 
+fn view_hash(camera: Camera) -> String {
+    format!(
+        "#{}/{}/{}",
+        decimal(camera.zoom),
+        decimal(camera.center.x),
+        decimal(camera.center.y)
+    )
+}
+
 impl Catlas {
+    // Save the initial camera even if the page closes before the first debounced URL update.
+    pub(super) fn remember_view(&self, cx: &Context<Self>) {
+        remember(&self.slug, &view_hash(self.map.read(cx).camera));
+    }
+
     pub fn sync_view_url(&mut self, cx: &mut Context<Self>) {
         if self.slug.is_empty() {
             return;
         }
         let camera = self.camera;
         let delay = cx.background_executor().timer(Duration::from_millis(150));
-        self.url_update = Some(cx.spawn(async move |_, _| {
+        self.url_update = Some(cx.spawn(async move |this, cx| {
             delay.await;
-            let hash = format!(
-                "#{}/{}/{}",
-                decimal(camera.zoom),
-                decimal(camera.center.x),
-                decimal(camera.center.y)
-            );
+            let hash = view_hash(camera);
+            let _ = this.update(cx, |s, _| {
+                if !s.worlds.is_empty() && slug_ok(&s.slug) {
+                    remember(&s.slug, &hash);
+                }
+            });
             let url = page_url();
             if url.hash() != hash
                 && let Ok(history) = browser().history()
@@ -66,5 +80,82 @@ impl Catlas {
                 let _ = history.replace_state_with_url(&state, "", Some(&url.href()));
             }
         }));
+    }
+}
+
+fn key() -> String {
+    let scope = if standalone::enabled() {
+        format!(
+            "static:{}",
+            page_url().pathname().trim_end_matches("index.html")
+        )
+    } else {
+        "editor".to_owned()
+    };
+    format!("catlas:offline:v1:{scope}:view")
+}
+
+fn last_view() -> Option<(String, String)> {
+    let raw = browser().local_storage().ok()??.get_item(&key()).ok()??;
+    serde_json::from_str(&raw).ok()
+}
+
+fn remember(slug: &str, hash: &str) {
+    if let (Ok(Some(store)), Ok(json)) = (
+        browser().local_storage(),
+        serde_json::to_string(&(slug, hash)),
+    ) {
+        let _ = store.set_item(&key(), &json);
+    }
+}
+
+// A real navigation keeps the service worker's Client.url in sync with the map.
+// Merely replacing history leaves the worker looking in the launch page's tile cache.
+pub fn redirect_launch() -> bool {
+    let url = page_url();
+    if url.search() != "?launch=pwa"
+        || !url.hash().is_empty()
+        || (!standalone::enabled() && url.pathname() != "/")
+    {
+        return false;
+    }
+    let Some((slug, hash)) =
+        last_view().filter(|(slug, hash)| slug_ok(slug) && parse(hash).is_some())
+    else {
+        url.set_search("");
+        replace_history(&url);
+        return false;
+    };
+    if standalone::enabled() {
+        url.search_params().set("world", &slug);
+    } else {
+        url.set_pathname(&format!("/worlds/{slug}"));
+    }
+    url.set_hash(&hash);
+    browser().location().replace(&url.href()).is_ok()
+}
+
+fn replace_history(url: &web_sys::Url) {
+    if let Ok(history) = browser().history() {
+        let _ = history.replace_state_with_url(&JsValue::NULL, "", Some(&url.href()));
+    }
+}
+
+pub fn resume() -> bool {
+    let url = page_url();
+    if url.search_params().get("launch").as_deref() != Some("pwa") {
+        return false;
+    }
+    url.search_params().delete("launch");
+    replace_history(&url);
+    true
+}
+
+pub fn clear(slug: Option<&str>) {
+    if let Some((last, _)) = last_view()
+        && slug.is_none_or(|s| s == last)
+        && let Ok(Some(store)) = browser().local_storage()
+    {
+        let _ = store.remove_item(&key());
     }
 }

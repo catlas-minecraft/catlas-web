@@ -18,7 +18,7 @@ await test("license page works without the application", async () => {
     const url = new URL("../../" + (process.argv[2] ?? "dist") + "/licenses.html", import.meta.url);
     await page.goto(url.href);
     const search = page.getByRole("searchbox");
-    for (const term of ["IBM Plex Sans", "Lucide / Feather", "gpui "]) {
+    for (const term of ["IBM Plex Sans", "Lucide / Feather", "Workbox", "gpui "]) {
       await search.fill(term);
       const row = page.locator("details:visible").first();
       await row.locator("summary").press("Enter");

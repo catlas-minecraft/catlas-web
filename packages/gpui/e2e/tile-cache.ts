@@ -2,7 +2,12 @@
 import type { Browser } from "playwright";
 import assert from "node:assert/strict";
 
-export async function checkTiles(browser: Browser, origin: string, png: Buffer) {
+export async function checkTiles(
+  browser: Browser,
+  origin: string,
+  png: Buffer,
+  checkOffline: (page: import("playwright").Page, url: string) => Promise<void>,
+) {
   const context = await browser.newContext();
   const page = await context.newPage();
   await context.route("**/api/**", (route) => route.fulfill({ json: {} }));
@@ -117,14 +122,16 @@ export async function checkTiles(browser: Browser, origin: string, png: Buffer) 
       assert.equal(await tile(true), "image");
       assert.equal(await remaining(), null);
     }
-    const names = await page.evaluate(() => caches.keys());
+    const names = await page.evaluate(async () =>
+      (await caches.keys()).filter((k) => k.startsWith("catlas-tiles-v1:")),
+    );
     assert.equal(names.length, 2);
     await context.route("**/tiles/**", (route) =>
       route.fulfill({ body: png, contentType: "image/png" }),
     );
-    await context.route("**/api/worlds/world", (route) =>
+    await context.route("**/api/worlds/survival", (route) =>
       route.fulfill({
-        json: { id: 1, slug: "world", name: "World", configUrl: "/tiles/world/world.json" },
+        json: { id: 1, slug: "survival", name: "World", configUrl: "/tiles/world/world.json" },
       }),
     );
     await context.route("**/tiles/world/world.json", (route) =>
@@ -135,12 +142,38 @@ export async function checkTiles(browser: Browser, origin: string, png: Buffer) 
         },
       }),
     );
-    await page.goto(origin + "/worlds/world");
+    await page.goto(origin + "/worlds/survival#17/10/5");
     await page.waitForFunction(async () => {
-      const names = await caches.keys();
-      return names.length === 3 && (await (await caches.open(names[2])).keys()).length > 0;
+      const names = (await caches.keys()).filter((k) => k.startsWith("catlas-tiles-v1:"));
+      return names.length === 3 && !!(await caches.match("/tiles/world/17/0/0.png"));
     });
-    console.log("Tile cache passed");
+    // The detail URL was opened directly. No index or private API response is needed.
+    await context.route("**/api/worlds/private", (route) =>
+      route.fulfill({ json: { slug: "private" }, headers: { "cache-control": "private" } }),
+    );
+    await page.evaluate(async () => {
+      await fetch("/api/worlds/private", { credentials: "omit" });
+      await fetch("/api/auth/session", { credentials: "omit" });
+    });
+    await checkOffline(page, origin + "/worlds/survival#17/10/5");
+    const saved = await page.evaluate(async () => {
+      const res = await fetch("/api/worlds", { credentials: "omit" });
+      return {
+        list: (await res.json()).map((w: { slug: string }) => w.slug),
+        offline: res.headers.get("X-Catlas-Offline"),
+        private: !!(await caches.match("/api/worlds/private")),
+        auth: !!(await caches.match("/api/auth/session")),
+        maps: Object.keys(localStorage).filter((key) => key.endsWith(":maps")),
+      };
+    });
+    assert.deepEqual(saved, {
+      list: ["survival"],
+      offline: "1",
+      private: false,
+      auth: false,
+      maps: [],
+    });
+    console.log("Tile cache and offline launch passed");
   } finally {
     await context.close();
   }

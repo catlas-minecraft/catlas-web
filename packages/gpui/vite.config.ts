@@ -1,3 +1,4 @@
+import { VitePWA } from "vite-plugin-pwa";
 import { execFileSync } from "node:child_process";
 import { standaloneData } from "./scripts/standalone-build";
 import { defineConfig } from "vite-plus";
@@ -10,11 +11,6 @@ export default defineConfig(({ mode }) => ({
   base: mode === "standalone" ? "./" : "/",
   root,
   build: { outDir: mode === "standalone" ? "../dist-standalone" : "../dist", emptyOutDir: true },
-  worker: {
-    format: "es",
-    // Keep the service worker at the origin root for /worlds.
-    rolldownOptions: { output: { entryFileNames: "[name].js" } },
-  },
   server: {
     host: "127.0.0.1",
     proxy: {
@@ -22,6 +18,39 @@ export default defineConfig(({ mode }) => ({
     },
   },
   plugins: [
+    VitePWA({
+      strategies: "injectManifest",
+      srcDir: ".",
+      filename: "tile-worker.ts",
+      injectRegister: null,
+      includeManifestIcons: false,
+      registerType: "prompt",
+      devOptions: { enabled: true, type: "module" },
+      injectManifest: {
+        globPatterns: ["index.html", "assets/**/*.{js,css,wasm}", "icons/*.{png,svg}"],
+        // The release Wasm includes GPUI and fonts (~16 MiB).
+        maximumFileSizeToCacheInBytes: 32 * 1024 * 1024,
+      },
+      manifest: {
+        name: "Catlas",
+        short_name: "Catlas",
+        start_url: "./?launch=pwa",
+        scope: "./",
+        display: "standalone",
+        theme_color: "#191e24",
+        background_color: "#121b26",
+        icons: [
+          { src: "icons/icon-192.png", sizes: "192x192", type: "image/png" },
+          { src: "icons/icon-512.png", sizes: "512x512", type: "image/png" },
+          {
+            src: "icons/icon-maskable-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable",
+          },
+        ],
+      },
+    }),
     {
       name: "catlas-licenses",
       apply: "build",

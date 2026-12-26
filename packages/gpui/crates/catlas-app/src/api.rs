@@ -3,11 +3,6 @@ use catlas_core::{UploadResult, Viewport};
 use reqwest::{Client, Method, Response};
 use serde::de::DeserializeOwned;
 use std::time::Duration;
-use wasm_bindgen_futures::JsFuture;
-
-fn message(e: JsValue) -> String {
-    format!("Network error: {e:?}")
-}
 
 thread_local! {
     static CLIENT: Client = Client::new();
@@ -106,6 +101,13 @@ impl Catlas {
     }
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
+        if self.offline {
+            let _ = browser().location().reload();
+            return;
+        }
+        if !browser().navigator().on_line() {
+            self.enter_offline(cx);
+        }
         if self.standalone {
             return self.refresh_static(cx);
         }
@@ -115,57 +117,57 @@ impl Catlas {
             self.home.load_error = None;
             cx.notify();
         }
+        if !self.offline {
+            cx.spawn(async move |this, cx| {
+                let config = get("auth/config").await.unwrap_or_default();
+                let session = get("auth/session").await.unwrap_or_default();
+                let _ = this.update(cx, |s, cx| {
+                    if s.offline {
+                        return;
+                    }
+                    let user = &session["user"];
+                    s.set_user(
+                        user["id"]
+                            .as_i64()
+                            .zip(user["username"].as_str())
+                            .map(|(id, name)| SessionUser {
+                                id,
+                                name: name.to_owned(),
+                            }),
+                        cx,
+                    );
+                    s.oidc = config["oidcEnabled"] == true;
+                    s.developer = config["developerAuthEnabled"] == true;
+                    cx.notify()
+                });
+            })
+            .detach();
+        }
         cx.spawn(async move |this, cx| {
-            let config = get("auth/config").await.unwrap_or_default();
-            let session = get("auth/session").await.unwrap_or_default();
+            let path = if slug.is_empty() {
+                "/api/worlds".into()
+            } else {
+                format!("/api/worlds/{slug}")
+            };
+            let response = public_json::<Value>(&path, None).await;
             let _ = this.update(cx, |s, cx| {
-                let user = &session["user"];
-                s.set_user(
-                    user["id"]
-                        .as_i64()
-                        .zip(user["username"].as_str())
-                        .map(|(id, name)| SessionUser {
-                            id,
-                            name: name.to_owned(),
-                        }),
-                    cx,
-                );
-                s.oidc = config["oidcEnabled"] == true;
-                s.developer = config["developerAuthEnabled"] == true;
-                cx.notify()
-            });
-        })
-        .detach();
-        cx.spawn(async move |this, cx| {
-            let response = get(&format!(
-                "worlds{}",
-                if slug.is_empty() {
-                    String::new()
-                } else {
-                    format!("/{slug}")
-                }
-            ))
-            .await;
-            let _ = this.update(cx, |s, cx| {
-                if slug.is_empty() {
-                    s.home.loading = false;
-                }
+                s.home.loading = false;
                 match response {
-                    Ok(data) => {
+                    Ok((data, _, offline)) => {
+                        if offline {
+                            s.enter_offline(cx);
+                        }
                         s.worlds = data.as_array().cloned().unwrap_or_else(|| vec![data]);
-                        if slug.is_empty() {
-                            s.home.load_error = None;
-                        } else {
+                        if !slug.is_empty() {
+                            if s.worlds.first().is_some_and(|w| w["configUrl"].is_null()) {
+                                view_url::clear(Some(&slug));
+                                s.resuming = false;
+                                s.remember_view(cx);
+                            }
                             s.refresh_tile_layer(cx);
                         }
                     }
-                    Err(e) => {
-                        if slug.is_empty() {
-                            s.home.load_error = Some(e);
-                        } else {
-                            s.status = e;
-                        }
-                    }
+                    Err(e) => s.unavailable(e),
                 }
                 cx.notify()
             });
@@ -173,7 +175,12 @@ impl Catlas {
         .detach()
     }
     pub fn viewport(&mut self, cx: &mut Context<Self>) {
-        if self.standalone || self.slug.is_empty() || self.busy || self.camera.size.x == 0. {
+        if self.offline
+            || self.standalone
+            || self.slug.is_empty()
+            || self.busy
+            || self.camera.size.x == 0.
+        {
             return;
         }
         self.request_id += 1;
@@ -365,27 +372,94 @@ impl Catlas {
     }
 }
 
-pub(super) async fn load_layer(url: &str) -> Result<TileLayer, String> {
-    let response: web_sys::Response = JsFuture::from(browser().fetch_with_str(url))
-        .await
-        .map_err(message)?
-        .dyn_into()
-        .map_err(message)?;
-    if !response.ok() {
-        return Err(format!("HTTP {}", response.status()));
+// Public map reads are credential-free. The worker handles network fallback.
+pub(super) async fn public_json<T: DeserializeOwned>(
+    url: &str,
+    config_for: Option<&str>,
+) -> Result<(T, String, bool), String> {
+    use wasm_bindgen_futures::JsFuture;
+    let init = web_sys::RequestInit::new();
+    init.set_credentials(web_sys::RequestCredentials::Omit);
+    if let Some(slug) = config_for {
+        let headers = web_sys::Headers::new().map_err(|_| "Invalid headers")?;
+        headers
+            .set(
+                "Accept",
+                &format!("application/json, application/x-catlas-config-{slug};q=0"),
+            )
+            .map_err(|_| "Invalid world")?;
+        init.set_headers_headers(&headers);
     }
-    let text = JsFuture::from(response.text().map_err(message)?)
+    let response: web_sys::Response = JsFuture::from(browser().fetch_with_str_and_init(url, &init))
         .await
-        .map_err(message)?
+        .map_err(|_| "Download failed")?
+        .unchecked_into();
+    let offline = response.headers().has("X-Catlas-Offline").unwrap_or(false);
+    if !response.ok() {
+        return Err(if offline {
+            "No saved map. Open a world while online, then retry.".into()
+        } else {
+            format!("HTTP {}", response.status())
+        });
+    }
+    let text = JsFuture::from(response.text().map_err(|_| "Missing body")?)
+        .await
+        .map_err(|_| "Read failed")?
         .as_string()
-        .ok_or("Missing JSON")?;
-    let config: catlas_map::WorldConfig = serde_json::from_str(&text).map_err(|e| e.to_string())?;
+        .unwrap_or_default();
+    Ok((
+        serde_json::from_str(&text).map_err(|e| e.to_string())?,
+        response.url(),
+        offline,
+    ))
+}
+
+pub(super) async fn load_layer(url: &str, slug: &str) -> Result<TileLayer, String> {
+    let (config, base, _) = public_json::<catlas_map::WorldConfig>(url, Some(slug)).await?;
     let mut layer = config.into_layer().map_err(str::to_owned)?;
     let resolved =
-        web_sys::Url::new_with_base(&layer.template, &response.url()).map_err(message)?;
+        web_sys::Url::new_with_base(&layer.template, &base).map_err(|_| "Invalid tile URL")?;
     if !matches!(resolved.protocol().as_str(), "http:" | "https:") {
         return Err("Invalid tile protocol".into());
     }
     layer.template = resolved.href().replace("%7B", "{").replace("%7D", "}");
     Ok(layer)
+}
+
+impl Catlas {
+    pub(super) fn unavailable(&mut self, error: String) {
+        if self.resuming {
+            view_url::clear(Some(&self.slug));
+            let _ = browser().location().replace(&self.world_url(""));
+        } else if self.slug.is_empty() {
+            self.worlds.clear();
+            self.home.load_error = Some(error);
+        } else {
+            self.status = error;
+        }
+    }
+
+    pub(super) fn enter_offline(&mut self, cx: &mut Context<Self>) {
+        if self.offline {
+            return;
+        }
+        // A failed refresh must not discard work from a live editing session.
+        if self.user.is_some()
+            && (self.editor.dirty()
+                || !self.editor.draft.is_empty()
+                || self.busy
+                || self.world_form.is_some())
+        {
+            self.status = "Connection lost. Reconnect to continue.".into();
+            return;
+        }
+        self.offline = true;
+        self.user = None;
+        self.oidc = false;
+        self.developer = false;
+        self.load = None;
+        self.pending_viewport = None;
+        self.editor = Editor::default();
+        self.layers(cx);
+    }
 }

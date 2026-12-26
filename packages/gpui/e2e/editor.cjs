@@ -652,7 +652,14 @@ async function exercise(browser, backend, origin) {
       const page = await browser.newPage();
       const tile = await solidTile(page, "#804080");
       await page.close();
-      await checkTiles(browser, url, tile.body);
+      await checkTiles(browser, url, tile.body, async (map, expected) => {
+        await require("./pwa.cjs")(map, url + "/", expected);
+        for (let i = 0; i < 50; i++) {
+          if (await matchesFrame(map, [[720, 420, "detail"]])) return;
+          await map.waitForTimeout(100);
+        }
+        assert.fail("Cached tile missing after offline launch");
+      });
     }
     for (const backend of ["", "?webgl"]) await exercise(browser, backend, url);
   } finally {

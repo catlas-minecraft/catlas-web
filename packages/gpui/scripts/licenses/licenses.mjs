@@ -151,8 +151,15 @@ async function generate(output) {
     read(join(root, "web/public", "IBM-Plex-LICENSE.txt")),
     "https://github.com/IBM/plex",
   );
+  const workbox = entry(
+    "Workbox",
+    JSON.parse(read(new URL(import.meta.resolve("workbox-precaching/package.json")))).version,
+    "MIT",
+    read(new URL(import.meta.resolve("workbox-precaching/LICENSE"))),
+    "https://github.com/GoogleChrome/workbox",
+  );
   const html = read(join(here, "licenses.html"))
-    .replace("<!-- assets -->", () => font + icons)
+    .replace("<!-- assets -->", () => font + icons + workbox)
     .replace("<!-- crates -->", () => rows.join("\n"));
   writeFileSync(join(output, "licenses.html"), html);
 }
