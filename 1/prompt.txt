@@ -1,0 +1,16 @@
+installTilesってまだ使ってる？
+
+---
+
+サンプル消したい。
+sample以外/tiles/のローカルも今は使ってないんじゃない？
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"ローカル配信と未使用の転送設定（CATLAS_TILE_ORIGIN）を両方削除（推奨）","question":"ローカル API の全4ワールドに同一オリジンの `/tiles/` 参照はありません。サンプルと一緒に Vite のどこまで削除しますか？","questionItemId":"[\"request_user_input_async\",\"call_1b833814b14a4598a92d9632b27bd665\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+Implement the plan.

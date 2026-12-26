@@ -3,9 +3,20 @@
   "checkpoint_id": "01MAR9PJKAYKGYHA2TGAATWC81",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 4,
+  "checkpoints_count": 7,
   "files_touched": [
-    "packages/gpui/tile-cache.e2e.ts"
+    "AGENTS.md",
+    "README.md",
+    "packages/gpui/README.md",
+    "packages/gpui/crates/catlas-app/src/api.rs",
+    "packages/gpui/crates/catlas-app/src/home.rs",
+    "packages/gpui/crates/catlas-app/src/lib.rs",
+    "packages/gpui/crates/catlas-app/src/sample.rs",
+    "packages/gpui/crates/catlas-app/src/ui.rs",
+    "packages/gpui/crates/catlas-app/src/view_url.rs",
+    "packages/gpui/e2e.cjs",
+    "packages/gpui/tile-cache.e2e.ts",
+    "packages/gpui/vite.config.mjs"
   ],
   "sessions": [
     {
@@ -14,18 +25,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 34008,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1125279,
+    "output_tokens": 5176,
+    "api_call_count": 33
+  },
   "redaction": {
-    "replacements": 74,
+    "replacements": 77,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 73,
-      "key_context": 1,
+      "entropy": 75,
+      "key_context": 2,
       "provider_token": 0,
       "shell_stdin": 0
     }
