@@ -1,0 +1,38 @@
+https://github.com/catlas-minecraft/catlas-web/issues/9
+これ実装したい
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"1だね\nトラックパッドではドラッグはできないよ","question":"Issue #9 で直したいのは、どの操作ですか？ GPUI では画面タッチとトラックパッドで入力経路が分かれています。","questionItemId":"[\"request_user_input_async\",\"call_cf41e62645e64288900ea1dca6ae9e9d\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"斜めも含め、フリックした方向に慣性で滑って止まる","question":"画面をフリックして指を離した後、地図はどう動くのがよいですか？ GPUI の軸固定を避けると、慣性の扱いを地図側で決められます。","questionItemId":"[\"request_user_input_async\",\"call_cf41e62645e64288900ea1dca6ae9e9d\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+Implement the plan.
+
+---
+
+あとピンインアウトできるようにしたいよね
+
+---
+
+vp run gpui:devにnetwork起動も追加して
+
+---
+
+ちょい滑りすぎかも
+
+---
+
+もっと弱めても良いかも
+
+---
+
+小さい慣性のときに滑りすぎ何じゃないかな。。。？
