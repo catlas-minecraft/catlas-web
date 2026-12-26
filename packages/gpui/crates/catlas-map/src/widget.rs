@@ -1,22 +1,27 @@
 use super::*;
+mod touch;
 use gpui::{
     BorderStyle, Bounds, ContentMask, Context, EventEmitter, MouseButton, MouseDownEvent,
     MouseMoveEvent, MouseUpEvent, PathBuilder, PinchEvent, Pixels, RenderImage, ScrollEvent,
     ScrollSource, SharedString, TextAlign, TextRun, Window, canvas, div, fill, point, prelude::*,
     px, quad, rgb, rgba, size,
 };
+use gpui::{DispatchPhase, TouchDragEvent, TouchPhase};
 use lru::LruCache;
 use sha2::{Digest, Sha256};
 use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
+use touch::Touch;
 use wasm_bindgen::{JsCast, JsValue};
 use wasm_bindgen_futures::JsFuture;
 use web_sys::{CanvasRenderingContext2d, HtmlCanvasElement, ImageBitmap};
 
 #[wasm_bindgen::prelude::wasm_bindgen]
 extern "C" {
+    #[wasm_bindgen(js_namespace = performance, js_name = now)]
+    fn gesture_ms() -> f64;
     #[wasm_bindgen(js_namespace = Date, js_name = now)]
     fn now_ms() -> f64;
     #[wasm_bindgen(js_namespace = Date, js_name = parse)]
@@ -120,6 +125,10 @@ pub struct Map {
     tile_generation: u64,
     origin: Point,
     press: Option<Press>,
+    touch: Touch,
+    tick_pending: bool,
+    listening: bool,
+    pinch: Option<(Point, f64)>,
     preview: HashMap<LayerId, Shape>,
     tiles: LruCache<Tile, RasterTile>,
     reload: HashSet<Tile>,
@@ -158,6 +167,10 @@ impl Map {
             tile_generation: 0,
             origin: Point::default(),
             press: None,
+            touch: Touch::Idle,
+            tick_pending: false,
+            listening: false,
+            pinch: None,
             preview: HashMap::new(),
             reload: HashSet::new(),
             cleared_view: None,
@@ -292,14 +305,155 @@ impl Map {
         cx.notify()
     }
     pub fn set_view(&mut self, center: Point, zoom: f64, cx: &mut Context<Self>) {
+        self.touch = Touch::Idle;
         self.camera.center = center;
         self.camera.zoom = zoom.clamp(*self.range.start(), *self.range.end());
         self.changed(cx);
     }
     pub fn zoom_at(&mut self, p: Point, delta: f64, cx: &mut Context<Self>) {
+        self.touch = Touch::Idle;
         let z = (self.camera.zoom + delta).clamp(*self.range.start(), *self.range.end());
         self.camera.zoom_at(p, z);
         self.changed(cx);
+    }
+    fn pan(&mut self, delta: Point, cx: &mut Context<Self>) {
+        if delta != Point::default() {
+            self.camera.pan(delta);
+            self.changed(cx);
+        }
+    }
+    fn schedule_slide(&mut self, w: &mut Window, cx: &mut Context<Self>) {
+        if self.tick_pending || !matches!(self.touch, Touch::Sliding { .. }) {
+            return;
+        }
+        self.tick_pending = true;
+        cx.on_next_frame(w, |m, w, cx| {
+            m.tick_pending = false;
+            let delta = m.touch.tick(gesture_ms());
+            m.pan(delta, cx);
+            m.schedule_slide(w, cx);
+        });
+    }
+    // GPUI 0.3 reports only the first contact. Browser touch events provide
+    // both positions together, after GPUI has hit-tested the first finger.
+    fn listen_pinch(cx: &mut Context<Self>) {
+        const EVENTS: [&str; 4] = ["touchstart", "touchmove", "touchend", "touchcancel"];
+        let window = web_sys::window().unwrap();
+        let map = cx.weak_entity();
+        let mut app = cx.to_async();
+        let listener = wasm_bindgen::closure::Closure::<dyn FnMut(web_sys::TouchEvent)>::new(
+            move |event: web_sys::TouchEvent| {
+                let _ = map.update(&mut app, |m, cx| m.handle_pinch(event, cx));
+            },
+        );
+        for name in EVENTS {
+            window
+                .add_event_listener_with_callback(name, listener.as_ref().unchecked_ref())
+                .unwrap();
+        }
+        cx.on_release(move |_, _| {
+            for name in EVENTS {
+                let _ = window
+                    .remove_event_listener_with_callback(name, listener.as_ref().unchecked_ref());
+            }
+        })
+        .detach();
+    }
+
+    fn handle_pinch(&mut self, event: web_sys::TouchEvent, cx: &mut Context<Self>) {
+        let touches = event.target_touches();
+        let count = touches.length();
+        if count == 0 || event.type_() == "touchcancel" {
+            self.pinch = None;
+            return;
+        }
+        let position = |index| {
+            let t = touches.item(index).unwrap();
+            Point::new(t.client_x() as f64, t.client_y() as f64) - self.origin
+        };
+        let a = position(0);
+        let b = if count > 1 { position(1) } else { a };
+        if self.pinch.is_none() {
+            if count != 2
+                || event.type_() != "touchstart"
+                || !matches!(self.touch, Touch::Held { .. })
+            {
+                return;
+            }
+            let size = self.camera.size;
+            if [a, b]
+                .iter()
+                .any(|p| p.x < 0. || p.y < 0. || p.x >= size.x || p.y >= size.y)
+            {
+                return;
+            }
+            self.touch = Touch::Idle;
+        }
+        let center = (a + b) * 0.5;
+        let distance = (a - b).length();
+        let previous = self.pinch.replace((center, distance));
+        // Rebase when a finger lifts so the remaining finger can pan without a jump.
+        if event.type_() == "touchmove"
+            && let Some((anchor, span)) = previous
+        {
+            if distance > 0. && span > 0. {
+                let zoom = (self.camera.zoom + (distance / span).log2())
+                    .clamp(*self.range.start(), *self.range.end());
+                self.camera.zoom_at(anchor, zoom);
+            }
+            self.camera.pan(center - anchor);
+            self.changed(cx);
+        }
+    }
+
+    fn handle_touch(&mut self, e: &TouchDragEvent, w: &mut Window, cx: &mut Context<Self>) {
+        let p = coords(e.position);
+        let now = gesture_ms();
+        match e.phase {
+            TouchPhase::Started => {
+                w.prevent_default();
+                self.touch.start(p, now);
+            }
+            TouchPhase::Moved => {
+                let delta = self.touch.advance(p, now);
+                self.pan(delta, cx);
+            }
+            TouchPhase::Ended => {
+                if let Touch::Held {
+                    last, moving: true, ..
+                } = self.touch
+                {
+                    self.pan(p - last, cx);
+                }
+                if self.touch.release(now) {
+                    // Replay GPUI's normal tap after the current dispatch restores its listeners.
+                    let position = e.position;
+                    w.defer(cx, move |w, cx| {
+                        w.dispatch_event(
+                            gpui::PlatformInput::MouseDown(MouseDownEvent {
+                                button: MouseButton::Left,
+                                position,
+                                modifiers: Default::default(),
+                                click_count: 1,
+                                first_mouse: false,
+                            }),
+                            cx,
+                        );
+                        w.dispatch_event(
+                            gpui::PlatformInput::MouseUp(MouseUpEvent {
+                                button: MouseButton::Left,
+                                position,
+                                modifiers: Default::default(),
+                                click_count: 1,
+                            }),
+                            cx,
+                        );
+                    });
+                }
+                self.schedule_slide(w, cx);
+            }
+            TouchPhase::Cancelled => self.touch = Touch::Idle,
+        }
     }
     fn changed(&self, cx: &mut Context<Self>) {
         cx.emit(MapEvent::ViewChanged(self.camera));
@@ -707,6 +861,10 @@ impl Map {
 }
 impl Render for Map {
     fn render(&mut self, _: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        if !self.listening {
+            Self::listen_pinch(cx);
+            self.listening = true;
+        }
         let this = cx.entity();
         div()
             .id("map-surface")
@@ -720,7 +878,11 @@ impl Render for Map {
             .bg(rgb(0x263547))
             .on_scroll(cx.listener(|m, e: &ScrollEvent, _, cx| {
                 let d = coords(e.delta.pixel_delta(px(32.)));
-                if e.source == ScrollSource::Touch || e.modifiers.shift {
+                if e.source == ScrollSource::Touch {
+                    return;
+                }
+                m.touch = Touch::Idle;
+                if e.modifiers.shift {
                     m.camera.pan(d);
                     m.changed(cx)
                 } else {
@@ -738,6 +900,7 @@ impl Render for Map {
                 MouseButton::Right,
                 cx.listener(|m, e: &MouseDownEvent, _, cx| {
                     let p = coords(e.position) - m.origin;
+                    m.touch = Touch::Idle;
                     cx.emit(MapEvent::Context(
                         m.camera.world(p),
                         m.scene.hit(m.camera, p).map(|g| g.id),
@@ -748,6 +911,7 @@ impl Render for Map {
                 MouseButton::Left,
                 cx.listener(|m, e: &MouseDownEvent, _, _| {
                     let p = coords(e.position) - m.origin;
+                    m.touch = Touch::Idle;
                     m.press = Some(Press {
                         start: p,
                         last: p,
@@ -809,8 +973,22 @@ impl Render for Map {
             )
             .child(
                 canvas(
-                    |_, _, _| (),
-                    move |b, _, w, cx| this.update(cx, |m, cx| m.paint(b, w, cx)),
+                    |b, w, _| w.insert_hitbox(b, Default::default()),
+                    move |b, hitbox, w, cx| {
+                        this.update(cx, |m, cx| m.paint(b, w, cx));
+                        // Claim map touches before GPUI locks scrolling to one axis.
+                        w.on_mouse_event(move |e: &TouchDragEvent, phase, w, cx| {
+                            if phase != DispatchPhase::Bubble {
+                                return;
+                            }
+                            if e.phase == TouchPhase::Started
+                                && (!hitbox.is_hovered(w) || w.default_prevented())
+                            {
+                                return;
+                            }
+                            this.update(cx, |m, cx| m.handle_touch(e, w, cx));
+                        });
+                    },
                 )
                 .size_full(),
             )

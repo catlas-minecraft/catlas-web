@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "gpui:dev": "bash packages/gpui/scripts/build.sh release && vp dev --config packages/gpui/vite.config.ts",
+    "gpui:dev": "bash packages/gpui/scripts/build.sh release && vp dev --config packages/gpui/vite.config.ts --host 0.0.0.0",
     "gpui:debug": "bash packages/gpui/scripts/build.sh dev && vp dev --config packages/gpui/vite.config.ts",
     "gpui:build": "bash packages/gpui/scripts/build.sh release --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.ts",
     "gpui:build:standalone": "bash packages/gpui/scripts/build.sh release --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.ts --mode standalone",

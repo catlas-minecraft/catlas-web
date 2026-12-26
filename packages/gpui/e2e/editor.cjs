@@ -224,6 +224,40 @@ async function exercise(browser, backend, origin) {
     await page.mouse.move(400, 250);
     await expectMap([335, 215, "detail"], [400, 250, "detail"], [1000, 300, "empty"]);
     await capture("viewer");
+    if (engine === "chromium") {
+      const session = await page.context().newCDPSession(page);
+      const touch = (type, x, y) =>
+        session.send("Input.dispatchTouchEvent", { type, touchPoints: x ? [{ x, y }] : [] });
+      const at = (hash) => page.waitForURL((url) => url.hash === hash);
+      await touch("touchStart", 350, 260);
+      await touch("touchMove", 410, 300);
+      await at("#17/-50/-35");
+      // Turn without lifting, even after a viewport refresh.
+      await touch("touchMove", 410, 380);
+      await at("#17/-50/-115");
+      await touch("touchEnd");
+      await touch("touchStart", 410, 380);
+      await touch("touchMove", 350, 260);
+      await at("#17/10/5");
+      await touch("touchEnd");
+      // Pinch around (400, 260), away from the viewport center.
+      const pinch = (type, radius) =>
+        session.send("Input.dispatchTouchEvent", {
+          type,
+          touchPoints: [
+            { x: 400 - radius, y: 260, id: 1 },
+            { x: 400 + radius, y: 260, id: 2 },
+          ],
+        });
+      await pinch("touchStart", 50);
+      await pinch("touchMove", 100);
+      await at("#18/-96/-52");
+      await pinch("touchMove", 50);
+      await at("#17/10/5");
+      await touch("touchEnd");
+      await session.detach();
+      await frame();
+    }
     await rightClick(335, 215);
     await capture("viewer-menu");
     await click(420, 285);
