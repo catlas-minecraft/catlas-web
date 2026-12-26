@@ -1,0 +1,30 @@
+キャッシュされて次ページの更新するまでpanのたびにタイルが再読み込みされてる？チカチカしてる
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"外部のタイル配信元","question":"チラつくのはどの地図ですか？ URL やブラウザが分かれば同じ条件でも確認します。","questionItemId":"[\"request_user_input_async\",\"call_09b955ddc5ec455a9ba8379f56e997f4\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+testのやつだね
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"パン中に地図全体が一瞬消える","question":"チカチカする範囲はどれに近いですか？","questionItemId":"[\"request_user_input_async\",\"call_4cd92868de4c4f82b858c8451a612942\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+Force Reload後すぐはpanを繰り返してもチカチカする
+その後通常リロード後は期待どおり。
+
+---
+
+今でも再現する
+
+---
+
+ちなみに私ははFirefoxね
