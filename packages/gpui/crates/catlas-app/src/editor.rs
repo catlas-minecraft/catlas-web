@@ -26,6 +26,9 @@ impl Catlas {
         let can_drag = editing && self.editor.mode.is_none();
         for kind in [Kind::Area, Kind::Line, Kind::Node] {
             for (id, e) in graph.0.iter().filter(|(_, e)| e.geometry_kind == kind) {
+                if !editing && kind == Kind::Node && e.tags.is_empty() {
+                    continue;
+                }
                 let selected = Some(*id) == self.editor.selected;
                 let key = self.targets.len() as u64;
                 self.targets.push(Target::Item(*id));

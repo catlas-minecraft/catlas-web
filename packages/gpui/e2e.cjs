@@ -540,7 +540,7 @@ async function exercise(browser, backend, origin) {
         nodes: [-180, -80, 20, 120].map((x, i) => ({
           id: i + 1,
           version: 1,
-          tags: {},
+          tags: i === 3 ? { name: "POI" } : {},
           geom: { x, y: 0, z: -100 },
         })),
         ways: [
@@ -550,6 +550,14 @@ async function exercise(browser, backend, origin) {
         wayNodes: [],
       };
       await page.goto(origin + "/worlds/test-map" + backend + "#17/0/0");
+      await expectMap([380, 274, "vertex"]);
+      await click(1132, 26);
+      await click(1020, 126);
+      await wait(() => !signedIn);
+      // Closing the sidebar shifts the map center from x=460 to x=612.
+      await expectMap([532, 274, "line"], [732, 274, "vertex"]);
+      signedIn = true;
+      await page.reload();
       await expectMap([380, 274, "vertex"]);
       await rightClick(305, 274);
       await click(360, 344);
