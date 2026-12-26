@@ -16,7 +16,7 @@ enum Placement {
 impl Catlas {
     pub fn layers(&mut self, cx: &mut Context<Self>) {
         if let Some(data) = self.pending_viewport.take() {
-            self.editor.rebase(data.graph());
+            self.editor.rebase(catlas_core::Graph::from(data));
         }
         let graph = self.editor.graph();
         let mut group = LayerGroup::default();

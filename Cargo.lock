@@ -891,6 +891,8 @@ dependencies = [
 name = "catlas-api"
 version = "0.1.0"
 dependencies = [
+ "catlas-api-client",
+ "catlas-api-types",
  "chrono",
  "config",
  "diesel",
@@ -914,9 +916,32 @@ dependencies = [
 ]
 
 [[package]]
+name = "catlas-api-client"
+version = "0.1.0"
+dependencies = [
+ "catlas-api-types",
+ "reqwest",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
+ "url",
+]
+
+[[package]]
+name = "catlas-api-types"
+version = "0.1.0"
+dependencies = [
+ "chrono",
+ "poem-openapi",
+ "serde",
+ "serde_json",
+]
+
+[[package]]
 name = "catlas-app"
 version = "0.1.0"
 dependencies = [
+ "catlas-api-client",
  "catlas-core",
  "catlas-map",
  "gpui",
@@ -924,7 +949,6 @@ dependencies = [
  "gpui_platform",
  "gpui_platform_web",
  "js-sys",
- "reqwest",
  "serde",
  "serde_json",
  "wasm-bindgen",
@@ -936,6 +960,7 @@ dependencies = [
 name = "catlas-core"
 version = "0.1.0"
 dependencies = [
+ "catlas-api-types",
  "im",
  "serde",
  "serde_json",

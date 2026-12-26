@@ -1,8 +1,3 @@
-use super::changesets::models::{
-    ChangesetUploadCreate, ChangesetUploadCreateNode, ChangesetUploadCreateRelation,
-    ChangesetUploadCreateWay, ChangesetUploadDeleteGroup, ChangesetUploadModify,
-    ChangesetUploadRequest,
-};
 use super::changesets::publication::publish_sync;
 use super::changesets::upload::upload_sync;
 use super::common::models::{
@@ -15,6 +10,11 @@ use super::viewport::queries::{bbox_geometry, parse_bbox, viewport_typed};
 use crate::{
     database,
     schema::{core, draft, history},
+};
+use catlas_api_types::{
+    ChangesetUploadCreate, ChangesetUploadCreateNode, ChangesetUploadCreateRelation,
+    ChangesetUploadCreateWay, ChangesetUploadDeleteGroup, ChangesetUploadModify,
+    ChangesetUploadRequest,
 };
 use diesel::{Connection, ExpressionMethods, QueryDsl, RunQueryDsl, insert_into};
 use postgis_diesel::types::Point as PostgisPoint;
@@ -549,4 +549,425 @@ fn isolates_two_worlds_and_rejects_cross_world_references() {
         assert!(result.is_err());
         Ok(())
     });
+}
+
+#[test]
+fn openapi_and_serde_json_representations_match() {
+    use catlas_api_types::*;
+    use chrono::TimeZone;
+    use poem_openapi::types::{ParseFromJSON, ToJSON};
+    use std::collections::BTreeMap;
+
+    fn normalize_rfc3339_utc(value: &mut serde_json::Value) {
+        match value {
+            serde_json::Value::String(text) => {
+                if let Some(prefix) = text.strip_suffix("+00:00")
+                    && chrono::DateTime::parse_from_rfc3339(text).is_ok()
+                {
+                    *text = format!("{prefix}Z");
+                }
+            }
+            serde_json::Value::Array(items) => {
+                for item in items {
+                    normalize_rfc3339_utc(item);
+                }
+            }
+            serde_json::Value::Object(map) => {
+                for val in map.values_mut() {
+                    normalize_rfc3339_utc(val);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    fn assert_parity<T>(value: &T)
+    where
+        T: serde::Serialize
+            + serde::de::DeserializeOwned
+            + ToJSON
+            + ParseFromJSON
+            + PartialEq
+            + std::fmt::Debug,
+    {
+        let serde_json = serde_json::to_value(value).expect("serde serialize");
+        let oai_json = value.to_json().expect("oai serialize");
+        let mut normalized_serde = serde_json.clone();
+        let mut normalized_oai = oai_json.clone();
+        normalize_rfc3339_utc(&mut normalized_serde);
+        normalize_rfc3339_utc(&mut normalized_oai);
+        assert_eq!(
+            normalized_serde,
+            normalized_oai,
+            "JSON mismatch for {}",
+            std::any::type_name::<T>()
+        );
+        let parsed_oai = T::parse_from_json(Some(serde_json)).expect("oai parse");
+        assert_eq!(&parsed_oai, value);
+        let parsed_serde: T = serde_json::from_value(oai_json).expect("serde deserialize");
+        assert_eq!(&parsed_serde, value);
+    }
+
+    let ts = chrono::Utc.with_ymd_and_hms(2026, 3, 4, 5, 6, 7).unwrap();
+    let user = User {
+        id: 7,
+        user_id: "alice".into(),
+        username: "Alice".into(),
+    };
+    let point = Point {
+        x: 1.5,
+        y: 64.0,
+        z: -2.25,
+    };
+    let tags = BTreeMap::from([("name".into(), "Station".into())]);
+    let member = RelationMember {
+        member_type: "way".into(),
+        member_id: 10,
+        role: Some("outer".into()),
+    };
+    let member_no_role = RelationMember {
+        member_type: "way".into(),
+        member_id: 11,
+        role: None,
+    };
+
+    assert_parity(&AuthConfigInfo {
+        oidc_enabled: true,
+        developer_auth_enabled: false,
+    });
+    assert_parity(&CreateSession {
+        user_id: "dev_user".into(),
+    });
+    assert_parity(&SessionInfo {
+        user: Nullable(None),
+    });
+    assert_parity(&SessionInfo {
+        user: Nullable(Some(user.clone())),
+    });
+    assert_parity(&user);
+    assert_parity(&point);
+    assert_parity(&Node {
+        id: 1,
+        version: 2,
+        geom: point,
+        tags: tags.clone(),
+    });
+    assert_parity(&Way {
+        id: 2,
+        version: 3,
+        geometry_kind: GeometryKind::Area,
+        node_refs: vec![1, 2, 3, 1],
+        tags: tags.clone(),
+    });
+    assert_parity(&Relation {
+        id: 3,
+        version: 1,
+        relation_type: "multipolygon".into(),
+        tags: tags.clone(),
+    });
+    assert_parity(&NodeInput {
+        changeset_id: 4,
+        geom: point,
+        tags: tags.clone(),
+    });
+    assert_parity(&NodePatch {
+        changeset_id: 4,
+        expected_version: 2,
+        geom: point,
+        tags: tags.clone(),
+    });
+    assert_parity(&WayInput {
+        changeset_id: 4,
+        geometry_kind: GeometryKind::Line,
+        node_refs: vec![1, 2],
+        tags: tags.clone(),
+    });
+    assert_parity(&WayPatch {
+        changeset_id: 4,
+        expected_version: 3,
+        geometry_kind: GeometryKind::Area,
+        node_refs: vec![1, 2, 3, 1],
+        tags: tags.clone(),
+    });
+    assert_parity(&member);
+    assert_parity(&member_no_role);
+    assert_parity(&RelationInput {
+        changeset_id: 4,
+        relation_type: "multipolygon".into(),
+        members: vec![member.clone(), member_no_role.clone()],
+        tags: tags.clone(),
+    });
+    assert_parity(&RelationPatch {
+        changeset_id: 4,
+        expected_version: 1,
+        relation_type: "multipolygon".into(),
+        members: vec![member.clone()],
+        tags: tags.clone(),
+    });
+    assert_parity(&DeleteInput {
+        changeset_id: 4,
+        expected_version: 2,
+    });
+    assert_parity(&IdVersion { id: 9, version: 4 });
+    assert_parity(&World {
+        id: 1,
+        slug: "alpha".into(),
+        name: "Alpha".into(),
+        config_url: Some("/tiles/alpha/world.json".into()),
+        created_at: ts,
+        created_by: user.clone(),
+    });
+    assert_parity(&World {
+        id: 2,
+        slug: "beta".into(),
+        name: "Beta".into(),
+        config_url: None,
+        created_at: ts,
+        created_by: user.clone(),
+    });
+    assert_parity(&WorldInput {
+        slug: "alpha".into(),
+        name: "Alpha".into(),
+        config_url: "/tiles/alpha/world.json".into(),
+    });
+    assert_parity(&WorldConfigUpdate {
+        config_url: "https://example.org/world.json".into(),
+    });
+    assert_parity(&Viewport {
+        nodes: vec![ViewportNode {
+            id: 1,
+            version: 1,
+            geom: point,
+            tags: tags.clone(),
+            deleted_at: Nullable(None),
+            changeset_id: 4,
+        }],
+        ways: vec![ViewportWay {
+            id: 2,
+            version: 1,
+            geometry_kind: GeometryKind::Line,
+            tags: tags.clone(),
+            is_closed: false,
+            deleted_at: Nullable(Some(ts)),
+            changeset_id: 4,
+        }],
+        way_nodes: vec![ViewportWayNode {
+            way_id: 2,
+            seq: 0,
+            node_id: 1,
+            changeset_id: 4,
+        }],
+        relations: vec![ViewportRelation {
+            id: 3,
+            version: 1,
+            relation_type: "multipolygon".into(),
+            tags: tags.clone(),
+            deleted_at: Nullable(None),
+            changeset_id: 4,
+        }],
+        relation_members: vec![ViewportRelationMember {
+            relation_id: 3,
+            seq: 0,
+            member_type: "way".into(),
+            member_id: 2,
+            role: Nullable(Some("outer".into())),
+            changeset_id: 4,
+        }],
+    });
+    assert_parity(&ChangesetInput {
+        comment: Some("update".into()),
+    });
+    assert_parity(&ChangesetInput { comment: None });
+    assert_parity(&Changeset {
+        id: 4,
+        status: ChangesetStatus::Open,
+        comment: Nullable(None),
+        created_by: user.clone(),
+        created_at: ts,
+        published_at: Nullable(None),
+    });
+    assert_parity(&Changeset {
+        id: 5,
+        status: ChangesetStatus::Published,
+        comment: Nullable(Some("done".into())),
+        created_by: user,
+        created_at: ts,
+        published_at: Nullable(Some(ts)),
+    });
+    assert_parity(&ChangesetUploadRequest {
+        create: ChangesetUploadCreate {
+            nodes: vec![ChangesetUploadCreateNode {
+                id: -1,
+                geom: point,
+                tags: tags.clone(),
+            }],
+            ways: vec![ChangesetUploadCreateWay {
+                id: -2,
+                geometry_kind: GeometryKind::Line,
+                node_refs: vec![-1, 1],
+                tags: tags.clone(),
+            }],
+            relations: vec![ChangesetUploadCreateRelation {
+                id: -3,
+                relation_type: "multipolygon".into(),
+                members: vec![member.clone()],
+                tags: tags.clone(),
+            }],
+        },
+        modify: ChangesetUploadModify {
+            nodes: vec![ChangesetUploadModifyNode {
+                id: 1,
+                expected_version: 1,
+                geom: point,
+                tags: tags.clone(),
+            }],
+            ways: vec![ChangesetUploadModifyWay {
+                id: 2,
+                expected_version: 1,
+                geometry_kind: GeometryKind::Area,
+                node_refs: vec![1, 2, 3, 1],
+                tags: tags.clone(),
+            }],
+            relations: vec![ChangesetUploadModifyRelation {
+                id: 3,
+                expected_version: 1,
+                relation_type: "multipolygon".into(),
+                members: vec![member],
+                tags,
+            }],
+        },
+        delete: ChangesetUploadDeleteGroup {
+            nodes: vec![ChangesetUploadDeleteEntity {
+                id: 10,
+                expected_version: 1,
+            }],
+            ways: vec![ChangesetUploadDeleteEntity {
+                id: 11,
+                expected_version: 2,
+            }],
+            relations: vec![ChangesetUploadDeleteEntity {
+                id: 12,
+                expected_version: 3,
+            }],
+        },
+    });
+    assert_parity(&ChangesetUploadDiffResult {
+        nodes: vec![ChangesetUploadDiffEntry {
+            old_id: -1,
+            new_id: 100,
+            new_version: 1,
+        }],
+        ways: vec![],
+        relations: vec![],
+    });
+}
+
+#[test]
+fn openapi_spec_matches_client_routes_and_query_params() {
+    use catlas_api_client::routes;
+    use std::collections::BTreeSet;
+
+    let spec: serde_json::Value =
+        serde_json::from_str(&crate::openapi_service().spec()).expect("valid openapi spec");
+    let paths = spec["paths"].as_object().expect("openapi paths object");
+
+    let mut actual_routes = BTreeSet::new();
+    for (path, methods) in paths {
+        for (method, _) in methods.as_object().expect("path item object") {
+            if matches!(
+                method.as_str(),
+                "get" | "post" | "put" | "patch" | "delete" | "head" | "options"
+            ) {
+                actual_routes.insert((method.clone(), path.clone()));
+            }
+        }
+    }
+
+    let expected_routes: BTreeSet<(String, String)> = routes::CLIENT_ROUTES
+        .iter()
+        .chain(routes::BROWSER_REDIRECT_ROUTES.iter())
+        .map(|route| (route.method.to_owned(), route.path.to_owned()))
+        .collect();
+
+    assert_eq!(actual_routes, expected_routes);
+
+    let query_names = |path: &str, method: &str| -> BTreeSet<String> {
+        paths[path][method]["parameters"]
+            .as_array()
+            .expect("parameters array")
+            .iter()
+            .filter(|param| param["in"] == "query")
+            .map(|param| param["name"].as_str().expect("param name").to_owned())
+            .collect()
+    };
+
+    assert_eq!(
+        query_names("/worlds/{worldSlug}/viewport", "get"),
+        BTreeSet::from([
+            routes::QUERY_BBOX.to_owned(),
+            routes::QUERY_INCLUDE_RELATIONS.to_owned(),
+        ])
+    );
+    assert!(
+        query_names("/auth/oidc/login", "get").contains(routes::QUERY_RETURN_TO),
+        "OIDC login endpoint must expose returnTo query param"
+    );
+}
+
+#[tokio::test]
+async fn client_communicates_with_local_poem_server() {
+    use catlas_api_client::{AuthConfigInfo, CatlasApiClient};
+    use poem::{
+        EndpointExt, Route, Server,
+        listener::{Acceptor, Listener, TcpListener},
+        session::{CookieConfig, MemoryStorage, ServerSession},
+    };
+
+    let auth_state = crate::modules::auth::AuthState::from_config(&crate::config::AuthConfig {
+        developer_auth_enabled: true,
+        oidc_issuer_url: None,
+        oidc_client_id: None,
+        oidc_client_secret: None,
+        oidc_redirect_uri: None,
+        oidc_audience: None,
+        oidc_post_login_redirect_uri: "http://127.0.0.1:5173/".into(),
+        oidc_scopes: vec![],
+    })
+    .await
+    .expect("auth state");
+
+    let app = Route::new()
+        .nest("/api", crate::openapi_service())
+        .with(ServerSession::new(
+            CookieConfig::default().secure(false),
+            MemoryStorage::new(),
+        ))
+        .data(auth_state);
+
+    let acceptor = TcpListener::bind("127.0.0.1:0")
+        .into_acceptor()
+        .await
+        .expect("bind test listener");
+    let addr = acceptor.local_addr()[0].clone();
+    let origin = format!("http://{addr}").replace("socket://", "");
+
+    let server = tokio::spawn(async move {
+        let _ = Server::new_with_acceptor(acceptor).run(app).await;
+    });
+
+    let client = CatlasApiClient::from_origin(&origin).expect("build client");
+    let config = client.auth_config().await.expect("GET /api/auth/config");
+    assert_eq!(
+        config,
+        AuthConfigInfo {
+            oidc_enabled: false,
+            developer_auth_enabled: true,
+        }
+    );
+    client
+        .delete_session()
+        .await
+        .expect("DELETE /api/auth/session");
+
+    server.abort();
 }

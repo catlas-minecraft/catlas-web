@@ -4,16 +4,16 @@ pub use oidc::AuthState;
 #[cfg(test)]
 pub(crate) use oidc::provision_oidc_user;
 
+pub use catlas_api_types::{AuthConfigInfo, CreateSession, SessionInfo};
 use diesel::upsert::excluded;
 use diesel::{ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, insert_into};
 use poem::session::Session;
 use poem::web::Data;
 use poem_openapi::{
-    ApiResponse, Object, OpenApi,
+    ApiResponse, OpenApi,
     param::Query,
     payload::{Json, Response},
 };
-use serde::Deserialize;
 
 use crate::database::{self, DatabaseConnection, DatabaseError, DatabasePool};
 use crate::modules::common::types::User;
@@ -21,32 +21,12 @@ use crate::modules::{NoContent, Nullable};
 use crate::schema::core;
 use crate::tags::CatlasTags;
 
-/// 新規セッションの内容
-#[derive(Object)]
-pub struct SessionInfo {
-    pub user: Nullable<User>,
-}
-
-#[derive(Object)]
-#[oai(rename_all = "camelCase")]
-pub struct AuthConfigInfo {
-    pub oidc_enabled: bool,
-    pub developer_auth_enabled: bool,
-}
-
 #[derive(ApiResponse)]
 #[oai(header(name = "Location", ty = "String"))]
 pub enum AuthRedirectResponse {
     /// Browser redirect to the identity provider or the frontend.
     #[oai(status = 303)]
     Redirect,
-}
-
-#[derive(Object, Deserialize)]
-#[oai(rename_all = "camelCase")]
-#[oai(deny_unknown_fields)]
-pub struct CreateSession {
-    pub user_id: String,
 }
 
 pub struct AuthModule;

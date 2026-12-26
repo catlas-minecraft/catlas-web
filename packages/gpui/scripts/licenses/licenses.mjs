@@ -64,7 +64,7 @@ async function generate(output) {
   const pending = new Set(
     tree
       .split("\n")
-      .filter((line) => !/^catlas-(app|core|map) /.test(line))
+      .filter((line) => !/^catlas-(app|core|map|api-types|api-client) /.test(line))
       .map((line) => line.split(" ").slice(0, 2).join(" ")),
   );
   const groups = new Map();
@@ -110,7 +110,8 @@ async function generate(output) {
             }
             if (!l.source_path) {
               if (ident === "exr@1.74.3") text = local("LICENSE.md");
-              else if (ident === "libm@0.2.16") text = local("LICENSE.txt");
+              else if (ident === "libm@0.2.16" || ident === "chrono@0.4.45")
+                text = local("LICENSE.txt");
               else if (ident === "mac@0.1.1") {
                 id = "Apache-2.0";
                 text = report.licenses.find((item) => item.id === id && !item.source_path).text;

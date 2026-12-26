@@ -97,30 +97,41 @@ fn rebase_preserves_conflicting_local_edits_and_deletions() {
         ..Default::default()
     });
     e.rebase(incoming);
-    assert_eq!(e.payload()["modify"]["nodes"][0]["expectedVersion"], 3);
+    assert_eq!(e.upload_request().modify.nodes[0].expected_version, 3);
     e.undo();
     assert!(e.graph().0.contains_key(&Id::Node(2)));
     assert!(!e.dirty());
     e.edit(|g| g.delete(Id::Node(1)));
     e.rebase(remote(4));
     assert_eq!(
-        e.payload()["delete"]["nodes"][0],
+        serde_json::to_value(e.upload_request().delete.nodes[0]).unwrap(),
         json!({"id":1,"expectedVersion":3})
     );
 }
 #[test]
 fn remap_graph_and_history_after_publish() {
     let mut e = line();
-    let payload = e.payload();
-    assert_eq!(
-        payload["create"]["ways"][0]["nodeRefs"],
-        json!([-1, -2, -3])
-    );
-    assert_eq!(payload["delete"]["relations"], json!([]));
+    let payload = e.upload_request();
+    assert_eq!(payload.create.ways[0].node_refs, vec![-1, -2, -3]);
+    assert!(payload.delete.relations.is_empty());
     let roundtrip = serde_json::to_string(&e).unwrap();
     e = serde_json::from_str(&roundtrip).unwrap();
-    let result = json!({"nodes":(1..=3).map(|i|json!({"oldId":-i,"newId":i,"newVersion":1})).collect::<Vec<_>>(),"ways":[{"oldId":-4,"newId":1,"newVersion":2}]});
-    e.published(serde_json::from_value(result).unwrap());
+    let result = ChangesetUploadDiffResult {
+        nodes: (1..=3)
+            .map(|i| ChangesetUploadDiffEntry {
+                old_id: -i,
+                new_id: i,
+                new_version: 1,
+            })
+            .collect(),
+        ways: vec![ChangesetUploadDiffEntry {
+            old_id: -4,
+            new_id: 1,
+            new_version: 2,
+        }],
+        relations: vec![],
+    };
+    e.published(result);
     e.undo();
     assert!(!e.dirty());
     assert_eq!(e.selected, Some(Id::Way(1)));
@@ -190,8 +201,25 @@ fn registry_categories_fields_search_and_colors() {
 }
 #[test]
 fn viewport_sorts_way_nodes() {
-    let data = json!({"nodes":[],"ways":[{"id":9,"version":1,"geometryKind":"line","tags":{}}],"wayNodes":[{"wayId":9,"seq":2,"nodeId":7},{"wayId":9,"seq":1,"nodeId":8}]});
-    let graph = serde_json::from_value::<Viewport>(data).unwrap().graph();
+    let data = json!({
+        "nodes": [],
+        "ways": [{
+            "id": 9,
+            "version": 1,
+            "geometryKind": "line",
+            "tags": {},
+            "isClosed": false,
+            "deletedAt": null,
+            "changesetId": 1
+        }],
+        "wayNodes": [
+            {"wayId": 9, "seq": 2, "nodeId": 7, "changesetId": 1},
+            {"wayId": 9, "seq": 1, "nodeId": 8, "changesetId": 1}
+        ],
+        "relations": [],
+        "relationMembers": []
+    });
+    let graph = Graph::from(serde_json::from_value::<Viewport>(data).unwrap());
     assert_eq!(graph.0[&Id::Way(9)].node_refs, [8, 7]);
     assert_eq!(graph.validate().len(), 1);
 }
@@ -207,7 +235,7 @@ fn area_finishes_on_first_vertex_and_ignores_repeated_last() {
     assert_eq!(e.draft.len(), 3);
     e.vertex(Vertex::Existing(1));
     assert_eq!(e.graph().0[&e.selected.unwrap()].node_refs, [1, -1, -2, 1]);
-    assert_eq!(e.payload()["create"]["nodes"].as_array().unwrap().len(), 2);
+    assert_eq!(e.upload_request().create.nodes.len(), 2);
 }
 
 #[test]

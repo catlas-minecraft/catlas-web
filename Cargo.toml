@@ -1,5 +1,5 @@
 [workspace]
-members = ["packages/api_rs", "packages/gpui/crates/*"]
+members = ["packages/api_types", "packages/api_client", "packages/api_rs", "packages/gpui/crates/*"]
 resolver = "3"
 
 [workspace.package]
@@ -8,11 +8,17 @@ version = "0.1.0"
 publish = false
 
 [workspace.dependencies]
+catlas-api-types = { path = "packages/api_types" }
+catlas-api-client = { path = "packages/api_client" }
+chrono = { version = "0.4", default-features = false, features = ["alloc", "serde"] }
 gpui = { version = "=0.3.0", default-features = false }
 gpui_platform = { version = "=0.3.0", default-features = false }
 gpui_platform_web = { version = "=0.3.0", default-features = false }
+reqwest = { version = "0.12", default-features = false, features = ["json"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+thiserror = "2"
+url = "2"
 wasm-bindgen = "=0.2.130"
 wasm-bindgen-futures = "0.4"
 web-sys = { version = "0.3", features = [

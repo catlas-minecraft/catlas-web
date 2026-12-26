@@ -10,13 +10,13 @@ mod settings;
 mod standalone;
 mod ui;
 mod view_url;
+use catlas_api_client::{Changeset, User, World};
 use catlas_core::{Editor, Id, Kind, Point3D, Vertex};
 use catlas_map::{
     Camera, CircleMarker, LayerGroup, Map, MapEvent, Marker, Point, Polygon, Polyline, Projection,
     Shape, TileLayer,
 };
 use gpui::{App, Context, FocusHandle, Window, WindowOptions, prelude::*};
-use serde_json::{Value, json};
 use std::borrow::Cow;
 use wasm_bindgen::prelude::*;
 
@@ -46,9 +46,25 @@ enum Panel {
     History,
 }
 struct Coordinates(Point);
-struct SessionUser {
-    id: i64,
-    name: String,
+#[derive(Clone, Debug)]
+pub(crate) struct WorldEntry {
+    pub slug: String,
+    pub name: String,
+    pub config_url: Option<String>,
+    pub created_by: Option<String>,
+    pub created_date: Option<String>,
+}
+impl From<World> for WorldEntry {
+    fn from(world: World) -> Self {
+        Self {
+            slug: world.slug,
+            name: world.name,
+            config_url: world.config_url,
+            created_by: (!world.created_by.username.is_empty())
+                .then_some(world.created_by.username),
+            created_date: Some(world.created_at.format("%Y-%m-%d").to_string()),
+        }
+    }
 }
 struct Catlas {
     coords: gpui::Entity<Coordinates>,
@@ -70,11 +86,11 @@ struct Catlas {
     settings: settings::SettingsState,
     status: String,
     config_generation: u64,
-    worlds: Vec<Value>,
-    user: Option<SessionUser>,
+    worlds: Vec<WorldEntry>,
+    user: Option<User>,
     oidc: bool,
     developer: bool,
-    history: Vec<Value>,
+    history: Vec<Changeset>,
     request_id: u64,
     busy: bool,
     light: bool,
@@ -126,12 +142,7 @@ impl Catlas {
                 self.cache_action("stats", cx);
             }
         }
-        let Some(url) = self
-            .worlds
-            .first()
-            .and_then(|w| w["configUrl"].as_str())
-            .map(str::to_owned)
-        else {
+        let Some(url) = self.worlds.first().and_then(|w| w.config_url.clone()) else {
             return;
         };
         let slug = self.slug.clone();

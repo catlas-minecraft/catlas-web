@@ -131,7 +131,14 @@ export async function checkTiles(
     );
     await context.route("**/api/worlds/survival", (route) =>
       route.fulfill({
-        json: { id: 1, slug: "survival", name: "World", configUrl: "/tiles/world/world.json" },
+        json: {
+          id: 1,
+          slug: "survival",
+          name: "World",
+          configUrl: "/tiles/world/world.json",
+          createdAt: "2026-01-01T00:00:00Z",
+          createdBy: { id: 1, userId: "tester", username: "Tester" },
+        },
       }),
     );
     await context.route("**/tiles/world/world.json", (route) =>

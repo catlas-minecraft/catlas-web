@@ -67,7 +67,25 @@ async function exercise(browser, backend, origin) {
     release = resolve;
   });
   let signedIn = true;
-  let mapData = { nodes: [], ways: [], wayNodes: [] };
+  const mockUser = { id: 7, userId: "tester", username: "Tester" };
+  const mockWorld = (overrides = {}) => ({
+    id: 1,
+    name: "World",
+    slug: "world",
+    configUrl: "/tiles/world/world.json",
+    createdAt: "2026-01-01T00:00:00Z",
+    createdBy: mockUser,
+    ...overrides,
+  });
+  const mockChangeset = (comment = null, status = "open") => ({
+    id: 1,
+    status,
+    comment,
+    createdBy: mockUser,
+    createdAt: "2026-01-01T00:00:00Z",
+    publishedAt: status === "published" ? "2026-01-01T00:00:00Z" : null,
+  });
+  let mapData = { nodes: [], ways: [], wayNodes: [], relations: [], relationMembers: [] };
   // Exercise the clipboard boundary without replacing the developer's clipboard.
   await page.addInitScript(() => {
     Object.defineProperty(navigator, "clipboard", {
@@ -111,7 +129,10 @@ async function exercise(browser, backend, origin) {
     requests.push(path);
     if (path === "/worlds" && req.method() === "POST") {
       created = req.postDataJSON();
-      return route.fulfill({ json: created });
+      return route.fulfill({ json: mockWorld(created) });
+    }
+    if (path === "/worlds" && req.method() === "GET") {
+      return route.fulfill({ json: [mockWorld()] });
     }
     if (path === "/auth/session" && req.method() === "DELETE") {
       signedIn = false;
@@ -128,8 +149,19 @@ async function exercise(browser, backend, origin) {
         body: `<meta http-equiv="refresh" content="0;url=${path}${backend}#${hash}">`,
       });
     }
+    if (path.endsWith("/changesets") && req.method() === "GET") {
+      return route.fulfill({ json: [] });
+    }
     if (path.endsWith("/changesets") && req.method() === "POST") {
-      comments.push(req.postDataJSON().comment);
+      const comment = req.postDataJSON().comment ?? null;
+      comments.push(comment);
+      return route.fulfill({ json: mockChangeset(comment, "open") });
+    }
+    if (path.endsWith("/publish") && req.method() === "POST") {
+      return route.fulfill({ json: mockChangeset(comments.at(-1) ?? null, "published") });
+    }
+    if (path.endsWith("/abandon") && req.method() === "POST") {
+      return route.fulfill({ status: 204, body: "" });
     }
     if (path.endsWith("/upload")) {
       uploads.push(req.postDataJSON());
@@ -145,10 +177,10 @@ async function exercise(browser, backend, origin) {
     const json = path.endsWith("/viewport")
       ? mapData
       : path.endsWith("/session")
-        ? { user: signedIn ? { id: 7, username: "Tester" } : null }
+        ? { user: signedIn ? mockUser : null }
         : path.endsWith("/config")
-          ? { oidcEnabled: true }
-          : { id: 1, name: "World", slug: "world", configUrl: "/tiles/world/world.json" };
+          ? { oidcEnabled: true, developerAuthEnabled: false }
+          : mockWorld({ slug: path.replace(/^\/worlds\//, "") || "world" });
     return route.fulfill({ json });
   });
   const wait = async (pred) => {
@@ -578,12 +610,38 @@ async function exercise(browser, backend, origin) {
           version: 1,
           tags: i === 3 ? { name: "POI" } : {},
           geom: { x, y: 0, z: -100 },
+          deletedAt: null,
+          changesetId: 1,
         })),
         ways: [
-          { id: 11, version: 1, tags: { name: "A" }, geometryKind: "line", nodeRefs: [1, 2, 3] },
-          { id: 12, version: 1, tags: { name: "B" }, geometryKind: "line", nodeRefs: [3, 4] },
+          {
+            id: 11,
+            version: 1,
+            tags: { name: "A" },
+            geometryKind: "line",
+            isClosed: false,
+            deletedAt: null,
+            changesetId: 1,
+          },
+          {
+            id: 12,
+            version: 1,
+            tags: { name: "B" },
+            geometryKind: "line",
+            isClosed: false,
+            deletedAt: null,
+            changesetId: 1,
+          },
         ],
-        wayNodes: [],
+        wayNodes: [
+          { wayId: 11, seq: 0, nodeId: 1, changesetId: 1 },
+          { wayId: 11, seq: 1, nodeId: 2, changesetId: 1 },
+          { wayId: 11, seq: 2, nodeId: 3, changesetId: 1 },
+          { wayId: 12, seq: 0, nodeId: 3, changesetId: 1 },
+          { wayId: 12, seq: 1, nodeId: 4, changesetId: 1 },
+        ],
+        relations: [],
+        relationMembers: [],
       };
       await page.goto(origin + "/worlds/test-map" + backend + "#17/0/0");
       await expectMap([380, 274, "vertex"]);

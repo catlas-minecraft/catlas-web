@@ -1,52 +1,92 @@
 use super::*;
-use serde_json::{Value, json};
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct Viewport {
-    nodes: Vec<Entity>,
-    ways: Vec<Entity>,
-    way_nodes: Vec<Link>,
-}
-#[derive(Deserialize)]
-#[serde(rename_all = "camelCase")]
-struct Link {
-    way_id: i64,
-    node_id: i64,
-    seq: i32,
-}
-impl Viewport {
-    pub fn graph(mut self) -> Graph {
-        let mut graph = Graph::default();
-        for e in self.nodes.into_iter().chain(self.ways) {
-            graph.put(e);
+use catlas_api_types::{
+    ChangesetUploadCreateNode, ChangesetUploadCreateWay, ChangesetUploadDeleteEntity,
+    ChangesetUploadModifyNode, ChangesetUploadModifyWay, GeometryKind, Point,
+};
+pub use catlas_api_types::{
+    ChangesetUploadDiffEntry, ChangesetUploadDiffResult, ChangesetUploadRequest, Viewport,
+};
+
+impl From<Point3D> for Point {
+    fn from(value: Point3D) -> Self {
+        Self {
+            x: value.x,
+            y: value.y,
+            z: value.z,
         }
-        self.way_nodes.sort_by_key(|l| l.seq);
-        for l in self.way_nodes {
-            if let Some(w) = graph.0.get_mut(&Id::Way(l.way_id)) {
-                w.node_refs.push(l.node_id);
-            }
-        }
-        graph
     }
 }
-#[derive(Deserialize, Debug)]
-#[serde(rename_all = "camelCase")]
-struct Remap {
-    old_id: i64,
-    new_id: i64,
-    new_version: i32,
+
+impl From<Point> for Point3D {
+    fn from(value: Point) -> Self {
+        Self {
+            x: value.x,
+            y: value.y,
+            z: value.z,
+        }
+    }
 }
-#[derive(Deserialize, Debug)]
-pub struct UploadResult {
-    nodes: Vec<Remap>,
-    ways: Vec<Remap>,
+
+impl From<GeometryKind> for Kind {
+    fn from(value: GeometryKind) -> Self {
+        match value {
+            GeometryKind::Line => Self::Line,
+            GeometryKind::Area => Self::Area,
+        }
+    }
 }
+
+fn way_geometry_kind(kind: Kind) -> GeometryKind {
+    match kind {
+        Kind::Area => GeometryKind::Area,
+        Kind::Line | Kind::Node => GeometryKind::Line,
+    }
+}
+
+pub fn graph_from_viewport(mut viewport: Viewport) -> Graph {
+    let mut graph = Graph::default();
+    for node in viewport.nodes {
+        graph.put(Entity {
+            id: node.id,
+            version: node.version,
+            tags: node.tags,
+            geom: node.geom.into(),
+            geometry_kind: Kind::Node,
+            node_refs: Vec::new(),
+        });
+    }
+    for way in viewport.ways {
+        graph.put(Entity {
+            id: way.id,
+            version: way.version,
+            tags: way.tags,
+            geom: Point3D::default(),
+            geometry_kind: way.geometry_kind.into(),
+            node_refs: Vec::new(),
+        });
+    }
+    viewport.way_nodes.sort_by_key(|link| link.seq);
+    for link in viewport.way_nodes {
+        if let Some(way) = graph.0.get_mut(&Id::Way(link.way_id)) {
+            way.node_refs.push(link.node_id);
+        }
+    }
+    graph
+}
+
+impl From<Viewport> for Graph {
+    fn from(viewport: Viewport) -> Self {
+        graph_from_viewport(viewport)
+    }
+}
+
 pub struct Change<'a> {
     pub id: Id,
     pub action: &'static str,
     pub before: Option<&'a Entity>,
     pub after: Option<&'a Entity>,
 }
+
 impl Editor {
     pub fn changes(&self) -> Vec<Change<'_>> {
         self.base
@@ -78,33 +118,63 @@ impl Editor {
             })
             .collect()
     }
-    pub fn payload(&self) -> Value {
-        let group = json!({"nodes":[],"ways":[],"relations":[]});
-        let mut out = json!({"create":group,"modify":group,"delete":group});
-        for c in self.changes() {
-            let mut value = json!({"id":c.id.raw()});
-            if let Some(old) = c.before {
-                value["expectedVersion"] = json!(old.version)
-            }
-            if let Some(e) = c.after {
-                value["tags"] = json!(e.tags);
-                if e.geometry_kind == Kind::Node {
-                    value["geom"] = json!(e.geom)
-                } else {
-                    value["geometryKind"] = json!(e.geometry_kind);
-                    value["nodeRefs"] = json!(e.node_refs);
+
+    pub fn upload_request(&self) -> ChangesetUploadRequest {
+        let mut out = ChangesetUploadRequest::default();
+        for change in self.changes() {
+            match (change.id, change.before, change.after) {
+                (Id::Node(id), None, Some(after)) => {
+                    out.create.nodes.push(ChangesetUploadCreateNode {
+                        id,
+                        geom: after.geom.into(),
+                        tags: after.tags.clone(),
+                    });
                 }
+                (Id::Node(id), Some(before), Some(after)) => {
+                    out.modify.nodes.push(ChangesetUploadModifyNode {
+                        id,
+                        expected_version: before.version,
+                        geom: after.geom.into(),
+                        tags: after.tags.clone(),
+                    });
+                }
+                (Id::Node(id), Some(before), None) => {
+                    out.delete.nodes.push(ChangesetUploadDeleteEntity {
+                        id,
+                        expected_version: before.version,
+                    });
+                }
+                (Id::Way(id), None, Some(after)) => {
+                    out.create.ways.push(ChangesetUploadCreateWay {
+                        id,
+                        geometry_kind: way_geometry_kind(after.geometry_kind),
+                        node_refs: after.node_refs.clone(),
+                        tags: after.tags.clone(),
+                    });
+                }
+                (Id::Way(id), Some(before), Some(after)) => {
+                    out.modify.ways.push(ChangesetUploadModifyWay {
+                        id,
+                        expected_version: before.version,
+                        geometry_kind: way_geometry_kind(after.geometry_kind),
+                        node_refs: after.node_refs.clone(),
+                        tags: after.tags.clone(),
+                    });
+                }
+                (Id::Way(id), Some(before), None) => {
+                    out.delete.ways.push(ChangesetUploadDeleteEntity {
+                        id,
+                        expected_version: before.version,
+                    });
+                }
+                (_, None, None) => {}
             }
-            let key = match c.id {
-                Id::Node(_) => "nodes",
-                Id::Way(_) => "ways",
-            };
-            out[c.action][key].as_array_mut().unwrap().push(value);
         }
         out
     }
+
     /// Call only after the publish request has succeeded.
-    pub fn published(&mut self, result: UploadResult) {
+    pub fn published(&mut self, result: ChangesetUploadDiffResult) {
         let mut ids = BTreeMap::new();
         for m in result.nodes {
             ids.insert(Id::Node(m.old_id), (Id::Node(m.new_id), m.new_version));

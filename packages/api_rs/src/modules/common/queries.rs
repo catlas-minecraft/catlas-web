@@ -3,8 +3,8 @@ use super::models::{
     NewDraftWay, NewDraftWayNode,
 };
 use super::types::{
-    DeleteInput, NodeInput, NodePatch, RelationInput, RelationMember, RelationPatch, WayInput,
-    WayPatch,
+    DeleteInput, GeometryKind, Node, NodeInput, NodePatch, Point, Relation, RelationInput,
+    RelationMember, RelationPatch, Way, WayInput, WayPatch,
 };
 use crate::{
     database,
@@ -14,11 +14,33 @@ use diesel::{
     ExpressionMethods, OptionalExtension, QueryDsl, RunQueryDsl, delete, insert_into, sql_query,
 };
 use serde_json::Value;
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashSet};
 
-pub(crate) fn node_json(row: (i64, i32, f64, f64, f64, DbJson)) -> Value {
+fn parse_tags(tags: DbJson) -> Result<BTreeMap<String, String>, database::DatabaseError> {
+    Ok(serde_json::from_value(tags)?)
+}
+
+fn parse_geometry_kind(value: String) -> Result<GeometryKind, database::DatabaseError> {
+    match value.as_str() {
+        "line" => Ok(GeometryKind::Line),
+        "area" => Ok(GeometryKind::Area),
+        value => Err(std::io::Error::other(format!(
+            "invalid geometry kind from database: {value}"
+        ))
+        .into()),
+    }
+}
+
+pub(crate) fn node_from_row(
+    row: (i64, i32, f64, f64, f64, DbJson),
+) -> Result<Node, database::DatabaseError> {
     let (id, version, x, y, z, tags) = row;
-    serde_json::json!({"id": id, "version": version, "geom": {"x": x, "y": y, "z": z}, "tags": tags})
+    Ok(Node {
+        id,
+        version,
+        geom: Point { x, y, z },
+        tags: parse_tags(tags)?,
+    })
 }
 
 pub(crate) fn create_node_typed(
@@ -160,14 +182,29 @@ pub(crate) fn delete_node_typed(
     Ok(())
 }
 
-pub(crate) fn way_json(row: (i64, i32, String, DbJson, Vec<i64>)) -> Value {
+pub(crate) fn way_from_row(
+    row: (i64, i32, String, DbJson, Vec<i64>),
+) -> Result<Way, database::DatabaseError> {
     let (id, version, geometry_kind, tags, node_refs) = row;
-    serde_json::json!({"id": id, "version": version, "geometryKind": geometry_kind, "nodeRefs": node_refs, "tags": tags})
+    Ok(Way {
+        id,
+        version,
+        geometry_kind: parse_geometry_kind(geometry_kind)?,
+        node_refs,
+        tags: parse_tags(tags)?,
+    })
 }
 
-pub(crate) fn relation_json(row: (i64, i32, String, DbJson)) -> Value {
+pub(crate) fn relation_from_row(
+    row: (i64, i32, String, DbJson),
+) -> Result<Relation, database::DatabaseError> {
     let (id, version, relation_type, tags) = row;
-    serde_json::json!({"id": id, "version": version, "relationType": relation_type, "tags": tags})
+    Ok(Relation {
+        id,
+        version,
+        relation_type,
+        tags: parse_tags(tags)?,
+    })
 }
 
 macro_rules! state_helper {

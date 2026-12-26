@@ -5,6 +5,7 @@ edition.workspace = true
 default-run = "catlas-api"
 
 [dependencies]
+catlas-api-types = { workspace = true, features = ["openapi"] }
 diesel = { version = "2.3.0", features = ["postgres", "r2d2", "serde_json", "chrono"] }
 diesel_migrations = "2.3.0"
 diesel-tracing = { version = "0.4.0", features = ["postgres", "r2d2", "statement-fields"] }
@@ -35,4 +36,5 @@ tracing-opentelemetry = { version = "0.31.0" }
 tracing-subscriber = { version = "0.3.23", features = ["env-filter"] }
 
 [dev-dependencies]
+catlas-api-client.workspace = true
 poem = { version = "3.1.12", features = ["session", "test", "opentelemetry"] }

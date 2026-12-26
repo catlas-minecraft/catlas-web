@@ -1,5 +1,5 @@
 use super::{
-    Catlas,
+    Catlas, WorldEntry,
     ui::{Theme, col, label, row},
 };
 use gpui::{
@@ -16,7 +16,6 @@ use gpui_kit::{
         input::{Input, InputEvent, InputState},
     },
 };
-use serde_json::Value;
 
 pub(super) struct HomeState {
     pub(super) loading: bool,
@@ -600,28 +599,23 @@ impl Catlas {
 
     fn render_world_card(
         &self,
-        w: &Value,
+        w: &WorldEntry,
         featured_horizontal: bool,
         cx: &mut Context<Self>,
     ) -> Stateful<Div> {
         let t = self.theme();
-        let slug = w["slug"].as_str().unwrap_or_default().to_owned();
-        let name = w["name"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .unwrap_or(&slug)
-            .to_owned();
-        let has_tiles = w["configUrl"]
-            .as_str()
+        let slug = w.slug.clone();
+        let name = if w.name.is_empty() {
+            slug.clone()
+        } else {
+            w.name.clone()
+        };
+        let has_tiles = w
+            .config_url
+            .as_deref()
             .is_some_and(|u| !u.trim().is_empty());
-        let creator = w["createdBy"]["username"]
-            .as_str()
-            .filter(|s| !s.is_empty())
-            .map(str::to_owned);
-        let created_date = w["createdAt"]
-            .as_str()
-            .and_then(|s| s.get(..10))
-            .map(str::to_owned);
+        let creator = w.created_by.clone();
+        let created_date = w.created_date.clone();
 
         let seed = slug_hash(&slug);
         let pill_bg = if self.light { 0xffffffe6 } else { 0x191e24e6 };
@@ -773,19 +767,16 @@ impl Catlas {
         let query = self.home.search.read(cx).value().trim().to_lowercase();
         let show_search = self.worlds.len() >= 4 || !query.is_empty();
 
-        let filtered: Vec<&Value> = self
+        let filtered: Vec<&WorldEntry> = self
             .worlds
             .iter()
             .filter(|w| {
                 if query.is_empty() {
                     return true;
                 }
-                let slug = w["slug"].as_str().unwrap_or_default().to_lowercase();
-                let name = w["name"].as_str().unwrap_or_default().to_lowercase();
-                let creator = w["createdBy"]["username"]
-                    .as_str()
-                    .unwrap_or_default()
-                    .to_lowercase();
+                let slug = w.slug.to_lowercase();
+                let name = w.name.to_lowercase();
+                let creator = w.created_by.as_deref().unwrap_or_default().to_lowercase();
                 slug.contains(&query) || name.contains(&query) || creator.contains(&query)
             })
             .collect();

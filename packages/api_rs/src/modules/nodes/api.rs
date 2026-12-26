@@ -3,10 +3,10 @@ use crate::modules::NoContent;
 use crate::modules::common::models::IdRow;
 use crate::modules::common::queries::lock_owned_changeset;
 use crate::modules::common::queries::{
-    create_node_typed, delete_node_typed, lock_world_for_mutation, node_json, patch_node_typed,
+    create_node_typed, delete_node_typed, lock_world_for_mutation, node_from_row, patch_node_typed,
 };
 use crate::modules::common::support::{db_error, resolve_world, session_user};
-use crate::modules::common::types::{DeleteInput, IdVersion, NodeInput, NodePatch};
+use crate::modules::common::types::{DeleteInput, IdVersion, Node, NodeInput, NodePatch};
 use crate::modules::common::validation::{tag_value, validate_point, validate_tags};
 use crate::{
     database::{self, DatabasePool},
@@ -16,7 +16,6 @@ use crate::{
 use diesel::{Connection, ExpressionMethods, QueryDsl, RunQueryDsl};
 use poem::{Result, session::Session, web::Data};
 use poem_openapi::{OpenApi, param::Path, payload::Json};
-use serde_json::Value;
 
 #[OpenApi(prefix_path = "/", tag = CatlasTags::Entities)]
 impl NodesModule {
@@ -29,7 +28,7 @@ impl NodesModule {
         #[oai(name = "worldSlug")] Path(world_slug): Path<String>,
         Path(id): Path<i64>,
         Data(pool): Data<&DatabasePool>,
-    ) -> Result<Json<Value>> {
+    ) -> Result<Json<Node>> {
         let world_id = resolve_world(pool, world_slug).await?;
         let row = database::blocking(pool, move |c| {
             core::nodes::table
@@ -56,7 +55,8 @@ impl NodesModule {
         })
         .await
         .map_err(db_error)?;
-        Ok(Json(node_json(row)))
+        let node = node_from_row(row).map_err(db_error)?;
+        Ok(Json(node))
     }
 
     /// Nodeを作成する

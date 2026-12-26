@@ -1,75 +1,74 @@
 use super::*;
-use catlas_core::{UploadResult, Viewport};
-use reqwest::{Client, Method, Response};
+use catlas_api_client::{
+    ApiError, CatlasApiClient, ChangesetInput, ChangesetUploadDiffResult, ChangesetUploadRequest,
+    CreateSession, WorldInput,
+};
 use serde::de::DeserializeOwned;
 use std::time::Duration;
 
 thread_local! {
-    static CLIENT: Client = Client::new();
+    static CLIENT: CatlasApiClient =
+        CatlasApiClient::from_origin(page_url().origin()).expect("valid browser origin");
 }
 
-async fn request(method: Method, path: &str, body: Option<Value>) -> Result<Response, String> {
-    let url = format!("{}/api/{path}", page_url().origin());
-    let mut builder = CLIENT.with(|client| client.request(method, url));
-    if let Some(payload) = body {
-        builder = builder.json(&payload);
+fn client() -> CatlasApiClient {
+    CLIENT.with(Clone::clone)
+}
+
+fn format_public_error(error: ApiError) -> String {
+    if error.is_offline() {
+        "No saved map. Open a world while online, then retry.".into()
+    } else if let Some(status) = error.status() {
+        format!("HTTP {status}")
+    } else {
+        error.to_string()
     }
-    let response = builder
-        .send()
-        .await
-        .map_err(|e| format!("Network error: {e}"))?;
-    let status = response.status().as_u16();
-    if !response.status().is_success() {
-        if status == 502 && path.contains("/viewport?") {
-            return Err("World data API unavailable (502). Map tiles load separately.".into());
-        }
-        let text = response.text().await.unwrap_or_default();
-        return Err(format!(
-            "{status} {path}: {}",
-            text.chars().take(160).collect::<String>()
-        ));
-    }
-    Ok(response)
 }
 
-async fn json_request<T: DeserializeOwned>(
-    method: Method,
-    path: &str,
-    body: Option<Value>,
-) -> Result<T, String> {
-    request(method, path, body)
-        .await?
-        .json()
+async fn publish(
+    slug: String,
+    comment: String,
+    payload: ChangesetUploadRequest,
+) -> Result<ChangesetUploadDiffResult, String> {
+    let api = client();
+    if api
+        .session()
         .await
-        .map_err(|e| format!("{path}: {e}"))
-}
-
-async fn get(path: &str) -> Result<Value, String> {
-    json_request(Method::GET, path, None).await
-}
-async fn publish(slug: String, comment: String, payload: Value) -> Result<UploadResult, String> {
-    if get("auth/session").await?["user"].is_null() {
+        .map_err(|e| e.to_string())?
+        .user
+        .is_null()
+    {
         return Err("Sign in before publishing.".into());
     }
-    let collection = format!("worlds/{slug}/changesets");
-    let created: Value =
-        json_request(Method::POST, &collection, Some(json!({"comment":comment}))).await?;
-    let id = created["id"].as_i64().ok_or("Missing changeset ID")?;
-    let path = format!("{collection}/{id}");
+    let created = api
+        .create_changeset(
+            &slug,
+            &ChangesetInput {
+                comment: Some(comment),
+            },
+        )
+        .await
+        .map_err(|e| e.to_string())?;
+    let id = created.id;
     let result = async {
-        let diff: UploadResult =
-            json_request(Method::POST, &format!("{path}/upload"), Some(payload)).await?;
-        request(Method::POST, &format!("{path}/publish"), None).await?;
+        let diff = api
+            .upload_changeset(&slug, id, &payload)
+            .await
+            .map_err(|e| e.to_string())?;
+        api.publish_changeset(&slug, id)
+            .await
+            .map_err(|e| e.to_string())?;
         Ok(diff)
     }
     .await;
     if result.is_err() {
-        let _ = request(Method::POST, &format!("{path}/abandon"), None).await;
+        let _ = api.abandon_changeset(&slug, id).await;
     }
     result
 }
+
 impl Catlas {
-    fn set_user(&mut self, user: Option<SessionUser>, cx: &mut Context<Self>) {
+    fn set_user(&mut self, user: Option<User>, cx: &mut Context<Self>) {
         let changed = self.user.as_ref().map(|u| u.id) != user.as_ref().map(|u| u.id);
         self.user = user;
         if !changed {
@@ -119,47 +118,49 @@ impl Catlas {
         }
         if !self.offline {
             cx.spawn(async move |this, cx| {
-                let config = get("auth/config").await.unwrap_or_default();
-                let session = get("auth/session").await.unwrap_or_default();
+                let api = client();
+                let config = api.auth_config().await.unwrap_or_default();
+                let session = api.session().await.ok();
                 let _ = this.update(cx, |s, cx| {
                     if s.offline {
                         return;
                     }
-                    let user = &session["user"];
-                    s.set_user(
-                        user["id"]
-                            .as_i64()
-                            .zip(user["username"].as_str())
-                            .map(|(id, name)| SessionUser {
-                                id,
-                                name: name.to_owned(),
-                            }),
-                        cx,
-                    );
-                    s.oidc = config["oidcEnabled"] == true;
-                    s.developer = config["developerAuthEnabled"] == true;
+                    s.set_user(session.and_then(|info| info.user.into_inner()), cx);
+                    s.oidc = config.oidc_enabled;
+                    s.developer = config.developer_auth_enabled;
                     cx.notify()
                 });
             })
             .detach();
         }
         cx.spawn(async move |this, cx| {
-            let path = if slug.is_empty() {
-                "/api/worlds".into()
+            let api = client();
+            let response: Result<(Vec<WorldEntry>, bool), String> = if slug.is_empty() {
+                api.list_worlds_public()
+                    .await
+                    .map(|res| {
+                        (
+                            res.data.into_iter().map(WorldEntry::from).collect(),
+                            res.offline,
+                        )
+                    })
+                    .map_err(format_public_error)
             } else {
-                format!("/api/worlds/{slug}")
+                api.get_world_public(&slug)
+                    .await
+                    .map(|res| (vec![WorldEntry::from(res.data)], res.offline))
+                    .map_err(format_public_error)
             };
-            let response = public_json::<Value>(&path, None).await;
             let _ = this.update(cx, |s, cx| {
                 s.home.loading = false;
                 match response {
-                    Ok((data, _, offline)) => {
+                    Ok((worlds, offline)) => {
                         if offline {
                             s.enter_offline(cx);
                         }
-                        s.worlds = data.as_array().cloned().unwrap_or_else(|| vec![data]);
+                        s.worlds = worlds;
                         if !slug.is_empty() {
-                            if s.worlds.first().is_some_and(|w| w["configUrl"].is_null()) {
+                            if s.worlds.first().is_some_and(|w| w.config_url.is_none()) {
                                 view_url::clear(Some(&slug));
                                 s.resuming = false;
                                 s.remember_view(cx);
@@ -174,6 +175,7 @@ impl Catlas {
         })
         .detach()
     }
+
     pub fn viewport(&mut self, cx: &mut Context<Self>) {
         if self.offline
             || self.standalone
@@ -186,15 +188,18 @@ impl Catlas {
         self.request_id += 1;
         self.pending_viewport = None;
         let id = self.request_id;
-        let [x, z, a, b] = self.camera.bbox();
-        let url = format!(
-            "worlds/{}/viewport?bbox={x},{z},{a},{b}&includeRelations=false",
-            self.slug
-        );
+        let bbox = self.camera.bbox();
+        let slug = self.slug.clone();
         let delay = cx.background_executor().timer(Duration::from_millis(140));
         self.load = Some(cx.spawn(async move |this, cx| {
             delay.await;
-            let data = json_request::<Viewport>(Method::GET, &url, None).await;
+            let data = client().viewport(&slug, bbox, false).await.map_err(|err| {
+                if err.status() == Some(502) {
+                    "World data API unavailable (502). Map tiles load separately.".into()
+                } else {
+                    err.to_string()
+                }
+            });
             let _ = this.update(cx, |s, cx| {
                 if id != s.request_id || s.busy {
                     return;
@@ -213,21 +218,23 @@ impl Catlas {
             });
         }));
     }
+
     pub fn changesets(&mut self, cx: &mut Context<Self>) {
         self.panel = Panel::History;
-        let path = format!("worlds/{}/changesets", self.slug);
+        let slug = self.slug.clone();
         cx.spawn(async move |this, cx| {
-            let data = get(&path).await;
+            let data = client().list_changesets(&slug).await;
             let _ = this.update(cx, |s, cx| {
                 match data {
-                    Ok(list) => s.history = list.as_array().cloned().unwrap_or_default(),
-                    Err(e) => s.status = e,
+                    Ok(list) => s.history = list,
+                    Err(e) => s.status = e.to_string(),
                 }
                 cx.notify()
             });
         })
         .detach()
     }
+
     pub fn stash(&mut self) -> bool {
         if self.standalone || self.slug.is_empty() {
             return true;
@@ -248,16 +255,20 @@ impl Catlas {
         }
         ok
     }
+
     pub fn navigate(&mut self, url: &str) {
         if self.stash() {
             let _ = browser().location().assign(url);
         }
     }
+
     pub fn login(&mut self) {
         let path = browser().location().pathname().unwrap_or_default();
-        let target = js_sys::encode_uri_component(&format!("{path}{}", page_url().hash()));
-        self.navigate(&format!("/api/auth/oidc/login?returnTo={target}"))
+        let target = format!("{path}{}", page_url().hash());
+        let url = client().oidc_login_url(Some(&target));
+        self.navigate(&url)
     }
+
     pub fn session(&mut self, dev_user: Option<String>, cx: &mut Context<Self>) {
         let logout = dev_user.is_none();
         if logout && !self.slug.is_empty() {
@@ -268,24 +279,27 @@ impl Catlas {
         }
         self.busy = true;
         cx.spawn(async move |this, cx| {
-            let result = request(
-                if logout { Method::DELETE } else { Method::POST },
-                "auth/session",
-                dev_user.map(|id| json!({"userId":id})),
-            )
-            .await;
+            let api = client();
+            let result = match dev_user {
+                Some(user_id) => api
+                    .create_dev_session(&CreateSession { user_id })
+                    .await
+                    .map(|_| ()),
+                None => api.delete_session().await,
+            };
             let _ = this.update(cx, |s, cx| {
                 s.busy = false;
                 match result {
-                    Ok(_) if logout => s.set_user(None, cx),
-                    Ok(_) => s.refresh(cx),
-                    Err(e) => s.status = e,
+                    Ok(()) if logout => s.set_user(None, cx),
+                    Ok(()) => s.refresh(cx),
+                    Err(e) => s.status = e.to_string(),
                 }
                 cx.notify()
             });
         })
         .detach()
     }
+
     pub fn create(&mut self, name: String, slug: String, tiles: String, cx: &mut Context<Self>) {
         if !(1..=128).contains(&name.chars().count()) {
             self.status = "Enter a world name of 1–128 characters.".into();
@@ -296,39 +310,40 @@ impl Catlas {
                 "Use 1–64 lowercase letters or digits, separated by single hyphens.".into();
             return;
         }
-        let mut body = json!({"name":name,"slug":slug});
+        let config_url = tiles.trim().to_owned();
+        let valid_path = config_url.starts_with('/') && !config_url.starts_with("//");
+        let valid_http = web_sys::Url::new(&config_url).is_ok_and(|u| {
+            matches!(u.protocol().as_str(), "http:" | "https:") && !u.host().is_empty()
+        });
+        if !(valid_path || valid_http)
+            || tiles.len() > 2048
+            || config_url.contains(['{', '}', '\\'])
+            || config_url.contains(char::is_whitespace)
         {
-            let url = tiles.trim().to_owned();
-            let valid_path = url.starts_with('/') && !url.starts_with("//");
-            let valid_http = web_sys::Url::new(&url).is_ok_and(|u| {
-                matches!(u.protocol().as_str(), "http:" | "https:") && !u.host().is_empty()
-            });
-            if !(valid_path || valid_http)
-                || tiles.len() > 2048
-                || url.contains(['{', '}', '\\'])
-                || url.contains(char::is_whitespace)
-            {
-                self.status =
-                    "Enter an HTTP(S) URL or a path starting with / (max 2048 bytes).".into();
-                return;
-            }
-            body["configUrl"] = json!(url);
+            self.status = "Enter an HTTP(S) URL or a path starting with / (max 2048 bytes).".into();
+            return;
         }
+        let input = WorldInput {
+            name,
+            slug: slug.clone(),
+            config_url,
+        };
         self.status.clear();
         self.busy = true;
         cx.spawn(async move |this, cx| {
-            let result = request(Method::POST, "worlds", Some(body)).await;
+            let result = client().create_world(&input).await;
             let _ = this.update(cx, |s, cx| {
                 s.busy = false;
                 match result {
                     Ok(_) => s.navigate(&format!("/worlds/{slug}")),
-                    Err(e) => s.status = e,
+                    Err(e) => s.status = e.to_string(),
                 }
                 cx.notify()
             });
         })
         .detach()
     }
+
     pub fn save(&mut self, comment: String, cx: &mut Context<Self>) {
         if self.busy
             || !self.editor.dirty()
@@ -343,7 +358,7 @@ impl Catlas {
         self.review.publish_error = None;
         self.status = "Publishing…".into();
         let slug = self.slug.clone();
-        let payload = self.editor.payload();
+        let payload = self.editor.upload_request();
         cx.spawn(async move |this, cx| {
             let result = publish(slug, comment, payload).await;
             let _ = this.update(cx, |s, cx| {

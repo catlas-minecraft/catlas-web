@@ -1,5 +1,16 @@
 use super::*;
+use serde::Deserialize;
 use std::collections::HashSet;
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct StandaloneWorld {
+    slug: String,
+    #[serde(default)]
+    name: String,
+    #[serde(default)]
+    config_url: String,
+}
 
 pub fn enabled() -> bool {
     js_sys::Reflect::get(&browser(), &"catlasStandalone".into())
@@ -8,28 +19,34 @@ pub fn enabled() -> bool {
         .unwrap_or(false)
 }
 
-async fn worlds() -> Result<(Vec<Value>, bool), String> {
-    let (mut list, base, offline) = api::public_json::<Vec<Value>>("./worlds.json", None).await?;
+async fn worlds() -> Result<(Vec<WorldEntry>, bool), String> {
+    let (raw_list, base, offline) =
+        api::public_json::<Vec<StandaloneWorld>>("./worlds.json", None).await?;
     let mut seen = HashSet::new();
-    for world in &mut list {
-        let slug = world["slug"]
-            .as_str()
-            .filter(|s| slug_ok(s))
-            .ok_or_else(|| "Invalid slug".to_owned())?;
-        if !seen.insert(slug.to_owned()) {
-            return Err(format!("Duplicate slug {slug}"));
+    let mut list = Vec::with_capacity(raw_list.len());
+    for world in raw_list {
+        if !slug_ok(&world.slug) {
+            return Err("Invalid slug".to_owned());
         }
-        let path = world["configUrl"]
-            .as_str()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .ok_or_else(|| format!("Missing configUrl for {slug}"))?;
+        if !seen.insert(world.slug.clone()) {
+            return Err(format!("Duplicate slug {}", world.slug));
+        }
+        let path = world.config_url.trim();
+        if path.is_empty() {
+            return Err(format!("Missing configUrl for {}", world.slug));
+        }
         let url =
             web_sys::Url::new_with_base(path, &base).map_err(|_| "Invalid configUrl".to_owned())?;
         if !matches!(url.protocol().as_str(), "http:" | "https:") {
             return Err("Invalid configUrl protocol".into());
         }
-        world["configUrl"] = Value::String(url.href());
+        list.push(WorldEntry {
+            slug: world.slug,
+            name: world.name,
+            config_url: Some(url.href()),
+            created_by: None,
+            created_date: None,
+        });
     }
     Ok((list, offline))
 }
@@ -57,7 +74,7 @@ impl Catlas {
                         }
                         if s.slug.is_empty() {
                             s.worlds = list;
-                        } else if let Some(world) = list.into_iter().find(|w| w["slug"] == s.slug) {
+                        } else if let Some(world) = list.into_iter().find(|w| w.slug == s.slug) {
                             s.worlds = vec![world];
                             s.fetch_layer(true, cx);
                         } else {

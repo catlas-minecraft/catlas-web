@@ -9,6 +9,7 @@ use gpui_kit::{
         switch::Switch,
     },
 };
+use serde_json::{Value, json};
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 #[serde(default)]

@@ -195,7 +195,7 @@ impl Catlas {
                 })),
         );
         if let Some(user) = &self.user {
-            let name = user.name.clone();
+            let name = user.username.clone();
             let busy = self.busy;
             let entity = cx.entity().downgrade();
             controls = controls.child(
@@ -413,7 +413,7 @@ impl Catlas {
         let world_title = self
             .worlds
             .first()
-            .and_then(|w| w["name"].as_str())
+            .map(|w| w.name.as_str())
             .filter(|s| !s.is_empty())
             .unwrap_or(&self.slug)
             .to_owned();
@@ -651,7 +651,7 @@ impl Catlas {
                         Panel::History => {
                             let mut list = col().child("Changesets");
                             for h in &self.history {
-                                let comment = h["comment"].as_str().unwrap_or_default().trim();
+                                let comment = h.comment.as_deref().unwrap_or_default().trim();
                                 let mut item =
                                     col().gap_1().p_3().rounded_md().bg(rgb(t.control)).child(
                                         row()
@@ -661,15 +661,9 @@ impl Catlas {
                                                     .text_xs()
                                                     .font_weight(gpui::FontWeight::SEMIBOLD)
                                                     .text_color(rgb(t.muted))
-                                                    .child(format!("#{}", h["id"])),
+                                                    .child(format!("#{}", h.id)),
                                             )
-                                            .child(label(
-                                                t,
-                                                h["createdAt"]
-                                                    .as_str()
-                                                    .unwrap_or_default()
-                                                    .to_owned(),
-                                            )),
+                                            .child(label(t, h.created_at.to_rfc3339())),
                                     );
                                 if !comment.is_empty() {
                                     item = item.child(

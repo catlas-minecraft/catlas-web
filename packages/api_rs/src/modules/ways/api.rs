@@ -3,10 +3,10 @@ use crate::modules::NoContent;
 use crate::modules::common::models::IdRow;
 use crate::modules::common::queries::lock_owned_changeset;
 use crate::modules::common::queries::{
-    create_way_typed, delete_way_typed, lock_world_for_mutation, patch_way_typed, way_json,
+    create_way_typed, delete_way_typed, lock_world_for_mutation, patch_way_typed, way_from_row,
 };
 use crate::modules::common::support::{db_error, resolve_world, session_user};
-use crate::modules::common::types::{DeleteInput, IdVersion, WayInput, WayPatch};
+use crate::modules::common::types::{DeleteInput, IdVersion, Way, WayInput, WayPatch};
 use crate::modules::common::validation::{validate_tags, validate_way};
 use crate::{
     database::{self, DatabasePool},
@@ -16,7 +16,6 @@ use crate::{
 use diesel::{Connection, ExpressionMethods, QueryDsl, RunQueryDsl};
 use poem::{Result, session::Session, web::Data};
 use poem_openapi::{OpenApi, param::Path, payload::Json};
-use serde_json::Value;
 
 #[OpenApi(prefix_path = "/", tag = CatlasTags::Entities)]
 impl WaysModule {
@@ -29,7 +28,7 @@ impl WaysModule {
         #[oai(name = "worldSlug")] Path(world_slug): Path<String>,
         Path(id): Path<i64>,
         Data(pool): Data<&DatabasePool>,
-    ) -> Result<Json<Value>> {
+    ) -> Result<Json<Way>> {
         let world_id = resolve_world(pool, world_slug).await?;
         let row = database::blocking(pool, move |c| {
             let way = core::ways::table
@@ -53,7 +52,8 @@ impl WaysModule {
         })
         .await
         .map_err(db_error)?;
-        Ok(Json(way_json(row)))
+        let way = way_from_row(row).map_err(db_error)?;
+        Ok(Json(way))
     }
 
     /// Wayを作成する
