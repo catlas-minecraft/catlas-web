@@ -790,10 +790,6 @@ impl Render for Catlas {
                 )
         } else if let Some(form) = &self.world_form {
             self.render_world_form(form, window.viewport_size().width.into(), cx)
-        } else if self.sample {
-            div()
-                .size_full()
-                .child(self.map_surface(div().size_full(), cx))
         } else if self.slug.is_empty() {
             self.render_home(window.viewport_size().width.into(), cx)
         } else {
@@ -834,7 +830,7 @@ impl Render for Catlas {
                     }
                     return;
                 }
-                if s.slug.is_empty() || s.sample {
+                if s.slug.is_empty() {
                     return;
                 }
                 let key = &e.keystroke.key;

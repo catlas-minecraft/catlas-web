@@ -30,7 +30,7 @@ vp install
 
 ### 表示設定
 
-テーマとタイルグリッドの表示設定は、変更時にブラウザの `localStorage` に自動保存されます。同じオリジンの全ワールドと `/sample` で共通です。初期値はダークテーマ、グリッド非表示です。保存が制限されている場合も、開いている画面では設定を変更できます。
+テーマとタイルグリッドの表示設定は、変更時にブラウザの `localStorage` に自動保存されます。同じオリジンの全ワールドで共通です。初期値はダークテーマ、グリッド非表示です。保存が制限されている場合も、開いている画面では設定を変更できます。
 
 ### タイルキャッシュ
 
@@ -42,19 +42,8 @@ Vite は `web/tile-worker.ts?worker&url` を通じてモジュール形式の Se
 
 左バー下の歯車（Settings）の Cache ページで画像と 404 の件数を確認し、現在の地図または全地図のタイルを削除できます。削除後の表示は移動・ズームまたは Reload まで維持されます。
 
-### ローカルのタイル
+### ワールドを開く
 
-開発サーバーは既定で `packages/gpui/target/tiles/world` を配信します。隣の catlas にある survivalworld から生成する例です。初回は、全リージョンを含むディレクトリから生成してください。
-
-```sh
-cargo run --release --manifest-path ../catlas/Cargo.toml -p catlas -- render \
-  ../catlas/assets/survivalworld/region --min-zoom 8 --out packages/gpui/target/tiles/world
-vp run gpui:dev
-```
-
-既存の出力を使う場合は `CATLAS_TILE_DIR` を指定します。部分的な出力ではズーム階層が揃っていても地図に穴が残ります。例えば X が -512 から -1、Z が 0 から 511 の範囲には `17/-1/0.png` が必要です。縮小時の `16/-1/0.png` では右上の区画に対応します。
-
-- `/sample` は地図だけのサンプルです。API なしでマーカーのドラッグ、線、面、タイルの表示を試せます。
 - `/` でワールドを選択・作成します。別ターミナルで PostGIS を用意し、既存の設定で `cargo run -p catlas-api` を起動してください。
 - `/worlds/world` は slug が world の編集画面です。API が停止中でも地図上でローカル編集できます。
 - Rust を変更したら開発サーバーを再起動して Wasm を再生成します。生成した JS と Wasm は必ず同じビルドの組で配信します。
@@ -62,6 +51,8 @@ vp run gpui:dev
 ### ワールドの作成
 
 サインイン後、一覧の「Create world」で名前とスラッグを入力します。スラッグを空欄にすると、名前を小文字に変換して空白をハイフンに置き換えます。日本語の名前には英小文字と数字、区切りのハイフンでスラッグを指定してください。
+
+開発サーバーはタイルを配信・転送しません。開発時は別途配信した world.json の URL を使います。
 
 「Config URL」には `/tiles/my-world/world.json` のようなパスか HTTP(S) URL を指定します。既存 world には自動設定されません。移行前に旧 URL を控え、移行後に作成者が `PATCH /api/worlds/{worldSlug}` で `{"configUrl":"/tiles/my-world/world.json"}` を登録してください。未設定なら背景なしで編集できます。
 
@@ -77,14 +68,9 @@ CLI と Paper が出力する設定の例です。
 
 `vp run gpui:build` が出力する `packages/gpui/dist` を HTTPS で配信し、Wasm の MIME タイプを `application/wasm` にします。アプリの各ルートは index.html にフォールバックし、`/api` と `/tiles` は各サービスに転送します。ブラウザは WebGPU を優先し WebGL2 にフォールバックします。URL 末尾の `?webgl` で WebGL2 を指定できます。GPUI の WebPlatform をシングルスレッドで初期化し、ブラウザの日本語フォントを併用します。
 
-| 環境変数             | 既定値と用途                                                                        |
-| -------------------- | ----------------------------------------------------------------------------------- |
-| CATLAS_API_ORIGIN    | 開発用の API 転送先。既定は http://127.0.0.1:3000                                   |
-| CATLAS_TILE_ORIGIN   | 開発用のタイル転送先。/tiles 以下のパスをそのまま転送                               |
-| CATLAS_TILE_DIR      | 開発用のローカル PNG ディレクトリ。直下に 17、16 などのズームディレクトリがあるもの |
-| CATLAS_TILE_WORLD    | ローカル PNG に割り当てる slug。既定は world                                        |
-| CATLAS_TILE_TEMPLATE | サンプル用のテンプレート。既定は `/tiles/{worldSlug}/{z}/{x}/{y}.png`               |
-| CATLAS_MIN_ZOOM      | サンプル用の最小ズーム。0〜17、既定は 8。z16 と z17 のみの出力なら 16 を指定        |
+| 環境変数          | 既定値と用途                                      |
+| ----------------- | ------------------------------------------------- |
+| CATLAS_API_ORIGIN | 開発用の API 転送先。既定は http://127.0.0.1:3000 |
 
 ワールドの X が右、Z が下です。タイル URL の z はズーム、y はワールド Z 方向の符号付きインデックスです。各画像は 512px 四方で、z17 では 1 ブロックが 1 論理ピクセルです。z22 までの拡大は z17 の画像を使います。404 は透明として扱います。別オリジンから直接画像を読む場合はタイル側で CORS を許可してください。
 
@@ -105,7 +91,7 @@ CLI と Paper が出力する設定の例です。
 
 - `catlas-core` は描画に依存しないグラフ、履歴、検証と API データ変換です。フィーチャーは `packages/gpui/crates/catlas-core/features.json` をコンパイル時に読み込みます。
 - `catlas-map` は独立した平面地図ライブラリです。計算と空間検索はホスト上でも利用でき、GPUI の Map ウィジェットと PNG 読み込みは wasm32 用です。ネイティブ用の描画バックエンドは含みません。
-- `catlas-app` はブラウザ画面、API と認証を担当します。[サンプル](crates/catlas-app/src/sample.rs) は catlas-map と GPUI だけで図形を配置し、ドラッグに応答します。
+- `catlas-app` はブラウザ画面、API と認証を担当します。
 
 ```rust
 use catlas_map::{LayerGroup, Map, Marker, Point, Projection, TileLayer};

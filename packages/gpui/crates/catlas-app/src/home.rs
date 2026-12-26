@@ -1134,7 +1134,7 @@ impl Catlas {
                                 } else if self.user.is_some() {
                                     "Create your first world to start mapping features."
                                 } else {
-                                    "Sign in to create a world, or explore the sample map below."
+                                    "Sign in to create a world."
                                 },
                             )),
                     )
@@ -1210,110 +1210,6 @@ impl Catlas {
                 grid = grid.child(r);
             }
             content = content.child(grid);
-        }
-
-        // Sample map sandbox showcase card
-        let sample_badge_bg = if self.light { 0x08776114 } else { 0x6ee5ba16 };
-        let sample_badge_border = if self.light { 0x08776134 } else { 0x6ee5ba34 };
-        let sample_hover = if self.light { 0xf9fcfd } else { 0x1f262e };
-
-        let sample_card = div()
-            .id("sample-map-card")
-            .mt_2()
-            .p_5()
-            .rounded_2xl()
-            .bg(rgb(t.panel))
-            .border_1()
-            .border_color(rgb(t.line))
-            .shadow(card_shadow(self.light))
-            .flex()
-            .flex_wrap()
-            .items_center()
-            .justify_between()
-            .gap_4()
-            .cursor_pointer()
-            .hover(move |d| d.border_color(rgb(t.accent)).bg(rgb(sample_hover)))
-            .on_click(cx.listener(|s, _, _, _| {
-                if !s.busy {
-                    s.navigate("/sample");
-                }
-            }))
-            .child(
-                row()
-                    .gap_4()
-                    .flex_1()
-                    .min_w(px(220.))
-                    .child(
-                        div()
-                            .w(px(48.))
-                            .h(px(48.))
-                            .flex_none()
-                            .rounded_xl()
-                            .bg(rgba(sample_badge_bg))
-                            .border_1()
-                            .border_color(rgba(sample_badge_border))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_xl()
-                            .text_color(rgb(t.accent))
-                            .child(I::Compass),
-                    )
-                    .child(
-                        col()
-                            .gap_1()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                row()
-                                    .gap_2()
-                                    .child(
-                                        div()
-                                            .text_base()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(t.text))
-                                            .child("Sample map"),
-                                    )
-                                    .child(
-                                        div()
-                                            .px_2()
-                                            .py_0p5()
-                                            .rounded_full()
-                                            .bg(rgb(t.control))
-                                            .border_1()
-                                            .border_color(rgb(t.line))
-                                            .text_xs()
-                                            .text_color(rgb(t.muted))
-                                            .child("Sandbox"),
-                                    ),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(t.muted))
-                                    .child("Pan, zoom, and try map interactions in your browser without signing in."),
-                            ),
-                    ),
-            )
-            .child(
-                Button::new("Explore")
-                    .icon(I::Compass)
-                    .label("Open sample")
-                    .h(px(36.))
-                    .px_3p5()
-                    .ghost()
-                    .bg(rgb(t.control))
-                    .border_1()
-                    .border_color(rgb(t.line))
-                    .on_click(cx.listener(|s, _, _, _| {
-                        if !s.busy {
-                            s.navigate("/sample");
-                        }
-                    })),
-            );
-
-        if !self.standalone {
-            content = content.child(sample_card);
         }
 
         col()

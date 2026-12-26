@@ -122,7 +122,20 @@ export async function checkTiles(browser: Browser, origin: string, png: Buffer) 
     await context.route("**/tiles/**", (route) =>
       route.fulfill({ body: png, contentType: "image/png" }),
     );
-    await page.goto(origin + "/sample");
+    await context.route("**/api/worlds/world", (route) =>
+      route.fulfill({
+        json: { id: 1, slug: "world", name: "World", configUrl: "/tiles/world/world.json" },
+      }),
+    );
+    await context.route("**/tiles/world/world.json", (route) =>
+      route.fulfill({
+        json: {
+          version: 1,
+          tiles: { path: "{z}/{x}/{y}.png", size: 512, minZoom: 8, maxZoom: 17 },
+        },
+      }),
+    );
+    await page.goto(origin + "/worlds/world");
     await page.waitForFunction(async () => {
       const names = await caches.keys();
       return names.length === 3 && (await (await caches.open(names[2])).keys()).length > 0;

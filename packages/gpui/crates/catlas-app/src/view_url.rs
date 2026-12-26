@@ -44,7 +44,7 @@ fn decimal(n: f64) -> String {
 
 impl Catlas {
     pub fn sync_view_url(&mut self, cx: &mut Context<Self>) {
-        if self.slug.is_empty() || self.sample {
+        if self.slug.is_empty() {
             return;
         }
         let camera = self.camera;

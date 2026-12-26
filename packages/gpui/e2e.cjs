@@ -231,6 +231,19 @@ async function exercise(browser, backend, origin) {
     await rightClick(335, 215);
     await click(420, 257);
     assert.equal(await page.evaluate(() => window.copied), "-267.0, -154.0");
+    await page.evaluate(() => {
+      const write = navigator.clipboard.writeText.bind(navigator.clipboard);
+      navigator.clipboard.writeText = async () => {
+        navigator.clipboard.writeText = write;
+        window.denied = true;
+        throw new DOMException("Denied", "NotAllowedError");
+      };
+    });
+    await rightClick(335, 215);
+    await click(420, 285);
+    await wait(() => page.evaluate(() => window.denied));
+    await capture("copy-denied");
+    assert.equal(await page.evaluate(() => window.copied), "-267.0, -154.0");
     const signIn = async () => {
       const viewport = page.waitForRequest("**/worlds/world/viewport?**");
       await page.mouse.click(1112, 26);
@@ -470,31 +483,6 @@ async function exercise(browser, backend, origin) {
       await click(813, 310);
       await page.keyboard.press("Escape");
       await expectMap([5, 5, "light"]);
-      const previous = tiles.length;
-      const calls = requests.length;
-      await page.goto(origin + "/sample");
-      await wait(() => tiles.slice(previous).includes("/tiles/world/17/0/0.png"));
-      await frame();
-      await rightClick(590, 375);
-      await click(650, 445);
-      assert.equal(await page.evaluate(() => window.copied), origin + "/tiles/world/17/0/0.png");
-      await page.evaluate(() => {
-        navigator.clipboard.writeText = async () => {
-          throw new DOMException("Denied", "NotAllowedError");
-        };
-      });
-      await rightClick(590, 375);
-      await click(650, 417);
-      await capture("copy-denied");
-      assert.equal(await page.evaluate(() => window.copied), origin + "/tiles/world/17/0/0.png");
-      await page.mouse.move(580, 365);
-      await page.mouse.down();
-      await page.mouse.move(680, 400, { steps: 5 });
-      await page.mouse.up();
-      await frame();
-      assert.equal(requests.length, calls);
-      await capture("sample");
-      assert.equal(new URL(page.url()).hash, "");
     }
     const previousUrl = page.url();
     const worldUrl = origin + "/worlds/world" + backend;

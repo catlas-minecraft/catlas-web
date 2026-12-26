@@ -6,7 +6,6 @@ mod home;
 mod input;
 mod inspector;
 mod review;
-mod sample;
 mod settings;
 mod standalone;
 mod ui;
@@ -34,21 +33,6 @@ fn browser_locale() -> String {
 }
 fn page_url() -> web_sys::Url {
     web_sys::Url::new(&browser().location().href().unwrap()).unwrap()
-}
-fn demo_layer(slug: &str) -> TileLayer {
-    let template =
-        option_env!("CATLAS_TILE_TEMPLATE").unwrap_or("/tiles/{worldSlug}/{z}/{x}/{y}.png");
-    let min = if !template.contains("{z}") {
-        17
-    } else {
-        option_env!("CATLAS_MIN_ZOOM")
-            .and_then(|s| s.parse::<u8>().ok())
-            .filter(|z| *z <= 17)
-            .unwrap_or(8)
-    };
-    TileLayer::new(template.replace("{worldSlug}", slug))
-        .native_zoom_range(min..=17)
-        .tile_size(512)
 }
 #[derive(Clone, Copy)]
 enum Target {
@@ -98,7 +82,6 @@ struct Catlas {
     show_sidebar: Option<bool>,
     resizing: bool,
     standalone: bool,
-    sample: bool,
     load: Option<gpui::Task<()>>,
     url_update: Option<gpui::Task<()>>,
     pending_viewport: Option<catlas_core::Viewport>,
@@ -134,11 +117,6 @@ impl Catlas {
     fn fetch_layer(&mut self, reload: bool, cx: &mut Context<Self>) {
         self.config_generation += 1;
         let generation = self.config_generation;
-        if self.sample {
-            let layer = demo_layer(&self.slug);
-            self.apply_layer(layer, reload, cx);
-            return;
-        }
         if !reload {
             self.map.update(cx, |m, cx| m.clear_tile_layer(cx));
             if self.settings.open && self.settings.page == settings::SettingsPage::Cache {
@@ -176,11 +154,8 @@ impl Catlas {
         let location = browser().location();
         let path = location.pathname().unwrap_or_default();
         let standalone = standalone::enabled();
-        let sample = !standalone && path == "/sample";
         let slug = if standalone {
             page_url().search_params().get("world").unwrap_or_default()
-        } else if sample {
-            "world".into()
         } else {
             path.strip_prefix("/worlds/")
                 .filter(|s| slug_ok(s))
@@ -188,33 +163,23 @@ impl Catlas {
                 .to_owned()
         };
         let projection = Projection::cartesian(17.);
-        let tiles = if sample {
-            demo_layer(&slug)
-        } else {
-            TileLayer::new("").native_zoom_range(8..=17).tile_size(512)
-        };
+        let tiles = TileLayer::new("").native_zoom_range(8..=17).tile_size(512);
         let map = cx.new(|_| {
             let map = Map::new(tiles, projection);
-            if sample || slug.is_empty() {
+            if slug.is_empty() {
                 return map;
             }
             let (center, zoom) = view_url::read();
             // World configs can lower the minimum zoom below the placeholder's 8.
             map.zoom_range(0.0..=22.0).center(center).zoom(zoom)
         });
-        if !sample && !slug.is_empty() {
+        if !slug.is_empty() {
             view_url::listen(cx);
         }
         map.update(cx, |m, cx| m.set_debug_grid(preferences.debug_grid, cx));
-        if !sample {
-            map.update(cx, |m, cx| m.clear_tile_layer(cx));
-        }
-        if sample {
-            map.update(cx, sample::attach)
-        } else {
-            cx.subscribe(&map, |this, _, ev, cx| this.handle_map(*ev, cx))
-                .detach();
-        }
+        map.update(cx, |m, cx| m.clear_tile_layer(cx));
+        cx.subscribe(&map, |this, _, ev, cx| this.handle_map(*ev, cx))
+            .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut app = Self {
@@ -249,16 +214,13 @@ impl Catlas {
             show_sidebar: None,
             resizing: false,
             standalone,
-            sample,
             load: None,
             url_update: None,
             pending_viewport: None,
             copy_notice: None,
         };
-        if !sample {
-            app.refresh(cx);
-            app.layers(cx)
-        }
+        app.refresh(cx);
+        app.layers(cx);
         app
     }
 }

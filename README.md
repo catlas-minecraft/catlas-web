@@ -12,7 +12,7 @@ vp install
 vp run gpui:dev
 ```
 
-開発サーバーの URL に `/sample` を付けて開くと、API を起動せずに地図を試せます。
+別ターミナルで API を起動し、開発サーバーのトップページからワールドを開きます。
 Rust の変更を反映するには開発サーバーを再起動してください。
 
 デバッグビルドは `vp run gpui:debug`、本番ビルドは `vp run gpui:build` です。
