@@ -1,0 +1,76 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01MARG7MQ2CZR2P52QBM1P1JFZ",
+  "session_id": "01a2b0fd-60ca-7351-bfde-e5fb37259965",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-26T06:22:28.243682Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    ".github/workflows/check.yml",
+    "package.json",
+    "packages/gpui/README.md",
+    "packages/gpui/about.toml",
+    "packages/gpui/build.sh",
+    "packages/gpui/e2e.cjs",
+    "packages/gpui/e2e/editor.cjs",
+    "packages/gpui/e2e/standalone.cjs",
+    "packages/gpui/e2e/tile-cache.ts",
+    "packages/gpui/license-source.mjs",
+    "packages/gpui/license-source.test.mjs",
+    "packages/gpui/licenses.html",
+    "packages/gpui/licenses.mjs",
+    "packages/gpui/licenses.test.mjs",
+    "packages/gpui/scripts/build.sh",
+    "packages/gpui/scripts/licenses/about.toml",
+    "packages/gpui/scripts/licenses/license-source.mjs",
+    "packages/gpui/scripts/licenses/license-source.test.mjs",
+    "packages/gpui/scripts/licenses/licenses.html",
+    "packages/gpui/scripts/licenses/licenses.mjs",
+    "packages/gpui/scripts/licenses/licenses.test.mjs",
+    "packages/gpui/scripts/standalone-build.test.ts",
+    "packages/gpui/scripts/standalone-build.ts",
+    "packages/gpui/standalone-build.test.ts",
+    "packages/gpui/standalone-build.ts",
+    "packages/gpui/standalone.e2e.cjs",
+    "packages/gpui/tile-cache.e2e.ts",
+    "packages/gpui/tsconfig.json",
+    "packages/gpui/vite.config.ts"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "238d3d7e5adc",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 10648,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 418894,
+    "output_tokens": 2518,
+    "api_call_count": 16
+  },
+  "session_token_usage": {
+    "input_tokens": 10648,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 418894,
+    "output_tokens": 2518,
+    "api_call_count": 16
+  },
+  "redaction": {
+    "replacements": 3,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 2,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}

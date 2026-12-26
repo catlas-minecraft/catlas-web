@@ -3,9 +3,37 @@
   "checkpoint_id": "01MARG7MQ2CZR2P52QBM1P1JFZ",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 8,
+  "checkpoints_count": 10,
   "files_touched": [
-    "packages/gpui/build.sh"
+    ".github/workflows/check.yml",
+    "package.json",
+    "packages/gpui/README.md",
+    "packages/gpui/about.toml",
+    "packages/gpui/build.sh",
+    "packages/gpui/e2e.cjs",
+    "packages/gpui/e2e/editor.cjs",
+    "packages/gpui/e2e/standalone.cjs",
+    "packages/gpui/e2e/tile-cache.ts",
+    "packages/gpui/license-source.mjs",
+    "packages/gpui/license-source.test.mjs",
+    "packages/gpui/licenses.html",
+    "packages/gpui/licenses.mjs",
+    "packages/gpui/licenses.test.mjs",
+    "packages/gpui/scripts/build.sh",
+    "packages/gpui/scripts/licenses/about.toml",
+    "packages/gpui/scripts/licenses/license-source.mjs",
+    "packages/gpui/scripts/licenses/license-source.test.mjs",
+    "packages/gpui/scripts/licenses/licenses.html",
+    "packages/gpui/scripts/licenses/licenses.mjs",
+    "packages/gpui/scripts/licenses/licenses.test.mjs",
+    "packages/gpui/scripts/standalone-build.test.ts",
+    "packages/gpui/scripts/standalone-build.ts",
+    "packages/gpui/standalone-build.test.ts",
+    "packages/gpui/standalone-build.ts",
+    "packages/gpui/standalone.e2e.cjs",
+    "packages/gpui/tile-cache.e2e.ts",
+    "packages/gpui/tsconfig.json",
+    "packages/gpui/vite.config.ts"
   ],
   "sessions": [
     {
@@ -14,18 +42,32 @@
       "compact_transcript": "/0/transcript.jsonl",
       "content_hash": "/0/content_hash.txt",
       "prompt": "/0/prompt.txt"
+    },
+    {
+      "metadata": "/1/metadata.json",
+      "transcript": "/1/full.jsonl",
+      "compact_transcript": "/1/transcript.jsonl",
+      "content_hash": "/1/content_hash.txt",
+      "prompt": "/1/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 10648,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 418894,
+    "output_tokens": 2518,
+    "api_call_count": 16
+  },
   "redaction": {
-    "replacements": 22,
+    "replacements": 25,
     "layers": {
       "betterleaks": 0,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 0,
-      "entropy": 22,
-      "key_context": 0,
+      "entropy": 24,
+      "key_context": 1,
       "provider_token": 0,
       "shell_stdin": 0
     }

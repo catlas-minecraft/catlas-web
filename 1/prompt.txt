@@ -1,0 +1,11 @@
+packages/gpui
+このファイル直下にファイルがありすぎ
+
+---
+
+packages/gpui
+このファイル直下にファイルがありすぎ
+
+---
+
+Implement the plan.
