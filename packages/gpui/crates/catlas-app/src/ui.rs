@@ -36,6 +36,8 @@ gpui_kit::assets::icon_assets!(
         Settings,
         SlidersHorizontal,
         Database,
+        Info,
+        Copy,
         Grid3x3,
         UserRoundCheck,
         UserRound,

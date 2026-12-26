@@ -44,15 +44,17 @@ pub(super) enum SettingsPage {
     #[default]
     General,
     Cache,
+    Build,
 }
 
 impl SettingsPage {
-    const ALL: [Self; 2] = [Self::General, Self::Cache];
+    const ALL: [Self; 3] = [Self::General, Self::Cache, Self::Build];
 
     fn id(self) -> &'static str {
         match self {
             Self::General => "settings-nav-general",
             Self::Cache => "settings-nav-cache",
+            Self::Build => "settings-nav-build",
         }
     }
 
@@ -60,6 +62,7 @@ impl SettingsPage {
         match self {
             Self::General => "General",
             Self::Cache => "Cache",
+            Self::Build => "Build",
         }
     }
 
@@ -67,6 +70,7 @@ impl SettingsPage {
         match self {
             Self::General => "Customize how Catlas looks and behaves.",
             Self::Cache => "Tiles follow the server’s cache policy. Clear stored tiles here.",
+            Self::Build => "Identify the version of Catlas running in this window.",
         }
     }
 
@@ -74,7 +78,42 @@ impl SettingsPage {
         match self {
             Self::General => I::SlidersHorizontal,
             Self::Cache => I::Database,
+            Self::Build => I::Info,
         }
+    }
+}
+
+pub(super) struct BuildInfo {
+    commit: String,
+    built_at: String,
+}
+
+impl BuildInfo {
+    pub(super) fn load() -> Self {
+        let info = js_sys::Reflect::get(&browser(), &"catlasBuildInfo".into()).unwrap_or_default();
+        let read = |key: &str| {
+            js_sys::Reflect::get(&info, &key.into())
+                .ok()
+                .and_then(|v| v.as_string())
+                .filter(|v| !v.is_empty())
+                .unwrap_or_else(|| "Unknown".into())
+        };
+        Self {
+            commit: read("commit"),
+            built_at: read("builtAt"),
+        }
+    }
+
+    fn fields(&self, standalone: bool) -> [(&'static str, &str); 4] {
+        [
+            ("Build number", self.commit.get(..8).unwrap_or("Unknown")),
+            ("Commit SHA", &self.commit),
+            ("Built at", &self.built_at),
+            (
+                "Edition",
+                if standalone { "Standalone" } else { "Standard" },
+            ),
+        ]
     }
 }
 
@@ -282,10 +321,22 @@ fn theme_preview(preview: &'static Theme) -> Div {
 }
 
 fn metric_tile(t: &'static Theme, title: &'static str, value: u64) -> Div {
+    info_tile(
+        t,
+        title,
+        div()
+            .text_xl()
+            .font_weight(FontWeight::SEMIBOLD)
+            .text_color(rgb(t.text))
+            .child(value.to_string()),
+    )
+    .flex_1()
+    .min_w(px(140.))
+}
+
+fn info_tile(t: &'static Theme, title: &'static str, value: Div) -> Div {
     col()
         .gap_0p5()
-        .flex_1()
-        .min_w(px(140.))
         .px_3()
         .py_2p5()
         .rounded_lg()
@@ -293,13 +344,7 @@ fn metric_tile(t: &'static Theme, title: &'static str, value: u64) -> Div {
         .border_1()
         .border_color(rgb(t.line))
         .child(label(t, title))
-        .child(
-            div()
-                .text_xl()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(t.text))
-                .child(value.to_string()),
-        )
+        .child(value)
 }
 
 impl Catlas {
@@ -432,11 +477,13 @@ impl Catlas {
                 .min_w_0()
                 .gap_2p5()
                 .when(compact, |r| r.justify_center())
-                .child(
-                    div()
-                        .text_color(rgb(if active { t.accent } else { t.muted }))
-                        .child(page.icon()),
-                )
+                .when(!compact, |r| {
+                    r.child(
+                        div()
+                            .text_color(rgb(if active { t.accent } else { t.muted }))
+                            .child(page.icon()),
+                    )
+                })
                 .child(
                     div()
                         .truncate()
@@ -668,6 +715,153 @@ impl Catlas {
                     ),
             )
             .when(self.show_licenses, |d| d.child(row().child(self.licenses_button())))
+    }
+
+    fn render_build_page(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let [
+            (num_label, num_value),
+            (sha_label, sha_value),
+            (built_label, built_value),
+            (edition_label, edition_value),
+        ] = self.build_info.fields(self.standalone);
+
+        col()
+            .gap_3p5()
+            .child(
+                row()
+                    .flex_wrap()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        col()
+                            .gap_0p5()
+                            .flex_1()
+                            .min_w(px(180.))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.muted))
+                                    .child("APPLICATION"),
+                            )
+                            .child(
+                                div()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Build details"),
+                            ),
+                    )
+                    .child(
+                        Button::new("copy-build-info")
+                            .icon(I::Copy)
+                            .label("Copy build info")
+                            .accessibility_label("Copy build info")
+                            .h(px(32.))
+                            .ghost()
+                            .bg(rgb(t.control))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                let text = s
+                                    .build_info
+                                    .fields(s.standalone)
+                                    .map(|(name, value)| format!("{name}: {value}"))
+                                    .join("\n");
+                                s.copy_text(&text, cx);
+                            })),
+                    ),
+            )
+            .child(
+                col()
+                    .gap_2p5()
+                    .p_3p5()
+                    .rounded_xl()
+                    .bg(rgb(t.bg))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .child(
+                        row()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .w(px(32.))
+                                    .h(px(32.))
+                                    .flex_none()
+                                    .rounded_lg()
+                                    .bg(rgb(t.panel))
+                                    .border_1()
+                                    .border_color(rgb(t.line))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_color(rgb(t.accent))
+                                    .child(I::Info),
+                            )
+                            .child(
+                                col()
+                                    .gap_0p5()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(label(t, num_label))
+                                    .child(
+                                        div()
+                                            .text_xl()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(t.accent))
+                                            .child(num_value.to_owned()),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        info_tile(
+                            t,
+                            sha_label,
+                            div()
+                                .min_w_0()
+                                .text_xs()
+                                .when(compact, |d| d.text_size(px(11.)))
+                                .text_color(rgb(t.text))
+                                .child(sha_value.to_owned()),
+                        )
+                        .w_full()
+                        .min_w_0(),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2p5()
+                            .child(
+                                info_tile(
+                                    t,
+                                    built_label,
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(t.text))
+                                        .child(built_value.to_owned()),
+                                )
+                                .flex_1()
+                                .min_w(px(200.)),
+                            )
+                            .child(
+                                info_tile(
+                                    t,
+                                    edition_label,
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(t.text))
+                                        .child(edition_value.to_owned()),
+                                )
+                                .flex_1()
+                                .min_w(px(200.)),
+                            ),
+                    ),
+            )
+            .child(label(
+                t,
+                "Build metadata is embedded at build time and available offline.",
+            ))
     }
 
     fn render_cache_page(&self, cx: &mut Context<Self>) -> Div {
@@ -924,6 +1118,7 @@ impl Catlas {
         let page_content = match page {
             SettingsPage::General => self.render_general_page(cx),
             SettingsPage::Cache => self.render_cache_page(cx),
+            SettingsPage::Build => self.render_build_page(compact, cx),
         };
 
         let dialog_inner = if compact {

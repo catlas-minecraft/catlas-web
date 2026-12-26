@@ -2,6 +2,7 @@ const assert = require("node:assert/strict");
 
 // Exercise the installed start_url with a new document and no network or HTTP cache.
 module.exports = async function checkPwa(page, base, expected) {
+  const build = await page.evaluate(() => window.catlasBuildInfo);
   const manifestUrl = await page.locator('link[rel="manifest"]').evaluate((link) => link.href);
   assert.equal(manifestUrl, base + "manifest.webmanifest");
   const manifest = await page.evaluate(async (url) => (await fetch(url)).json(), manifestUrl);
@@ -45,4 +46,5 @@ module.exports = async function checkPwa(page, base, expected) {
   await page.goto(new URL(manifest.start_url, manifestUrl).href);
   await page.waitForURL(expected);
   await page.waitForFunction(() => document.querySelector("#boot")?.textContent === "");
+  assert.deepEqual(await page.evaluate(() => window.catlasBuildInfo), build);
 };

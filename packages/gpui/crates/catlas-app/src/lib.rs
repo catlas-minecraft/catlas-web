@@ -100,6 +100,7 @@ struct Catlas {
     standalone: bool,
     offline: bool,
     resuming: bool,
+    build_info: settings::BuildInfo,
     show_licenses: bool,
     load: Option<gpui::Task<()>>,
     url_update: Option<gpui::Task<()>>,
@@ -236,6 +237,7 @@ impl Catlas {
             standalone,
             offline: false,
             resuming,
+            build_info: settings::BuildInfo::load(),
             show_licenses: js_sys::Reflect::get(&browser(), &"catlasLicenses".into())
                 .ok()
                 .and_then(|value| value.as_bool())

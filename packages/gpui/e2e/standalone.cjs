@@ -94,6 +94,22 @@ async function test() {
         assert.equal(new URL(page.url()).hash, "#17/10/5");
       }
       await require("./pwa.cjs")(page, base, base + "?world=beta#17/10/5");
+      await page.evaluate(() => {
+        Object.defineProperty(navigator, "clipboard", {
+          value: {
+            async writeText(value) {
+              window.copied = value;
+            },
+          },
+        });
+      });
+      await page.waitForTimeout(500);
+      await page.mouse.click(32, 668);
+      await page.waitForTimeout(150);
+      await page.mouse.click(304, 229);
+      await page.waitForTimeout(150);
+      await require("./build-info.cjs")(page, "Standalone");
+      await page.keyboard.press("Escape");
       // Resuming must also select the correct tile cache inside the worker.
       assert(
         await page.evaluate(async () => {

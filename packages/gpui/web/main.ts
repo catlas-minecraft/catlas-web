@@ -1,5 +1,7 @@
 import init from "./pkg/catlas_app.js";
 
+declare const __CATLAS_BUILD_INFO__: { commit: string; builtAt: string };
+
 const status = document.getElementById("boot")!;
 const fail = (error: unknown) => {
   status.textContent = "Unable to start Catlas. Check WebGPU or WebGL2 support. " + error;
@@ -20,6 +22,7 @@ try {
   }
   Reflect.set(window, "catlasLicenses", import.meta.env.PROD);
   Reflect.set(window, "catlasStandalone", import.meta.env.MODE === "standalone");
+  Reflect.set(window, "catlasBuildInfo", __CATLAS_BUILD_INFO__);
   await init();
   status.textContent = "";
 } catch (error) {

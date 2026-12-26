@@ -503,6 +503,9 @@ async function exercise(browser, backend, origin) {
     await page.waitForTimeout(200);
     await frame();
     await capture("settings-cache-light");
+    await click(304, 229);
+    await capture("settings-build-light");
+    await require("./build-info.cjs")(page, "Standard");
     await click(304, 149);
     // Toggle debug tile grid on from Settings, verify it paints on the map, then toggle off.
     await click(904, 525);
@@ -525,6 +528,8 @@ async function exercise(browser, backend, origin) {
     await page.setViewportSize({ width: 390, height: 760 });
     await frame();
     await capture("settings-mobile");
+    await click(300, 98);
+    await capture("settings-build-mobile");
     await page.setViewportSize({ width: 1160, height: 730 });
     await page.waitForTimeout(250);
     await frame();

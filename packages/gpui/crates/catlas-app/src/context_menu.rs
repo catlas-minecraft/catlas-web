@@ -120,33 +120,37 @@ fn copy_item(
 ) -> PopupMenuItem {
     let app = app.downgrade();
     PopupMenuItem::new(title).on_click(move |_, _, cx| {
+        let _ = app.update(cx, |s, cx| s.copy_text(&value, cx));
+    })
+}
+
+impl Catlas {
+    pub(super) fn copy_text(&mut self, value: &str, cx: &mut Context<Self>) {
         let clipboard = browser().navigator().clipboard();
         let write = (!clipboard.is_undefined() && !clipboard.is_null())
-            .then(|| clipboard.write_text(&value));
-        let _ = app.update(cx, |s, cx| {
-            let task = cx.spawn(async move |this, cx| {
-                let success = match write {
-                    Some(promise) => JsFuture::from(promise).await.is_ok(),
-                    None => false,
-                };
-                let _ = this.update(cx, |s, cx| {
-                    if let Some((text, _)) = &mut s.copy_notice {
-                        *text = if success {
-                            "Copied to clipboard"
-                        } else {
-                            "Copy failed. Check clipboard permissions."
-                        };
-                        cx.notify();
-                    }
-                });
-                cx.background_executor().timer(Duration::from_secs(3)).await;
-                let _ = this.update(cx, |s, cx| {
-                    s.copy_notice = None;
+            .then(|| clipboard.write_text(value));
+        let task = cx.spawn(async move |this, cx| {
+            let success = match write {
+                Some(promise) => JsFuture::from(promise).await.is_ok(),
+                None => false,
+            };
+            let _ = this.update(cx, |s, cx| {
+                if let Some((text, _)) = &mut s.copy_notice {
+                    *text = if success {
+                        "Copied to clipboard"
+                    } else {
+                        "Copy failed. Check clipboard permissions."
+                    };
                     cx.notify();
-                });
+                }
             });
-            s.copy_notice = Some(("Copying…", task));
-            cx.notify();
+            cx.background_executor().timer(Duration::from_secs(3)).await;
+            let _ = this.update(cx, |s, cx| {
+                s.copy_notice = None;
+                cx.notify();
+            });
         });
-    })
+        self.copy_notice = Some(("Copying…", task));
+        cx.notify();
+    }
 }

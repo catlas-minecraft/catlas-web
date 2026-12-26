@@ -7,7 +7,25 @@ import { resolve } from "node:path";
 
 const root = fileURLToPath(new URL("web", import.meta.url));
 
+function commitSha() {
+  try {
+    return execFileSync("git", ["rev-parse", "HEAD"], {
+      cwd: root,
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+    }).trim();
+  } catch {
+    return "Unknown";
+  }
+}
+
 export default defineConfig(({ mode }) => ({
+  define: {
+    __CATLAS_BUILD_INFO__: JSON.stringify({
+      commit: commitSha(),
+      builtAt: new Date().toISOString().slice(0, 19).replace("T", " ") + " UTC",
+    }),
+  },
   base: mode === "standalone" ? "./" : "/",
   root,
   build: { outDir: mode === "standalone" ? "../dist-standalone" : "../dist", emptyOutDir: true },
