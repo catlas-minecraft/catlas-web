@@ -777,7 +777,12 @@ impl Catlas {
         cx.notify();
     }
 
-    pub(super) fn render_review_sidebar(&self, width: f32, cx: &mut Context<Self>) -> Div {
+    pub(super) fn render_review_sidebar(
+        &self,
+        width: f32,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let t = self.theme();
         let light = self.light;
         let locale = &self.locale;
@@ -1044,7 +1049,7 @@ impl Catlas {
 
         let mut sidebar = col()
             .gap_0()
-            .w(px(self.sidebar.min((width - 72.).max(0.))))
+            .w(px(self.sidebar_width(width, compact)))
             .flex_none()
             .bg(rgb(t.panel))
             .child(header)

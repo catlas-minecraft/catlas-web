@@ -284,7 +284,7 @@ async function exercise(browser, backend, origin) {
         });
       await pinch("touchStart", 50);
       await pinch("touchMove", 100);
-      await at("#18/-96/-52");
+      await at("#18/-80/-60.5");
       await pinch("touchMove", 50);
       await at("#17/10/5");
       await touch("touchEnd");
@@ -297,7 +297,7 @@ async function exercise(browser, backend, origin) {
     assert.equal(await page.evaluate(() => window.copied), origin + "/tiles/world/17/-1/-1.png");
     await rightClick(335, 215);
     await click(420, 257);
-    assert.equal(await page.evaluate(() => window.copied), "-267.0, -154.0");
+    assert.equal(await page.evaluate(() => window.copied), "-235.0, -171.0");
     await page.evaluate(() => {
       const write = navigator.clipboard.writeText.bind(navigator.clipboard);
       navigator.clipboard.writeText = async () => {
@@ -310,7 +310,7 @@ async function exercise(browser, backend, origin) {
     await click(420, 285);
     await wait(() => page.evaluate(() => window.denied));
     await capture("copy-denied");
-    assert.equal(await page.evaluate(() => window.copied), "-267.0, -154.0");
+    assert.equal(await page.evaluate(() => window.copied), "-235.0, -171.0");
     const restoreDraft = async () => {
       await expectMap([735, 382, "accent"], [420, 260, "dark"]);
       await capture("restore-dialog");
@@ -319,7 +319,7 @@ async function exercise(browser, backend, origin) {
     };
     const signIn = async (restore = false) => {
       const viewport = page.waitForRequest("**/worlds/world/viewport?**");
-      await page.mouse.click(1112, 26);
+      await page.mouse.click(1114, 26);
       await wait(() => signedIn);
       if (restore) await restoreDraft();
       await viewport;
@@ -332,12 +332,12 @@ async function exercise(browser, backend, origin) {
     await capture("workspace");
     // First zoom out, with the replacement deliberately withheld.
     await expectMap([335, 215, "detail"], [135, 215, "detail"]);
-    await click(43, 563);
+    await click(817, 649);
     await wait(() => tiles.includes("/tiles/world/16/-1/-1.png"));
     await expectMap([335, 215, "detail"], [135, 215, "empty"]);
     release();
     await expectMap([335, 215, "overview"], [135, 215, "overview"]);
-    await click(43, 517);
+    await click(817, 611);
     await expectMap([335, 215, "detail"], [135, 215, "detail"]);
     // A near miss on the draft start closes only after three vertices.
     await page.keyboard.press("3");
@@ -353,41 +353,41 @@ async function exercise(browser, backend, origin) {
     await capture("close-area");
     await click(308, 220);
     await expectMap([300, 220, "vertex"], [350, 270, "selected"]);
-    await click(198, 26);
+    await click(492, 691);
     await expectMap([300, 220, "detail"], [350, 270, "detail"]);
     // At z22 an area grid cell spans 32px. Preview and commit its center.
-    for (let i = 0; i < 5; i++) await click(43, 517);
+    for (let i = 0; i < 5; i++) await click(817, 611);
     await page.keyboard.press("3");
     await frame();
-    await page.mouse.move(313, 214);
-    await expectMap([300, 214, "selected"], [313, 214, "detail"]);
-    await click(313, 214);
-    await click(396, 214);
-    await click(396, 310);
-    await click(313, 214);
-    await expectMap([300, 214, "selected"]);
-    await click(308, 214);
-    await expectMap([300, 214, "vertex"]);
+    await page.mouse.move(313, 231);
+    await expectMap([300, 231, "selected"], [313, 231, "detail"]);
+    await click(313, 231);
+    await click(396, 231);
+    await click(396, 327);
+    await click(313, 231);
+    await expectMap([300, 231, "selected"]);
+    await click(308, 231);
+    await expectMap([300, 231, "vertex"]);
     // Both midpoint insertion and vertex movement follow the grid before release.
-    await page.mouse.move(348, 214);
+    await page.mouse.move(348, 231);
     await page.mouse.down();
-    await page.mouse.move(345, 152, { steps: 4 });
-    await expectMap([332, 150, "selected"], [345, 152, "detail"]);
+    await page.mouse.move(345, 169, { steps: 4 });
+    await expectMap([332, 167, "selected"], [345, 169, "detail"]);
     await page.mouse.up();
-    await expectMap([332, 150, "selected"], [345, 152, "detail"]);
-    await click(198, 26);
-    await expectMap([332, 150, "detail"]);
-    await page.mouse.move(300, 214);
+    await expectMap([332, 167, "selected"], [345, 169, "detail"]);
+    await click(492, 691);
+    await expectMap([332, 167, "detail"]);
+    await page.mouse.move(300, 231);
     await page.mouse.down();
-    await page.mouse.move(281, 195, { steps: 4 });
-    await expectMap([268, 182, "vertex"], [300, 189, "area"]);
+    await page.mouse.move(281, 212, { steps: 4 });
+    await expectMap([268, 199, "vertex"], [300, 206, "area"]);
     await capture("snapped-drag");
     await page.mouse.up();
-    await expectMap([268, 182, "selected"], [300, 189, "area"]);
-    await click(198, 26);
-    await expectMap([300, 214, "selected"]);
-    await click(198, 26);
-    for (let i = 0; i < 5; i++) await click(43, 563);
+    await expectMap([268, 199, "selected"], [300, 206, "area"]);
+    await click(492, 691);
+    await expectMap([300, 231, "selected"]);
+    await click(492, 691);
+    for (let i = 0; i < 5; i++) await click(817, 649);
     await page.keyboard.press("2");
     await frame();
     await capture("draw-line-picker");
@@ -420,7 +420,7 @@ async function exercise(browser, backend, origin) {
     await page.mouse.up();
     await frame();
     // One undo for the entire drag, then one for line creation.
-    await click(198, 26);
+    await click(492, 691);
     await expectMap([415, 295, "line"], [415, 220, "detail"]);
     await page.keyboard.press("3");
     await frame();
@@ -428,7 +428,7 @@ async function exercise(browser, backend, origin) {
     await expectMap([383, 280, "selected"]);
     await page.keyboard.press("Escape");
     await frame();
-    await click(198, 26);
+    await click(492, 691);
     await page.keyboard.press("1");
     await frame();
     await click(420, 340);
@@ -446,7 +446,7 @@ async function exercise(browser, backend, origin) {
     await page.mouse.wheel(0, 600);
     await frame();
     await capture("point-scrolled");
-    await click(980, 602);
+    await click(980, 636);
     await capture("form");
     // Focus inline new-tag key input, type key, Enter moves focus to value input.
     await click(920, 355);
@@ -476,11 +476,11 @@ async function exercise(browser, backend, origin) {
     assert.equal((await drafts()).length, 1);
     await signIn(true);
     await capture("restored");
-    await click(965, 26);
+    await click(945, 26);
     await capture("review");
     // Enter a multi-line changeset comment inline, hit a conflict once (preserving the comment),
     // then retry via the keyboard shortcut.
-    await click(1010, 612);
+    await click(1010, 646);
     await page.keyboard.insertText("map edit");
     await page.keyboard.press("Enter");
     await page.keyboard.insertText("added station");
@@ -488,13 +488,13 @@ async function exercise(browser, backend, origin) {
     await capture("review-comment");
     await page.reload();
     await restoreDraft();
-    await click(965, 26);
+    await click(945, 26);
     const count = requests.filter((p) => p.endsWith("/viewport")).length;
-    await click(1010, 668);
+    await click(1010, 702);
     await wait(() => requests.some((p) => p.endsWith("/abandon")));
     await frame();
     await capture("review-conflict");
-    await click(1010, 588);
+    await click(1010, 622);
     await page.keyboard.press(process.platform === "darwin" ? "Meta+Enter" : "Control+Enter");
     await wait(() => requests.some((p) => p.endsWith("/publish")));
     await frame();
@@ -513,8 +513,8 @@ async function exercise(browser, backend, origin) {
     await wait(() => !signedIn);
     await frame();
     await capture("signed-out");
-    // Open settings from bottom of the left bar, switch theme & page, and close with Escape.
-    await click(32, 668);
+    // Open settings from header utility group, switch theme & page, and close with Escape.
+    await click(1060, 26);
     await capture("settings-general-dark");
     await click(813, 310);
     await capture("settings-general-light");
@@ -531,13 +531,13 @@ async function exercise(browser, backend, origin) {
     await capture("settings-grid-on");
     await page.keyboard.press("Escape");
     await frame();
-    await expectMap([612, 500, "grid"]);
+    await expectMap([580, 500, "grid"]);
     await capture("debug-grid");
     await page.reload();
-    await expectMap([5, 5, "light"], [612, 500, "grid"]);
+    await expectMap([5, 5, "light"], [580, 500, "grid"]);
     await page.goto(origin + "/worlds/test-map" + backend);
-    await expectMap([5, 5, "light"], [612, 500, "grid"]);
-    await click(32, 668);
+    await expectMap([5, 5, "light"], [580, 500, "grid"]);
+    await click(1060, 26);
     await click(555, 310);
     await click(904, 525);
     await click(304, 189);
@@ -554,12 +554,12 @@ async function exercise(browser, backend, origin) {
     await frame();
     await page.keyboard.press("Escape");
     await frame();
-    await expectMap([612, 500, "empty"]);
+    await expectMap([580, 500, "empty"]);
     await capture("settings-closed");
     if (!backend) {
       await page.evaluate(() => localStorage.setItem("catlas:preferences:v1", "{"));
       await page.reload();
-      await expectMap([5, 5, "dark"], [612, 500, "empty"], [335, 215, "detail"]);
+      await expectMap([5, 5, "dark"], [580, 500, "empty"], [335, 215, "detail"]);
       await page.addInitScript(() => {
         Object.defineProperty(window, "localStorage", {
           get() {
@@ -569,7 +569,7 @@ async function exercise(browser, backend, origin) {
       });
       await page.reload();
       await expectMap([5, 5, "dark"], [335, 215, "detail"]);
-      await click(32, 668);
+      await click(1060, 26);
       await click(813, 310);
       await page.keyboard.press("Escape");
       await expectMap([5, 5, "light"]);
@@ -609,7 +609,7 @@ async function exercise(browser, backend, origin) {
     assert.ok((await updated).ok());
     await stale.fulfill({ json: mapData });
     await wait(() => stale.request().failure());
-    await click(43, 563);
+    await click(1122, 649);
     await wait(() => page.url().startsWith(worldUrl + "#16.5/"));
     assert.equal(await historyLength(), before);
     const [, targetX, targetZ] = new URL(page.url()).hash.split("/").map(Number);
@@ -668,41 +668,41 @@ async function exercise(browser, backend, origin) {
         relationMembers: [],
       };
       await page.goto(origin + "/worlds/test-map" + backend + "#17/0/0");
-      await expectMap([380, 274, "vertex"]);
+      await expectMap([348, 291, "vertex"]);
       await click(1132, 26);
       await click(1020, 126);
       await wait(() => !signedIn);
-      // Closing the sidebar shifts the map center from x=460 to x=612.
-      await expectMap([532, 274, "line"], [732, 274, "vertex"]);
+      // Closing the sidebar shifts the map center from x=427.5 to x=580.
+      await expectMap([500, 291, "line"], [700, 291, "vertex"]);
       signedIn = true;
       await page.reload();
-      await expectMap([380, 274, "vertex"]);
-      await rightClick(305, 274);
-      await click(360, 344);
+      await expectMap([348, 291, "vertex"]);
+      await rightClick(273, 291);
+      await click(328, 361);
       assert.equal(await page.evaluate(() => window.copied), "way/11");
-      await rightClick(305, 274);
-      await click(360, 316);
-      await expectMap([305, 274, "selected"]);
+      await rightClick(273, 291);
+      await click(328, 333);
+      await expectMap([273, 291, "selected"]);
       // Dismissing the menu must preserve the selected line.
-      await rightClick(305, 274);
+      await rightClick(273, 291);
       await page.keyboard.press("Escape");
       await frame();
-      await rightClick(380, 274);
+      await rightClick(348, 291);
       await capture("split-menu");
-      await click(440, 344);
-      await expectMap([405, 274, "line"]);
-      await rightClick(405, 274);
-      await click(470, 344);
-      await expectMap([405, 274, "selected"]);
+      await click(408, 361);
+      await expectMap([373, 291, "line"]);
+      await rightClick(373, 291);
+      await click(438, 361);
+      await expectMap([373, 291, "selected"]);
       for (const accept of [false, true]) {
-        await rightClick(510, 274);
+        await rightClick(478, 291);
         const dialog = page.waitForEvent("dialog").then(async (prompt) => {
           const message = prompt.message();
           await (accept ? prompt.accept() : prompt.dismiss());
           assert.match(message, /selected line \(#11\)/);
         });
-        await Promise.all([dialog, click(565, 344)]);
-        await expectMap([510, 274, accept ? "selected" : "line"]);
+        await Promise.all([dialog, click(533, 361)]);
+        await expectMap([478, 291, accept ? "selected" : "line"]);
       }
     }
     assert.deepEqual(errors, []);

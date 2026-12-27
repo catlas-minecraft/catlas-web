@@ -245,42 +245,80 @@ fn theme_preview(preview: &'static Theme) -> Div {
                 .flex()
                 .child(
                     div()
-                        .w(px(16.))
-                        .p_1()
-                        .bg(rgb(preview.panel))
-                        .border_r_1()
-                        .border_color(rgb(preview.line))
+                        .flex_1()
+                        .p_1p5()
+                        .relative()
                         .flex()
-                        .flex_col()
+                        .items_end()
+                        .justify_between()
                         .gap_1()
                         .child(
                             div()
-                                .w_full()
-                                .h(px(8.))
+                                .w(px(20.))
+                                .h(px(6.))
                                 .rounded_sm()
-                                .bg(rgb(preview.accent)),
+                                .bg(rgb(preview.panel))
+                                .border_1()
+                                .border_color(rgb(preview.line)),
                         )
                         .child(
                             div()
-                                .w_full()
-                                .h(px(8.))
-                                .rounded_sm()
-                                .bg(rgb(preview.control)),
-                        ),
-                )
-                .child(
-                    div()
-                        .flex_1()
-                        .p_2()
-                        .flex()
-                        .items_end()
-                        .justify_start()
+                                .h(px(10.))
+                                .px_1()
+                                .rounded_md()
+                                .bg(rgb(preview.panel))
+                                .border_1()
+                                .border_color(rgb(preview.line))
+                                .flex()
+                                .items_center()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .w(px(6.))
+                                        .h(px(6.))
+                                        .rounded_sm()
+                                        .bg(rgb(preview.accent)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(6.))
+                                        .h(px(6.))
+                                        .rounded_sm()
+                                        .bg(rgb(preview.control)),
+                                )
+                                .child(
+                                    div()
+                                        .w(px(6.))
+                                        .h(px(6.))
+                                        .rounded_sm()
+                                        .bg(rgb(preview.control)),
+                                ),
+                        )
                         .child(
                             div()
-                                .w(px(22.))
-                                .h(px(6.))
-                                .rounded_full()
-                                .bg(rgb(preview.control)),
+                                .w(px(9.))
+                                .p_0p5()
+                                .rounded_md()
+                                .bg(rgb(preview.panel))
+                                .border_1()
+                                .border_color(rgb(preview.line))
+                                .flex()
+                                .flex_col()
+                                .gap_0p5()
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .h(px(5.))
+                                        .rounded_sm()
+                                        .bg(rgb(preview.control)),
+                                )
+                                .child(
+                                    div()
+                                        .w_full()
+                                        .h(px(5.))
+                                        .rounded_sm()
+                                        .bg(rgb(preview.control)),
+                                ),
                         ),
                 )
                 .child(
@@ -966,6 +1004,9 @@ impl Catlas {
                 false,
             ),
         ] {
+            if scope == "current" && self.slug.is_empty() {
+                continue;
+            }
             let images = counts[scope][0].as_u64().unwrap_or(0);
             let missing = counts[scope][1].as_u64().unwrap_or(0);
             let empty = images == 0 && missing == 0;

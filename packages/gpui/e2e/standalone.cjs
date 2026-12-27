@@ -104,7 +104,7 @@ async function test() {
         });
       });
       await page.waitForTimeout(500);
-      await page.mouse.click(32, 668);
+      await page.mouse.click(1132, 26);
       await page.waitForTimeout(150);
       await page.mouse.click(304, 229);
       await page.waitForTimeout(150);

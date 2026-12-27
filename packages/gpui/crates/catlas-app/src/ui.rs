@@ -1,5 +1,8 @@
 use super::*;
-use gpui::{Anchor, Div, KeyDownEvent, MouseButton, MouseMoveEvent, SharedString, div, px, rgb};
+use gpui::{
+    Anchor, BoxShadow, Div, FontWeight, KeyDownEvent, MouseButton, MouseMoveEvent, SharedString,
+    Stateful, div, hsla, point, px, rgb, rgba,
+};
 
 use crate::icons::IconName as I;
 use gpui_kit::component::{
@@ -94,6 +97,100 @@ fn header_divider(t: &'static Theme) -> Div {
 pub(super) fn label(t: &'static Theme, text: impl Into<SharedString>) -> Div {
     div().text_xs().text_color(rgb(t.muted)).child(text.into())
 }
+pub(super) fn floating_shadow(light: bool) -> Vec<BoxShadow> {
+    if light {
+        vec![
+            BoxShadow {
+                color: hsla(200. / 360., 0.25, 0.14, 0.12),
+                offset: point(px(0.), px(6.)),
+                blur_radius: px(16.),
+                spread_radius: px(-4.),
+                inset: false,
+            },
+            BoxShadow {
+                color: hsla(200. / 360., 0.25, 0.14, 0.08),
+                offset: point(px(0.), px(1.)),
+                blur_radius: px(3.),
+                spread_radius: px(0.),
+                inset: false,
+            },
+        ]
+    } else {
+        vec![
+            BoxShadow {
+                color: hsla(0., 0., 0., 0.42),
+                offset: point(px(0.), px(8.)),
+                blur_radius: px(20.),
+                spread_radius: px(-4.),
+                inset: false,
+            },
+            BoxShadow {
+                color: hsla(0., 0., 0., 0.28),
+                offset: point(px(0.), px(1.)),
+                blur_radius: px(3.),
+                spread_radius: px(0.),
+                inset: false,
+            },
+        ]
+    }
+}
+fn floating_surface(id: &'static str, t: &'static Theme, light: bool) -> Stateful<Div> {
+    let surface_bg = if light { 0xfffffff2 } else { 0x191e24f0 };
+    div()
+        .id(id)
+        .bg(rgba(surface_bg))
+        .border_1()
+        .border_color(rgb(t.line))
+        .shadow(floating_shadow(light))
+        .occlude()
+        .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
+        .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
+        .on_scroll(|_, _, cx| cx.stop_propagation())
+}
+pub(super) fn brand_mark(t: &'static Theme, light: bool, show_label: bool) -> Div {
+    let badge_bg = if light { 0x0877611a } else { 0x6ee5ba1c };
+    let badge_border = if light { 0x08776138 } else { 0x6ee5ba38 };
+    row()
+        .gap_2()
+        .child(
+            div()
+                .w(px(28.))
+                .h(px(28.))
+                .flex_none()
+                .rounded_lg()
+                .bg(rgba(badge_bg))
+                .border_1()
+                .border_color(rgba(badge_border))
+                .flex()
+                .items_center()
+                .justify_center()
+                .text_color(rgb(t.accent))
+                .child(I::Map),
+        )
+        .when(show_label, |r| {
+            r.child(
+                div()
+                    .text_base()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(t.text))
+                    .child("Catlas"),
+            )
+        })
+}
+pub(super) fn app_header(t: &'static Theme, left: Div, right: Div) -> Div {
+    row()
+        .flex_none()
+        .w_full()
+        .h(px(52.))
+        .px_3()
+        .gap_2()
+        .bg(rgb(t.panel))
+        .border_b_1()
+        .border_color(rgb(t.line))
+        .child(left.flex_1().min_w_0())
+        .child(right.flex_none())
+}
 pub(super) fn button(
     cx: &mut Context<Catlas>,
     t: &'static Theme,
@@ -119,27 +216,83 @@ impl Catlas {
     pub(super) fn theme(&self) -> &'static Theme {
         if self.light { &LIGHT } else { &DARK }
     }
-    pub(super) fn auth(&self, primary_signin: bool, cx: &mut Context<Self>) -> Div {
+    pub(super) fn sidebar_width(&self, width: f32, compact: bool) -> f32 {
+        if compact {
+            self.sidebar.min((width - 24.).max(0.))
+        } else {
+            self.sidebar.min((width - 240.).max(208.))
+        }
+    }
+    pub(super) fn header_utilities(
+        &self,
+        primary_signin: bool,
+        hide_theme: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let t = self.theme();
         let theme_label = if self.light {
             "Switch to dark theme"
         } else {
             "Switch to light theme"
         };
-        let mut controls = header_group().child(
-            Button::new("theme-toggle")
-                .icon(if self.light { I::Moon } else { I::Sun })
+        let mut controls = header_group();
+        if self.offline {
+            controls = controls.child(
+                row()
+                    .h(px(26.))
+                    .px_2()
+                    .mr_1()
+                    .gap_1p5()
+                    .rounded_full()
+                    .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(t.accent))
+                    .child(div().w(px(6.)).h(px(6.)).rounded_full().bg(rgb(t.accent)))
+                    .child("Offline"),
+            );
+        }
+        if !hide_theme {
+            controls = controls.child(
+                Button::new("theme-toggle")
+                    .icon(if self.light { I::Moon } else { I::Sun })
+                    .w(px(32.))
+                    .h(px(32.))
+                    .ghost()
+                    .tooltip(theme_label)
+                    .accessibility_label(theme_label)
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        if !s.busy {
+                            s.set_theme(!s.light, cx);
+                        }
+                    })),
+            );
+        }
+        let settings_btn = {
+            let btn = Button::new("open-settings")
+                .icon(I::Settings)
                 .w(px(32.))
                 .h(px(32.))
-                .ghost()
-                .tooltip(theme_label)
-                .accessibility_label(theme_label)
-                .on_click(cx.listener(|s, _, _, cx| {
+                .toggled(self.settings.open)
+                .accessibility_label("Settings")
+                .tooltip("Settings")
+                .on_click(cx.listener(|s, _, w, cx| {
                     if !s.busy {
-                        s.set_theme(!s.light, cx);
+                        s.toggle_settings(w, cx);
                     }
-                })),
-        );
+                }));
+            if self.settings.open {
+                btn.primary()
+            } else {
+                btn.ghost()
+            }
+        };
+        controls = controls.child(settings_btn);
+        if self.standalone || self.offline {
+            return controls;
+        }
         if let Some(user) = &self.user {
             let name = user.username.clone();
             let busy = self.busy;
@@ -249,91 +402,379 @@ impl Catlas {
         }
         self.changed(cx)
     }
-    fn tools(&self, cx: &mut Context<Self>) -> Div {
+    fn floating_editor_dock(
+        &self,
+        tight: bool,
+        show_draw_actions: bool,
+        cx: &mut Context<Self>,
+    ) -> Div {
         let t = self.theme();
-        let mut bar = col()
-            .w(px(64.))
-            .flex_none()
-            .p_2()
-            .bg(rgb(t.panel))
-            .border_r_1()
-            .border_color(rgb(t.line));
-        if self.user.is_some() {
-            for (key, title, icon, kind) in [
-                ("escape", "Select (Esc)", I::MousePointer2, None),
-                ("1", "Point (1)", I::MapPin, Some(Kind::Node)),
-                ("2", "Line (2)", I::Route, Some(Kind::Line)),
-                ("3", "Area (3)", I::Pentagon, Some(Kind::Area)),
-            ] {
-                let btn = Button::new(title)
-                    .icon(icon)
-                    .tooltip(title)
-                    .accessibility_label(title)
-                    .w_full()
-                    .h(px(44.))
-                    .on_click(cx.listener(move |s, _, _, cx| s.command(key, cx)));
-                bar = bar.child(if self.editor.mode == kind {
-                    btn.primary()
-                } else {
-                    btn.ghost()
-                });
-            }
-        }
-        bar = bar.child(div().flex_1());
-        for (name, delta, icon) in [
-            ("Zoom in", 1., I::Plus),
-            ("Zoom out", -1., I::Minus),
-            ("Reload", 0., I::RefreshCw),
+        let can_undo = !self.busy && self.editor.can_undo();
+        let can_redo = !self.busy && self.editor.can_redo();
+        let btn_size = if tight { 34. } else { 36. };
+
+        let mut dock = floating_surface("editor-dock", t, self.light)
+            .p_1()
+            .rounded_xl()
+            .flex()
+            .items_center()
+            .gap_1();
+
+        for (key, title, icon, kind) in [
+            ("escape", "Select (Esc)", I::MousePointer2, None),
+            ("1", "Point (1)", I::MapPin, Some(Kind::Node)),
+            ("2", "Line (2)", I::Route, Some(Kind::Line)),
+            ("3", "Area (3)", I::Pentagon, Some(Kind::Area)),
         ] {
-            bar = bar.child(
-                Button::new(name)
-                    .icon(icon)
-                    .accessibility_label(name)
-                    .tooltip(name)
-                    .w_full()
-                    .h(px(36.))
-                    .ghost()
-                    .bg(rgb(t.control))
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        if s.busy {
-                            return;
-                        }
-                        if delta == 0. {
-                            s.status.clear();
-                            if s.offline || s.standalone {
-                                return s.refresh(cx);
-                            }
-                            s.fetch_layer(true, cx);
-                            s.viewport(cx)
-                        } else {
-                            s.map
-                                .update(cx, |map, cx| map.zoom_at(map.camera.size * 0.5, delta, cx))
-                        }
-                    })),
-            );
-        }
-        let settings_btn = {
-            let btn = Button::new("open-settings")
-                .icon(I::Settings)
-                .accessibility_label("Settings")
-                .tooltip("Settings")
-                .w_full()
-                .h(px(36.))
-                .toggled(self.settings.open)
-                .on_click(cx.listener(|s, _, w, cx| {
-                    if !s.busy {
-                        s.toggle_settings(w, cx);
-                    }
-                }));
-            if self.settings.open {
+            let btn = Button::new(title)
+                .icon(icon)
+                .tooltip(title)
+                .accessibility_label(title)
+                .w(px(btn_size))
+                .h(px(btn_size))
+                .rounded_lg()
+                .on_click(cx.listener(move |s, _, _, cx| s.command(key, cx)));
+            dock = dock.child(if self.editor.mode == kind {
                 btn.primary()
             } else {
                 btn.ghost()
-            }
-        };
-        bar.child(div().h(px(1.)).mx_1().bg(rgb(t.line)))
-            .child(settings_btn)
+            });
+        }
+
+        dock = dock
+            .child(div().w(px(1.)).h(px(20.)).mx_0p5().bg(rgb(t.line)))
+            .child(
+                Button::new("undo")
+                    .icon(I::Undo2)
+                    .w(px(btn_size))
+                    .h(px(btn_size))
+                    .rounded_lg()
+                    .ghost()
+                    .disabled(!can_undo)
+                    .tooltip("Undo")
+                    .accessibility_label("Undo")
+                    .on_click(cx.listener(|s, _, _, cx| s.command("undo", cx))),
+            )
+            .child(
+                Button::new("redo")
+                    .icon(I::Redo2)
+                    .w(px(btn_size))
+                    .h(px(btn_size))
+                    .rounded_lg()
+                    .ghost()
+                    .disabled(!can_redo)
+                    .tooltip("Redo")
+                    .accessibility_label("Redo")
+                    .on_click(cx.listener(|s, _, _, cx| s.command("redo", cx))),
+            );
+
+        let mut stack = col().items_center().gap_2();
+        if show_draw_actions && let Some(kind @ (Kind::Line | Kind::Area)) = self.editor.mode {
+            let min_vertices = if kind == Kind::Line { 2 } else { 3 };
+            let can_finish = self.editor.draft.len() >= min_vertices;
+            let bar = floating_surface("floating-draw-actions", t, self.light)
+                .p_1()
+                .rounded_xl()
+                .flex()
+                .items_center()
+                .gap_1()
+                .child(
+                    Button::new("floating-finish-draw")
+                        .icon(I::Check)
+                        .label("Finish")
+                        .h(px(30.))
+                        .px_2p5()
+                        .rounded_lg()
+                        .primary()
+                        .disabled(!can_finish || self.busy)
+                        .on_click(cx.listener(|s, _, _, cx| s.command("enter", cx))),
+                )
+                .child(
+                    Button::new("floating-cancel-draw")
+                        .icon(I::X)
+                        .label("Cancel")
+                        .h(px(30.))
+                        .px_2p5()
+                        .rounded_lg()
+                        .ghost()
+                        .disabled(self.busy)
+                        .on_click(cx.listener(|s, _, _, cx| s.command("escape", cx))),
+                );
+            stack = stack.child(bar);
+        }
+        stack.child(dock)
     }
+
+    fn floating_map_controls(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = self.theme();
+        let make_btn = |name: &'static str, delta: f64, icon: I, cx: &mut Context<Self>| {
+            Button::new(name)
+                .icon(icon)
+                .accessibility_label(name)
+                .tooltip(name)
+                .w(px(34.))
+                .h(px(34.))
+                .rounded_lg()
+                .ghost()
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    if s.busy {
+                        return;
+                    }
+                    if delta == 0. {
+                        s.status.clear();
+                        if s.offline || s.standalone {
+                            return s.refresh(cx);
+                        }
+                        s.fetch_layer(true, cx);
+                        s.viewport(cx)
+                    } else {
+                        s.map
+                            .update(cx, |map, cx| map.zoom_at(map.camera.size * 0.5, delta, cx))
+                    }
+                }))
+        };
+        floating_surface("map-controls", t, self.light)
+            .p_1()
+            .rounded_xl()
+            .flex()
+            .flex_col()
+            .items_center()
+            .gap_1()
+            .child(make_btn("Zoom in", 1., I::Plus, cx))
+            .child(make_btn("Zoom out", -1., I::Minus, cx))
+            .child(div().w(px(22.)).h(px(1.)).bg(rgb(t.line)))
+            .child(make_btn("Reload", 0., I::RefreshCw, cx))
+    }
+
+    fn floating_telemetry(&self) -> Stateful<Div> {
+        let t = self.theme();
+        floating_surface("map-telemetry", t, self.light)
+            .h(px(30.))
+            .px_2p5()
+            .rounded_lg()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(self.coords.clone())
+            .child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(t.line)))
+            .child(label(t, format!("Zoom {:.2}", self.camera.zoom)).flex_none())
+    }
+
+    fn floating_status_banner(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = self.theme();
+        let positive = self.status == "Changes published";
+        let in_progress = self.status == "Publishing…";
+        let (icon, icon_color) = if positive {
+            (I::Check, t.accent)
+        } else if in_progress {
+            (I::Clock, t.muted)
+        } else {
+            (
+                I::TriangleAlert,
+                if self.light { 0x8a4f06 } else { 0xffcc70 },
+            )
+        };
+        floating_surface("workspace-status", t, self.light)
+            .max_w(px(460.))
+            .pl_3()
+            .pr_1p5()
+            .py_1()
+            .rounded_xl()
+            .flex()
+            .items_center()
+            .gap_2()
+            .child(div().text_xs().text_color(rgb(icon_color)).child(icon))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .text_xs()
+                    .text_color(rgb(t.text))
+                    .truncate()
+                    .child(self.status.clone()),
+            )
+            .child(
+                Button::new("dismiss-workspace-status")
+                    .icon(I::X)
+                    .w(px(24.))
+                    .h(px(24.))
+                    .rounded_md()
+                    .ghost()
+                    .tooltip("Dismiss")
+                    .accessibility_label("Dismiss message")
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        s.status.clear();
+                        cx.notify();
+                    })),
+            )
+    }
+
+    fn render_history_sidebar(&self, sidebar_w: f32, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let count = self.history.len();
+        let subtitle = match count {
+            0 => "No changesets yet".to_owned(),
+            1 => "1 changeset".to_owned(),
+            n => format!("{n} changesets"),
+        };
+
+        let header = row()
+            .flex_none()
+            .gap_2p5()
+            .px_4()
+            .pt_4()
+            .pb_3()
+            .border_b_1()
+            .border_color(rgb(t.line))
+            .child(
+                Button::new("history-back")
+                    .icon(I::ArrowLeft)
+                    .ghost()
+                    .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .w(px(30.))
+                    .h(px(30.))
+                    .tooltip("Back to inspector")
+                    .accessibility_label("Back to inspector")
+                    .on_click(cx.listener(|s, _, w, cx| {
+                        s.panel = Panel::Inspect;
+                        s.focus.focus(w, cx);
+                        cx.notify();
+                    })),
+            )
+            .child(
+                col()
+                    .gap_0()
+                    .flex_1()
+                    .min_w_0()
+                    .child(
+                        div()
+                            .text_base()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .truncate()
+                            .child("History"),
+                    )
+                    .child(label(t, subtitle).truncate()),
+            )
+            .child(
+                Button::new("refresh-history")
+                    .icon(I::RefreshCw)
+                    .ghost()
+                    .w(px(30.))
+                    .h(px(30.))
+                    .disabled(self.busy)
+                    .tooltip("Refresh history")
+                    .accessibility_label("Refresh history")
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        if !s.busy {
+                            s.changesets(cx);
+                        }
+                    })),
+            );
+
+        let mut body = col().gap_2p5().p_4();
+        if self.history.is_empty() {
+            body = body.child(
+                col()
+                    .items_center()
+                    .gap_2p5()
+                    .p_5()
+                    .rounded_xl()
+                    .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .child(
+                        div()
+                            .w(px(36.))
+                            .h(px(36.))
+                            .rounded_lg()
+                            .bg(rgb(t.panel))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(rgb(t.muted))
+                            .child(I::Clock),
+                    )
+                    .child(
+                        col()
+                            .items_center()
+                            .gap_0p5()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("No published changesets"),
+                            )
+                            .child(label(t, "Published edits for this world appear here.")),
+                    ),
+            );
+        } else {
+            for h in &self.history {
+                let comment = h.comment.as_deref().unwrap_or_default().trim();
+                let author = h.created_by.username.trim();
+                let timestamp = h.created_at.format("%Y-%m-%d %H:%M").to_string();
+                let mut item = col()
+                    .gap_1p5()
+                    .p_3()
+                    .rounded_xl()
+                    .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .child(
+                        row()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.accent))
+                                    .child(format!("#{}", h.id)),
+                            )
+                            .child(label(t, timestamp)),
+                    );
+                if !comment.is_empty() {
+                    item = item.child(
+                        div()
+                            .text_sm()
+                            .text_color(rgb(t.text))
+                            .child(comment.to_owned()),
+                    );
+                } else {
+                    item = item.child(label(t, "No comment"));
+                }
+                if !author.is_empty() {
+                    item = item.child(
+                        row()
+                            .gap_1p5()
+                            .text_xs()
+                            .text_color(rgb(t.muted))
+                            .child(I::UserRound)
+                            .child(author.to_owned()),
+                    );
+                }
+                body = body.child(item);
+            }
+        }
+
+        col()
+            .gap_0()
+            .w(px(sidebar_w))
+            .flex_none()
+            .bg(rgb(t.panel))
+            .child(header)
+            .child(
+                div()
+                    .id("panel")
+                    .overflow_y_scroll()
+                    .flex_1()
+                    .min_h_0()
+                    .child(body),
+            )
+    }
+
     pub(super) fn tag(&mut self, id: Id, k: String, v: String, cx: &mut Context<Self>) {
         self.editor.edit(|g| {
             let tags = &mut g.0.get_mut(&id).unwrap().tags;
@@ -348,8 +789,20 @@ impl Catlas {
     fn workspace(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let compact = width < 720.;
+        let narrow_header = width < 520.;
+        let show_review_label = width >= 600.;
+        let show_history_label = width >= 900.;
+        let show_header_draft = width >= 860.;
         let editing = self.user.is_some();
         let visible = editing && self.show_sidebar.unwrap_or(!compact);
+        let sidebar_w = self.sidebar_width(width, compact);
+        let map_width = if visible && !compact {
+            (width - sidebar_w - 5.).max(0.)
+        } else {
+            width
+        };
+        let compact_map = map_width < 640.;
+        let tight_map = map_width < 430.;
         let dirty = self.editor.dirty();
         let change_count = if dirty {
             self.editor.changes().len()
@@ -365,23 +818,16 @@ impl Catlas {
             .to_owned();
         let history_active = visible && self.panel == Panel::History;
         let review_active = visible && self.panel == Panel::Review;
-        let can_undo = !self.busy && self.editor.can_undo();
-        let can_redo = !self.busy && self.editor.can_redo();
 
         let brand = header_group()
             .child(
                 Button::new("nav-home")
                     .ghost()
-                    .h(px(32.))
-                    .px_2()
+                    .h(px(36.))
+                    .px_1p5()
                     .tooltip("Back to worlds")
                     .accessibility_label("Back to worlds")
-                    .child(div().text_color(rgb(t.accent)).child(I::Map))
-                    .child(
-                        div()
-                            .font_weight(gpui::FontWeight::SEMIBOLD)
-                            .child("Catlas"),
-                    )
+                    .child(brand_mark(t, self.light, !narrow_header))
                     .on_click(cx.listener(|s, _, _, cx| {
                         if !s.busy {
                             s.back_to_worlds(cx)
@@ -390,41 +836,20 @@ impl Catlas {
             )
             .child(
                 div()
+                    .flex_none()
                     .text_xs()
                     .text_color(rgb(t.muted))
                     .child(I::ChevronRight),
             )
             .child(
                 div()
-                    .max_w(px(180.))
-                    .px_1p5()
+                    .flex_1()
+                    .min_w_0()
+                    .max_w(px(220.))
+                    .px_1()
                     .truncate()
-                    .font_weight(gpui::FontWeight::SEMIBOLD)
+                    .font_weight(FontWeight::SEMIBOLD)
                     .child(world_title),
-            );
-
-        let edit_actions = header_group()
-            .child(
-                Button::new("undo")
-                    .icon(I::Undo2)
-                    .w(px(32.))
-                    .h(px(32.))
-                    .ghost()
-                    .disabled(!can_undo)
-                    .tooltip("Undo")
-                    .accessibility_label("Undo")
-                    .on_click(cx.listener(|s, _, _, cx| s.command("undo", cx))),
-            )
-            .child(
-                Button::new("redo")
-                    .icon(I::Redo2)
-                    .w(px(32.))
-                    .h(px(32.))
-                    .ghost()
-                    .disabled(!can_redo)
-                    .tooltip("Redo")
-                    .accessibility_label("Redo")
-                    .on_click(cx.listener(|s, _, _, cx| s.command("redo", cx))),
             );
 
         let history_btn = {
@@ -447,10 +872,10 @@ impl Catlas {
                     }
                     cx.notify();
                 }));
-            if compact {
-                btn = btn.w(px(32.));
-            } else {
+            if show_history_label {
                 btn = btn.label("History");
+            } else {
+                btn = btn.w(px(32.));
             }
             if history_active {
                 btn.ghost()
@@ -465,9 +890,10 @@ impl Catlas {
         let review_btn = {
             let mut btn = Button::new("review")
                 .icon(I::Check)
-                .label("Review")
                 .h(px(32.))
                 .toggled(review_active)
+                .tooltip("Review changes")
+                .accessibility_label("Review changes")
                 .on_click(cx.listener(move |s, _, w, cx| {
                     if s.busy {
                         return;
@@ -482,6 +908,13 @@ impl Catlas {
                     }
                     cx.notify();
                 }));
+            if show_review_label {
+                btn = btn.label("Review");
+            } else if change_count == 0 {
+                btn = btn.w(px(32.));
+            } else {
+                btn = btn.px_2();
+            }
             if change_count > 0 {
                 btn = btn.primary().child(
                     div()
@@ -493,7 +926,7 @@ impl Catlas {
                         .justify_center()
                         .rounded_full()
                         .text_xs()
-                        .font_weight(gpui::FontWeight::SEMIBOLD)
+                        .font_weight(FontWeight::SEMIBOLD)
                         .bg(rgb(if self.light { 0x065644 } else { 0x0d3027 }))
                         .text_color(rgb(if self.light { 0xffffff } else { 0x6ee5ba }))
                         .child(change_count.to_string()),
@@ -534,22 +967,24 @@ impl Catlas {
             }
         };
 
-        let header = div()
-            .flex()
-            .items_center()
-            .flex_wrap()
-            .flex_none()
-            .gap_1p5()
-            .px_3()
-            .py_2p5()
-            .min_h(px(52.))
-            .bg(rgb(t.panel))
-            .border_b_1()
-            .border_color(rgb(t.line))
-            .child(brand)
-            .when(editing && !compact, |d| d.child(header_divider(t)))
-            .when(editing, |d| d.child(edit_actions))
-            .child(div().flex_1().min_w_2())
+        let header_draft = if editing && show_header_draft {
+            self.render_draft_status(cx)
+        } else {
+            None
+        };
+        let floating_draft_alert = if editing
+            && !show_header_draft
+            && !matches!(self.drafts.status, "" | "Saved locally" | "Saving…")
+        {
+            self.render_draft_status(cx)
+        } else {
+            None
+        };
+
+        let right_header = header_group()
+            .when_some(header_draft, |d, status| {
+                d.child(div().mr_1().child(status))
+            })
             .when(editing, |d| {
                 d.child(
                     header_group()
@@ -557,24 +992,40 @@ impl Catlas {
                         .child(review_btn)
                         .child(sidebar_btn),
                 )
+                .child(header_divider(t))
             })
-            .when(editing && !compact, |d| d.child(header_divider(t)))
-            .when(self.offline, |d| {
-                d.child(div().text_sm().text_color(rgb(t.accent)).child("Offline"))
-            })
-            .when(!self.standalone && !self.offline, |d| {
-                d.child(self.auth(!dirty, cx))
-            });
-        let main = div()
-            .flex()
+            .child(self.header_utilities(!dirty, narrow_header, cx));
+
+        let header = app_header(t, brand, right_header);
+
+        let telemetry = self.floating_telemetry();
+        let telemetry_positioned = if editing && compact_map {
+            telemetry.absolute().top_3().left_3()
+        } else if compact {
+            telemetry.absolute().bottom_3().left_3()
+        } else {
+            telemetry.absolute().bottom_4().left_4()
+        };
+
+        let map_controls = self.floating_map_controls(cx);
+        let controls_positioned = if editing && tight_map {
+            map_controls.absolute().bottom(px(62.)).right_3()
+        } else if compact {
+            map_controls.absolute().bottom_3().right_3()
+        } else {
+            map_controls.absolute().bottom_4().right_4()
+        };
+
+        let has_notifications = !self.status.is_empty() || floating_draft_alert.is_some();
+        let map_stage = div()
             .flex_1()
+            .min_w_0()
             .min_h_0()
-            .child(self.tools(cx))
+            .relative()
             .child(
                 self.map_surface(
                     div()
-                        .flex_1()
-                        .min_w_0()
+                        .size_full()
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
@@ -586,56 +1037,73 @@ impl Catlas {
                     cx,
                 ),
             )
+            .when(has_notifications, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .top_3()
+                        .left_3()
+                        .right_3()
+                        .flex()
+                        .flex_col()
+                        .items_center()
+                        .gap_2()
+                        .when(!self.status.is_empty(), |stack| {
+                            stack.child(self.floating_status_banner(cx))
+                        })
+                        .when_some(floating_draft_alert, |stack, alert| {
+                            stack.child(
+                                floating_surface("floating-draft-alert", t, self.light)
+                                    .p_1()
+                                    .rounded_full()
+                                    .child(alert),
+                            )
+                        }),
+                )
+            })
+            .child(telemetry_positioned)
+            .when(editing, |d| {
+                d.child(
+                    div()
+                        .absolute()
+                        .left_3()
+                        .right_3()
+                        .when(compact, |w| w.bottom_3())
+                        .when(!compact, |w| w.bottom_4())
+                        .flex()
+                        .justify_center()
+                        .child(self.floating_editor_dock(tight_map, !visible, cx)),
+                )
+            })
+            .child(controls_positioned);
+
+        let main = div()
+            .flex()
+            .flex_1()
+            .min_h_0()
             .relative()
+            .child(map_stage)
             .when(visible, |d| {
-                let sidebar = if self.panel == Panel::Review {
-                    self.render_review_sidebar(width, cx)
-                } else {
-                    let body = match self.panel {
-                        Panel::Inspect => self.render_inspector(cx),
-                        Panel::Review => unreachable!(),
-                        Panel::History => {
-                            let mut list = col().child("Changesets");
-                            for h in &self.history {
-                                let comment = h.comment.as_deref().unwrap_or_default().trim();
-                                let mut item =
-                                    col().gap_1().p_3().rounded_md().bg(rgb(t.control)).child(
-                                        row()
-                                            .justify_between()
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .font_weight(gpui::FontWeight::SEMIBOLD)
-                                                    .text_color(rgb(t.muted))
-                                                    .child(format!("#{}", h.id)),
-                                            )
-                                            .child(label(t, h.created_at.to_rfc3339())),
-                                    );
-                                if !comment.is_empty() {
-                                    item = item.child(
-                                        div().text_color(rgb(t.text)).child(comment.to_owned()),
-                                    );
-                                }
-                                list = list.child(item);
-                            }
-                            list
-                        }
-                    };
-                    let mut sidebar = col()
-                        .w(px(self.sidebar.min((width - 72.).max(0.))))
+                let sidebar = match self.panel {
+                    Panel::Review => self.render_review_sidebar(width, compact, cx),
+                    Panel::History => self.render_history_sidebar(sidebar_w, cx),
+                    Panel::Inspect => col()
+                        .w(px(sidebar_w))
                         .flex_none()
                         .bg(rgb(t.panel))
-                        .p_4();
-                    if self.panel != Panel::Inspect {
-                        sidebar =
-                            sidebar.child(button(cx, t, "Back to inspector", false, |s, _| {
-                                s.panel = Panel::Inspect
-                            }))
-                    }
-                    sidebar.child(div().id("panel").overflow_y_scroll().flex_1().child(body))
+                        .p_4()
+                        .child(
+                            div()
+                                .id("panel")
+                                .overflow_y_scroll()
+                                .flex_1()
+                                .min_h_0()
+                                .child(self.render_inspector(cx)),
+                        ),
                 };
                 let splitter = div()
                     .w(px(5.))
+                    .flex_none()
                     .cursor_col_resize()
                     .bg(rgb(t.panel))
                     .border_l_1()
@@ -647,33 +1115,22 @@ impl Catlas {
                     );
 
                 if compact {
-                    d.child(sidebar.absolute().right_0().top_0().bottom_0().occlude())
+                    d.child(
+                        sidebar
+                            .absolute()
+                            .right_0()
+                            .top_0()
+                            .bottom_0()
+                            .border_l_1()
+                            .border_color(rgb(t.line))
+                            .shadow(floating_shadow(self.light))
+                            .occlude(),
+                    )
                 } else {
                     d.child(splitter).child(sidebar)
                 }
             });
-        let footer = row()
-            .flex_none()
-            .h(px(35.))
-            .px_3()
-            .gap_2()
-            .bg(rgb(t.panel))
-            .border_t_1()
-            .border_color(rgb(t.line))
-            .child(self.coords.clone())
-            .child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(t.line)))
-            .child(label(t, format!("Zoom {:.2}", self.camera.zoom)).flex_none())
-            .child(
-                row()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_2()
-                    .when(!self.status.is_empty(), |d| {
-                        d.child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(t.line)))
-                            .child(label(t, self.status.clone()).min_w_0().truncate())
-                    }),
-            )
-            .when_some(self.render_draft_status(cx), |d, status| d.child(status));
+
         div()
             .size_full()
             .relative()
@@ -681,10 +1138,6 @@ impl Catlas {
             .flex_col()
             .child(header)
             .child(main)
-            .child(footer)
-            .when(self.settings.open, |d| {
-                d.child(self.render_settings_modal(width, cx))
-            })
             .when(self.drafts.picker, |d| {
                 d.child(self.draft_dialog(width, cx))
             })
@@ -836,19 +1289,31 @@ impl Render for Catlas {
             )
             .relative()
             .child(body)
+            .when(self.settings.open, |d| {
+                d.child(self.render_settings_modal(window.viewport_size().width.into(), cx))
+            })
             .when_some(self.copy_notice.as_ref(), |d, (text, _)| {
                 d.child(
                     div()
                         .absolute()
-                        .bottom(px(48.))
-                        .left(px(24.))
-                        .rounded_md()
-                        .px_3()
-                        .py_2()
-                        .bg(rgb(t.panel))
-                        .border_1()
-                        .border_color(rgb(t.line))
-                        .child(*text),
+                        .top(px(64.))
+                        .left_3()
+                        .right_3()
+                        .flex()
+                        .justify_center()
+                        .child(
+                            div()
+                                .rounded_xl()
+                                .px_3p5()
+                                .py_2()
+                                .bg(rgb(t.panel))
+                                .border_1()
+                                .border_color(rgb(t.line))
+                                .shadow(floating_shadow(self.light))
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .child(*text),
+                        ),
                 )
             })
     }

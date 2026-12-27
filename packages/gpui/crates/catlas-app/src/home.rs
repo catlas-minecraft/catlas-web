@@ -1,6 +1,6 @@
 use super::{
     Catlas, WorldEntry,
-    ui::{Theme, col, label, row},
+    ui::{app_header, brand_mark, col, label, row},
 };
 use crate::icons::IconName as I;
 use gpui::{
@@ -259,34 +259,6 @@ fn cartographic_canvas(seed: u64, light: bool, has_tiles: bool) -> impl gpui::In
     .size_full()
 }
 
-fn brand_mark(t: &'static Theme, light: bool) -> Div {
-    let badge_bg = if light { 0x0877611a } else { 0x6ee5ba1c };
-    let badge_border = if light { 0x08776138 } else { 0x6ee5ba38 };
-    row()
-        .gap_2p5()
-        .child(
-            div()
-                .w(px(28.))
-                .h(px(28.))
-                .rounded_lg()
-                .bg(rgba(badge_bg))
-                .border_1()
-                .border_color(rgba(badge_border))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(rgb(t.accent))
-                .child(I::Map),
-        )
-        .child(
-            div()
-                .text_base()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(rgb(t.text))
-                .child("Catlas"),
-        )
-}
-
 impl Catlas {
     pub(super) fn open_world_form(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if self.user.is_none() {
@@ -321,13 +293,9 @@ impl Catlas {
         cx.notify();
     }
 
-    fn render_home_header(
-        &self,
-        compact: bool,
-        back_to_worlds: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn render_home_header(&self, width: f32, back_to_worlds: bool, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
+        let narrow = width < 520.;
         let left: Div = if back_to_worlds {
             row()
                 .gap_2()
@@ -352,42 +320,23 @@ impl Catlas {
                 )
                 .child(
                     div()
+                        .flex_none()
                         .text_xs()
                         .text_color(rgb(t.muted))
                         .child(I::ChevronRight),
                 )
                 .child(
                     div()
+                        .truncate()
                         .font_weight(FontWeight::SEMIBOLD)
                         .text_color(rgb(t.text))
                         .child("New world"),
                 )
         } else {
-            brand_mark(t, self.light)
+            brand_mark(t, self.light, true)
         };
 
-        div()
-            .flex_none()
-            .w_full()
-            .bg(rgb(t.panel))
-            .border_b_1()
-            .border_color(rgb(t.line))
-            .flex()
-            .justify_center()
-            .child(
-                row()
-                    .w_full()
-                    .max_w(px(960.))
-                    .px(px(if compact { 16. } else { 24. }))
-                    .py_2p5()
-                    .min_h(px(56.))
-                    .flex_wrap()
-                    .justify_between()
-                    .child(left)
-                    .when(!self.standalone && !self.offline, |d| {
-                        d.child(self.auth(!back_to_worlds, cx))
-                    }),
-            )
+        app_header(t, left, self.header_utilities(!back_to_worlds, narrow, cx))
     }
 
     pub(super) fn render_world_form(
@@ -434,7 +383,7 @@ impl Catlas {
         col()
             .size_full()
             .gap_0()
-            .child(self.render_home_header(compact, true, cx))
+            .child(self.render_home_header(width, true, cx))
             .child(
                 div()
                     .id("create-world")
@@ -783,7 +732,8 @@ impl Catlas {
         let hero = row()
             .flex_wrap()
             .justify_between()
-            .items_end()
+            .when(compact, |r| r.items_start())
+            .when(!compact, |r| r.items_end())
             .gap_4()
             .child(
                 col()
@@ -1209,7 +1159,7 @@ impl Catlas {
         col()
             .size_full()
             .gap_0()
-            .child(self.render_home_header(compact, false, cx))
+            .child(self.render_home_header(width, false, cx))
             .child(
                 div()
                     .id("worlds")
@@ -1222,7 +1172,17 @@ impl Catlas {
                     .child(content),
             )
             .when(self.show_licenses, |d| {
-                d.child(row().justify_center().child(self.licenses_button()))
+                d.child(
+                    row()
+                        .flex_none()
+                        .justify_center()
+                        .px_4()
+                        .py_1()
+                        .bg(rgb(t.panel))
+                        .border_t_1()
+                        .border_color(rgb(t.line))
+                        .child(self.licenses_button()),
+                )
             })
     }
 }
