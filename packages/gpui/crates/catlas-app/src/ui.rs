@@ -310,6 +310,7 @@ impl Catlas {
                     .accessibility_label(format!("Account menu for {name}"))
                     .dropdown_menu_with_anchor(Anchor::TopRight, move |menu, _, _| {
                         let entity = entity.clone();
+                        let edit = entity.clone();
                         menu.min_w(px(224.))
                             .max_w(px(280.))
                             .accessibility_label(format!("Account menu for {name}"))
@@ -320,6 +321,13 @@ impl Catlas {
                                     .disabled(true),
                             )
                             .separator()
+                            .item(
+                                PopupMenuItem::new("Edit display name")
+                                    .disabled(busy)
+                                    .on_click(move |_, w, cx| {
+                                        let _ = edit.update(cx, |s, cx| s.open_name_dialog(w, cx));
+                                    }),
+                            )
                             .item(
                                 PopupMenuItem::new("Sign out")
                                     .icon(I::LogOut)
@@ -1146,6 +1154,9 @@ impl Catlas {
 impl Render for Catlas {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme();
+        if self.username_setup_pending && self.name_dialog.is_none() && !self.busy {
+            self.open_name_dialog(window, cx);
+        }
         let body = if let Some(input) = &self.input {
             let range = input.selection.clone();
             let focus = self.focus.clone();
@@ -1229,6 +1240,12 @@ impl Render for Catlas {
             .bg(rgb(t.bg))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
+                if s.name_dialog.is_some() {
+                    if e.keystroke.key == "escape" {
+                        s.submit_name(false, w, cx);
+                    }
+                    return;
+                }
                 if s.drafts.picker {
                     if e.keystroke.key == "escape" && s.drafts.confirm_discard.is_some() && !s.busy
                     {
@@ -1291,6 +1308,9 @@ impl Render for Catlas {
             .child(body)
             .when(self.settings.open, |d| {
                 d.child(self.render_settings_modal(window.viewport_size().width.into(), cx))
+            })
+            .when_some(self.name_dialog.as_ref(), |d, dialog| {
+                d.child(self.render_name_dialog(dialog, cx))
             })
             .when_some(self.copy_notice.as_ref(), |d, (text, _)| {
                 d.child(

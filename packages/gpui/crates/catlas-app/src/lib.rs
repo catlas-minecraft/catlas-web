@@ -1,6 +1,7 @@
 #![cfg(target_arch = "wasm32")]
 mod api;
 mod context_menu;
+mod display_name;
 mod drafts;
 mod editor;
 mod home;
@@ -54,6 +55,7 @@ pub(crate) struct WorldEntry {
     pub name: String,
     pub config_url: Option<String>,
     pub created_by: Option<String>,
+    pub creator_id: Option<i64>,
     pub created_date: Option<String>,
 }
 impl From<World> for WorldEntry {
@@ -62,6 +64,7 @@ impl From<World> for WorldEntry {
             slug: world.slug,
             name: world.name,
             config_url: world.config_url,
+            creator_id: Some(world.created_by.id),
             created_by: (!world.created_by.username.is_empty())
                 .then_some(world.created_by.username),
             created_date: Some(world.created_at.format("%Y-%m-%d").to_string()),
@@ -91,6 +94,8 @@ struct Catlas {
     config_generation: u64,
     worlds: Vec<WorldEntry>,
     user: Option<User>,
+    username_setup_pending: bool,
+    name_dialog: Option<display_name::NameDialog>,
     oidc: bool,
     developer: bool,
     history: Vec<Changeset>,
@@ -229,6 +234,8 @@ impl Catlas {
             config_generation: 0,
             worlds: vec![],
             user: None,
+            username_setup_pending: false,
+            name_dialog: None,
             oidc: false,
             developer: false,
             history: vec![],

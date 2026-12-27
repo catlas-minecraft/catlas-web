@@ -436,9 +436,9 @@ pub(crate) fn provision_oidc_user(
             .optional()?;
 
         if let Some(user_id) = existing_user_id {
-            return diesel::update(core::users::table.filter(core::users::id.eq(user_id)))
-                .set(core::users::username.eq(username))
-                .returning((core::users::id, core::users::user_id, core::users::username))
+            return core::users::table
+                .filter(core::users::id.eq(user_id))
+                .select((core::users::id, core::users::user_id, core::users::username))
                 .get_result::<(i64, String, String)>(connection)
                 .map_err(Into::into);
         }

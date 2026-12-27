@@ -42,9 +42,21 @@ in the session. OIDC identities are stored as `(issuer, subject)` in
 `POST /api/auth/session` accepts a valid public `userId` (lowercase ASCII
 letters, digits, `_`, or `-`, up to 128 characters) only when development auth
 is enabled. It creates or reuses the matching user, stores its numeric ID in the
-session, and returns `{ "user": { "id": number, "userId": string, "username": string } }`.
+session, and returns `{ "user": { "id": number, "userId": string, "username": string }, "usernameSetupPending": boolean }`.
 `GET` returns the same user object (or `null` for an anonymous/stale session),
 and `DELETE` logs out.
+`GET /api/auth/session` and development login report `usernameSetupPending`.
+It is true for new accounts until the user saves or skips, and false for
+existing accounts and anonymous sessions. OIDC supplies the initial display
+name only. Signing in again preserves the stored name.
+
+`PATCH /api/auth/username` updates only the signed-in user's display name.
+Send `{"username":"つとりんご"}` to save or `{"username":null}` to keep the
+current name. Both clear the prompt and return the updated session. Names
+may repeat and must contain 1–64 Unicode scalar values after trimming, with
+no control characters. Missing or invalid input returns `400`, and a missing
+or expired session returns `401`. Public IDs remain unchanged.
+
 `GET /api/users/{userId}` is an unauthenticated lookup by public ID and returns
 the user object or `404` when it does not exist.
 

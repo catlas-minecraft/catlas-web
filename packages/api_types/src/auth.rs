@@ -8,6 +8,8 @@ use serde::{Deserialize, Serialize};
 #[cfg_attr(feature = "openapi", oai(rename_all = "camelCase"))]
 pub struct SessionInfo {
     pub user: Nullable<User>,
+    #[serde(default)]
+    pub username_setup_pending: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -28,4 +30,21 @@ pub struct AuthConfigInfo {
 )]
 pub struct CreateSession {
     pub user_id: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+#[cfg_attr(feature = "openapi", derive(poem_openapi::Object))]
+#[cfg_attr(
+    feature = "openapi",
+    oai(rename_all = "camelCase", deny_unknown_fields)
+)]
+pub struct UpdateUsername {
+    pub username: Nullable<String>,
+}
+
+impl UpdateUsername {
+    pub fn valid_name(name: &str) -> bool {
+        (1..=64).contains(&name.trim().chars().count()) && !name.chars().any(char::is_control)
+    }
 }

@@ -96,6 +96,7 @@ pub mod core {
             username -> Text,
             created_at -> Timestamptz,
             user_id -> Text,
+            username_setup_pending -> Bool,
         }
     }
 

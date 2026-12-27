@@ -5,7 +5,7 @@ pub mod nullable;
 pub mod viewport;
 pub mod worlds;
 
-pub use auth::{AuthConfigInfo, CreateSession, SessionInfo};
+pub use auth::{AuthConfigInfo, CreateSession, SessionInfo, UpdateUsername};
 pub use changesets::{
     Changeset, ChangesetInput, ChangesetStatus, ChangesetUploadCreate, ChangesetUploadCreateNode,
     ChangesetUploadCreateRelation, ChangesetUploadCreateWay, ChangesetUploadDeleteEntity,
@@ -61,9 +61,13 @@ mod tests {
 
         let empty_session = SessionInfo {
             user: Nullable(None),
+            username_setup_pending: false,
         };
         let session_value = serde_json::to_value(&empty_session).unwrap();
-        assert_eq!(session_value, serde_json::json!({ "user": null }));
+        assert_eq!(
+            session_value,
+            serde_json::json!({ "user": null, "usernameSetupPending": false })
+        );
         assert_eq!(
             serde_json::from_value::<SessionInfo>(session_value).unwrap(),
             empty_session

@@ -45,6 +45,7 @@ async fn worlds() -> Result<(Vec<WorldEntry>, bool), String> {
             name: world.name,
             config_url: Some(url.href()),
             created_by: None,
+            creator_id: None,
             created_date: None,
         });
     }

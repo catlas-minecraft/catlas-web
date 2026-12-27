@@ -639,9 +639,11 @@ fn openapi_and_serde_json_representations_match() {
         user_id: "dev_user".into(),
     });
     assert_parity(&SessionInfo {
+        username_setup_pending: false,
         user: Nullable(None),
     });
     assert_parity(&SessionInfo {
+        username_setup_pending: false,
         user: Nullable(Some(user.clone())),
     });
     assert_parity(&user);
@@ -970,4 +972,113 @@ async fn client_communicates_with_local_poem_server() {
         .expect("DELETE /api/auth/session");
 
     server.abort();
+}
+
+#[test]
+fn display_name_validation() {
+    use catlas_api_types::UpdateUsername;
+    assert!(UpdateUsername::valid_name(&"駅".repeat(64)));
+    for invalid in ["", "  ", "a\nb", "\tcat", &"駅".repeat(65)] {
+        assert!(!UpdateUsername::valid_name(invalid));
+    }
+}
+
+#[tokio::test]
+#[ignore = "requires TEST_DATABASE_URL"]
+async fn username_setup_and_rename() {
+    use poem::{
+        EndpointExt, Route,
+        http::StatusCode,
+        session::{CookieConfig, MemoryStorage, ServerSession},
+        test::TestClient,
+    };
+    use serde_json::json;
+    let pool = database::connect_and_migrate(crate::config::test_database_url()).unwrap();
+    let client = TestClient::new(
+        Route::new()
+            .nest("/api", crate::openapi_service())
+            .with(ServerSession::new(
+                CookieConfig::default(),
+                MemoryStorage::new(),
+            ))
+            .data(pool)
+            .data(super::auth::AuthState::for_tests()),
+    );
+    let path = "/api/auth/username";
+    client
+        .patch(path)
+        .body_json(&json!({"username":"a"}))
+        .send()
+        .await
+        .assert_status(StatusCode::UNAUTHORIZED);
+    for skip in [true, false] {
+        let public_id = uuid::Uuid::new_v4().to_string();
+        let login = json!({"userId":public_id});
+        let response = client
+            .post("/api/auth/session")
+            .body_json(&login)
+            .send()
+            .await;
+        let cookie = response.0.headers()["set-cookie"]
+            .to_str()
+            .unwrap()
+            .split(';')
+            .next()
+            .unwrap()
+            .to_owned();
+        let mut expected = response
+            .0
+            .into_body()
+            .into_json::<serde_json::Value>()
+            .await
+            .unwrap();
+        assert_eq!(expected["usernameSetupPending"], true);
+        for invalid in [
+            json!({}),
+            json!({"username":" "}),
+            json!({"username":"test","userId":"other"}),
+        ] {
+            client
+                .patch(path)
+                .header("cookie", &cookie)
+                .body_json(&invalid)
+                .send()
+                .await
+                .assert_status(StatusCode::BAD_REQUEST);
+        }
+        expected["usernameSetupPending"] = json!(false);
+        for value in [if skip { None } else { Some(" 地図 ") }, Some("同名")] {
+            if let Some(name) = value {
+                expected["user"]["username"] = json!(name.trim());
+            }
+            client
+                .patch(path)
+                .header("cookie", &cookie)
+                .body_json(&json!({"username":value}))
+                .send()
+                .await
+                .assert_json(expected.clone())
+                .await;
+            client
+                .get("/api/auth/session")
+                .header("cookie", &cookie)
+                .send()
+                .await
+                .assert_json(expected.clone())
+                .await;
+        }
+        client
+            .post("/api/auth/session")
+            .body_json(&login)
+            .send()
+            .await
+            .assert_json(expected.clone())
+            .await;
+        client
+            .get(format!("/api/users/{public_id}"))
+            .send()
+            .await
+            .assert_json(expected["user"].clone())
+            .await;
+    }
 }

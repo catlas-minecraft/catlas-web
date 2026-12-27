@@ -13,6 +13,7 @@ impl RouteSpec {
 /// All HTTP endpoints handled by `CatlasApiClient`.
 pub const CLIENT_ROUTES: &[RouteSpec] = &[
     RouteSpec::new("get", "/auth/config"),
+    RouteSpec::new("patch", "/auth/username"),
     RouteSpec::new("get", "/auth/session"),
     RouteSpec::new("post", "/auth/session"),
     RouteSpec::new("delete", "/auth/session"),

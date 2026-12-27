@@ -11,7 +11,7 @@ thread_local! {
         CatlasApiClient::from_origin(page_url().origin()).expect("valid browser origin");
 }
 
-fn client() -> CatlasApiClient {
+pub(super) fn client() -> CatlasApiClient {
     CLIENT.with(Clone::clone)
 }
 
@@ -72,6 +72,10 @@ async fn publish(
 impl Catlas {
     fn set_user(&mut self, user: Option<User>, cx: &mut Context<Self>) {
         let changed = self.user.as_ref().map(|u| u.id) != user.as_ref().map(|u| u.id);
+        if changed {
+            self.name_dialog = None;
+            self.username_setup_pending = false;
+        }
         self.user = user;
         if !changed {
             return;
@@ -120,7 +124,11 @@ impl Catlas {
                     if s.offline {
                         return;
                     }
+                    let pending = session
+                        .as_ref()
+                        .is_some_and(|info| info.username_setup_pending);
                     s.set_user(session.and_then(|info| info.user.into_inner()), cx);
+                    s.username_setup_pending = pending;
                     s.oidc = config.oidc_enabled;
                     s.developer = config.developer_auth_enabled;
                     cx.notify()
@@ -491,6 +499,8 @@ impl Catlas {
         }
         self.offline = true;
         self.user = None;
+        self.name_dialog = None;
+        self.username_setup_pending = false;
         self.reset_drafts(cx);
         self.oidc = false;
         self.developer = false;

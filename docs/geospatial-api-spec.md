@@ -27,13 +27,25 @@ delimiter as `%23` in the login query.
 `{ "userId": string }`, where the public ID is 1–128 lowercase ASCII letters,
 digits, `_`, or `-`. It creates or reuses that user ID without changing an
 existing display username, and returns
-`{ "user": { "id": number, "userId": string, "username": string } }`.
+`{ "user": { "id": number, "userId": string, "username": string }, "usernameSetupPending": boolean }`.
 The endpoint is disabled when `DEV_AUTH_ENABLED=false` and is disabled by
 default in release builds.
 
 World, viewport, and entity reads are public. World, changeset, and entity
 writes require a session. Any authenticated user may edit any world, but a
 changeset may only be mutated, published, or abandoned by its creator.
+
+`GET /api/auth/session` and development login report `usernameSetupPending`.
+It is true for new accounts until the user saves or skips, and false for
+existing accounts and anonymous sessions. OIDC supplies the initial display
+name only. Signing in again preserves the stored name.
+
+`PATCH /api/auth/username` updates only the signed-in user's display name.
+Send `{"username":"つとりんご"}` to save or `{"username":null}` to keep the
+current name. Both clear the prompt and return the updated session. Names
+may repeat and must contain 1–64 Unicode scalar values after trimming, with
+no control characters. Missing or invalid input returns `400`, and a missing
+or expired session returns `401`. Public IDs remain unchanged.
 
 `GET /api/users/{userId}` is an unauthenticated public lookup. It returns the
 same user object (without `createdAt`) or `404` when the public ID is unknown.

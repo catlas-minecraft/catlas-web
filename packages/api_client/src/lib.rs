@@ -69,6 +69,11 @@ impl CatlasApiClient {
             .await
     }
 
+    pub async fn update_username(&self, input: &UpdateUsername) -> Result<SessionInfo, ApiError> {
+        self.send_json(Method::PATCH, &["auth", "username"], Some(input))
+            .await
+    }
+
     pub async fn delete_session(&self) -> Result<(), ApiError> {
         self.send_empty(Method::DELETE, &["auth", "session"], None::<&()>)
             .await

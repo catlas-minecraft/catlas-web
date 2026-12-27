@@ -68,6 +68,8 @@ async function exercise(browser, backend, origin) {
     release = resolve;
   });
   let signedIn = true;
+  let usernameSetupPending = true;
+  const nameUpdates = [];
   const mockUser = { id: 7, userId: "tester", username: "Tester" };
   const mockWorld = (overrides = {}) => ({
     id: 1,
@@ -135,6 +137,13 @@ async function exercise(browser, backend, origin) {
     if (path === "/worlds" && req.method() === "GET") {
       return route.fulfill({ json: [mockWorld()] });
     }
+    if (path === "/auth/username" && req.method() === "PATCH") {
+      const { username } = req.postDataJSON();
+      nameUpdates.push(username);
+      if (username !== null) mockUser.username = username.trim();
+      usernameSetupPending = false;
+      return route.fulfill({ json: { user: mockUser, usernameSetupPending } });
+    }
     if (path === "/auth/session" && req.method() === "DELETE") {
       signedIn = false;
       return route.fulfill({ status: 204, body: "" });
@@ -178,7 +187,7 @@ async function exercise(browser, backend, origin) {
     const json = path.endsWith("/viewport")
       ? mapData
       : path.endsWith("/session")
-        ? { user: signedIn ? mockUser : null }
+        ? { user: signedIn ? mockUser : null, usernameSetupPending }
         : path.endsWith("/config")
           ? { oidcEnabled: true, developerAuthEnabled: false }
           : mockWorld({ slug: path.replace(/^\/worlds\//, "") || "world" });
@@ -213,6 +222,20 @@ async function exercise(browser, backend, origin) {
   try {
     await page.goto(origin + "/" + backend);
     await wait(() => requests.includes("/worlds"));
+    await frame();
+    await wait(() => requests.includes("/auth/session"));
+    await frame();
+    await capture("setup-name");
+    if (backend) {
+      await page.keyboard.press("Escape");
+    } else {
+      await page.keyboard.press("End");
+      await page.keyboard.insertText("駅");
+      await frame();
+      await page.keyboard.press("Enter");
+    }
+    await wait(() => nameUpdates.length === 1);
+    assert.deepEqual(nameUpdates, [backend ? null : "Tester駅"]);
     await frame();
     await capture("home");
     await click(965, 168);
@@ -466,7 +489,7 @@ async function exercise(browser, backend, origin) {
     await frame();
     await capture("tag");
     await click(1132, 26);
-    await click(1020, 126);
+    await click(1020, 158);
     await wait(() => !signedIn);
     await expectMap([1000, 300, "empty"]);
     const drafts = () =>
@@ -510,6 +533,16 @@ async function exercise(browser, backend, origin) {
     await click(1132, 26);
     await capture("account-menu");
     await click(1020, 126);
+    await capture("edit-name");
+    await page.keyboard.press("End");
+    await page.keyboard.insertText("猫");
+    await frame();
+    await page.keyboard.press("Enter");
+    await wait(() => nameUpdates.length === 2);
+    assert.equal(nameUpdates[1], backend ? "Tester猫" : "Tester駅猫");
+    await frame();
+    await click(1132, 26);
+    await click(1020, 158);
     await wait(() => !signedIn);
     await frame();
     await capture("signed-out");
@@ -670,7 +703,7 @@ async function exercise(browser, backend, origin) {
       await page.goto(origin + "/worlds/test-map" + backend + "#17/0/0");
       await expectMap([348, 291, "vertex"]);
       await click(1132, 26);
-      await click(1020, 126);
+      await click(1020, 158);
       await wait(() => !signedIn);
       // Closing the sidebar shifts the map center from x=427.5 to x=580.
       await expectMap([500, 291, "line"], [700, 291, "vertex"]);

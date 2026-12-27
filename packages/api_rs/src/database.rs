@@ -268,6 +268,11 @@ mod tests {
         .expect("legacy user query failed");
         assert_eq!(legacy_user.user_id, format!("user_{}", legacy_user.id));
         assert_eq!(legacy_user.username, "legacy-user");
+        assert!(
+            !provision_user(&mut connection, &legacy_user.user_id)
+                .unwrap()
+                .3
+        );
         assert_eq!(
             find_user(&mut connection, &legacy_user.user_id)
                 .expect("public user lookup failed")
@@ -309,7 +314,7 @@ mod tests {
         .expect("OIDC user reprovisioning failed");
         assert_eq!(updated_oidc_user.0, oidc_user.0);
         assert_eq!(updated_oidc_user.1, oidc_user.1);
-        assert_eq!(updated_oidc_user.2, "changed-name");
+        assert_eq!(updated_oidc_user.2, "oidc-user");
         assert_ne!(
             provision_oidc_user(
                 &mut connection,
@@ -361,6 +366,7 @@ mod tests {
                     .send()
                     .await
                     .assert_json(serde_json::json!({
+                        "usernameSetupPending": true,
                         "user": {
                             "id": http_user.0,
                             "userId": http_user.1,
