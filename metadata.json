@@ -3,7 +3,7 @@
   "checkpoint_id": "01MAW63TF7NAKFNKXWDJV8KETN",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 10,
+  "checkpoints_count": 11,
   "files_touched": [
     "Cargo.lock",
     "Cargo.toml",
@@ -43,14 +43,21 @@
       "compact_transcript": "/2/transcript.jsonl",
       "content_hash": "/2/content_hash.txt",
       "prompt": "/2/prompt.txt"
+    },
+    {
+      "metadata": "/3/metadata.json",
+      "transcript": "/3/full.jsonl",
+      "compact_transcript": "/3/transcript.jsonl",
+      "content_hash": "/3/content_hash.txt",
+      "prompt": "/3/prompt.txt"
     }
   ],
   "token_usage": {
-    "input_tokens": 130136,
+    "input_tokens": 332514,
     "cache_creation_tokens": 0,
-    "cache_read_tokens": 11588536,
-    "output_tokens": 22406,
-    "api_call_count": 129
+    "cache_read_tokens": 16268889,
+    "output_tokens": 37813,
+    "api_call_count": 131
   },
   "redaction": {
     "replacements": 534,
