@@ -3,6 +3,7 @@ use super::{
     inspector::{feature_icon, icon_badge, kind_icon, kind_name},
     ui::{Theme, col, label, row},
 };
+use crate::icons::IconName as I;
 use catlas_core::{Change, Entity as FeatureEntity, Graph, Id, Kind, parse_hex_color};
 use catlas_map::Point;
 use gpui::{
@@ -10,13 +11,10 @@ use gpui::{
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
     prelude::FluentBuilder, px, rgb, rgba,
 };
-use gpui_kit::{
-    assets::IconName as I,
-    component::{
-        Disableable as _, Sizable as _,
-        button::{Button, ButtonVariants},
-        input::{InputEvent, Textarea, TextareaState},
-    },
+use gpui_kit::component::{
+    Disableable as _, Sizable as _,
+    button::{Button, ButtonVariants},
+    input::{InputEvent, Textarea, TextareaState},
 };
 use std::collections::BTreeSet;
 

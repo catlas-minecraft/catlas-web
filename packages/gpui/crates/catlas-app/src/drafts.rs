@@ -1,14 +1,12 @@
 use super::inspector::PendingInputs;
 use super::ui::{col, label, row};
 use super::*;
+use crate::icons::IconName as I;
 use catlas_core::EditorSnapshot;
 use gpui::{BoxShadow, Div, FontWeight, MouseButton, Stateful, div, hsla, point, px, rgb, rgba};
-use gpui_kit::{
-    assets::IconName as I,
-    component::{
-        Disableable, Sizable as _,
-        button::{Button, ButtonVariants},
-    },
+use gpui_kit::component::{
+    Disableable, Sizable as _,
+    button::{Button, ButtonVariants},
 };
 use serde::{Deserialize, Serialize};
 use std::time::Duration;

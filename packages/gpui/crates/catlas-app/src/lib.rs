@@ -4,6 +4,7 @@ mod context_menu;
 mod drafts;
 mod editor;
 mod home;
+mod icons;
 mod input;
 mod inspector;
 mod review;
@@ -273,7 +274,7 @@ pub fn start() {
         CanvasFontFallback::EmojiAndCjk,
     );
     gpui::Application::with_platform(std::rc::Rc::new(platform))
-        .with_assets(ui::Icons)
+        .with_assets(icons::Icons)
         .run(|cx: &mut App| {
             gpui_kit::init(cx);
             let preferences = settings::Preferences::load();

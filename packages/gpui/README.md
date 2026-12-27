@@ -32,6 +32,12 @@ cargo install wasm-bindgen-cli --locked --version 0.2.130
 vp install
 ```
 
+### 本番 Wasm のサイズ
+
+`gpui:build` と `gpui:build:standalone` は `gpui-production` プロファイルでコンパイルし、wasm-bindgen の出力を Binaryen の `wasm-opt -Oz` で最適化します。初回は数分かかります。入力 Wasm、最適化ツール、オプションが同じ場合は Cargo の出力ディレクトリにある最適化結果を再利用します。ログには最適化前後のバイト数と、比較用の gzip（レベル9）・Brotli（品質6）のサイズを出力します。配信時の圧縮はサーバー側で設定してください。
+
+アイコンを追加するときは `crates/catlas-app/src/icons.rs` の一覧に名前と SVG ファイル名を追加します。指定したファイルだけを gpui-kit-assets からビルド時に埋め込みます。
+
 ### 地図の位置を共有する
 
 ワールド編集画面の URL には `#ズーム/X/Z` の順で地図の中心位置が入ります。例えば `/worlds/world#17.5/120/-45` を開くと、ズーム 17.5 で X=120、Z=-45 を中心に表示します。移動やズームを終えると URL が更新され、ブラウザの戻るボタンで前のページに戻れます。各値は小数第2位まで記録されます。

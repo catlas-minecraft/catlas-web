@@ -2,6 +2,7 @@ use super::{
     Catlas,
     ui::{Theme, button, col, label, row},
 };
+use crate::icons::IconName as I;
 use catlas_core::{
     CATEGORIES, Category, Entity as FeatureEntity, FEATURES, Feature, Field, FieldKind, Id, Kind,
     Tags, parse_hex_color,
@@ -11,14 +12,11 @@ use gpui::{
     MouseButton, ParentElement, SharedString, Styled, Subscription, Window, div,
     prelude::FluentBuilder, px, rgb,
 };
-use gpui_kit::{
-    assets::IconName as I,
-    component::{
-        Disableable as _, Sizable as _,
-        button::{Button, ButtonVariants},
-        input::{Input, InputEvent, InputState},
-        menu::{DropdownMenu, PopupMenuItem},
-    },
+use gpui_kit::component::{
+    Disableable as _, Sizable as _,
+    button::{Button, ButtonVariants},
+    input::{Input, InputEvent, InputState},
+    menu::{DropdownMenu, PopupMenuItem},
 };
 use std::collections::BTreeMap;
 

@@ -2,19 +2,17 @@ use super::{
     Catlas, WorldEntry,
     ui::{Theme, col, label, row},
 };
+use crate::icons::IconName as I;
 use gpui::{
     AppContext as _, Bounds, BoxShadow, Context, Div, FontWeight, InteractiveElement,
     ParentElement, PathBuilder, SharedString, Stateful, StatefulInteractiveElement, Styled,
     Subscription, Window, canvas, div, fill, hsla, point, prelude::FluentBuilder, px, rgb, rgba,
     size,
 };
-use gpui_kit::{
-    assets::IconName as I,
-    component::{
-        Disableable as _, Sizable as _,
-        button::{Button, ButtonVariants},
-        input::{Input, InputEvent, InputState},
-    },
+use gpui_kit::component::{
+    Disableable as _, Sizable as _,
+    button::{Button, ButtonVariants},
+    input::{Input, InputEvent, InputState},
 };
 
 pub(super) struct HomeState {

@@ -1,13 +1,11 @@
 use super::*;
+use crate::icons::IconName as I;
 use crate::ui::{DARK, LIGHT, Theme, apply_theme, col, label, row};
 use gpui::{BoxShadow, Div, FontWeight, MouseButton, div, hsla, point, px, rgb};
-use gpui_kit::{
-    assets::IconName as I,
-    component::{
-        Disableable as _,
-        button::{Button, ButtonVariants},
-        switch::Switch,
-    },
+use gpui_kit::component::{
+    Disableable as _,
+    button::{Button, ButtonVariants},
+    switch::Switch,
 };
 use serde_json::{Value, json};
 

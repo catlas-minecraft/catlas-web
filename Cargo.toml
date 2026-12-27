@@ -55,3 +55,9 @@ incremental = false
 inherits = "release"
 opt-level = "s"
 strip = "debuginfo"
+
+[profile.gpui-production]
+inherits = "gpui-release"
+opt-level = "z"
+lto = "fat"
+codegen-units = 1

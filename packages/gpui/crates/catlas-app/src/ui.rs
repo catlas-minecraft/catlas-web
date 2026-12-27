@@ -1,68 +1,12 @@
 use super::*;
 use gpui::{Anchor, Div, KeyDownEvent, MouseButton, MouseMoveEvent, SharedString, div, px, rgb};
 
-use gpui_kit::{
-    assets::IconName as I,
-    component::{
-        Disableable as _, Theme as KitTheme, ThemeMode, WindowExt as _,
-        button::{Button, ButtonVariants},
-        menu::{DropdownMenu, PopupMenuItem},
-    },
+use crate::icons::IconName as I;
+use gpui_kit::component::{
+    Disableable as _, Theme as KitTheme, ThemeMode, WindowExt as _,
+    button::{Button, ButtonVariants},
+    menu::{DropdownMenu, PopupMenuItem},
 };
-gpui_kit::assets::icon_assets!(
-    pub(super) Icons,
-    [
-        Map,
-        MapPin,
-        MousePointer2,
-        Pentagon,
-        Route,
-        Plus,
-        Minus,
-        RefreshCw,
-        Undo2,
-        Redo2,
-        Layers,
-        Clock,
-        Sun,
-        Moon,
-        ArrowRight,
-        ArrowLeft,
-        ExternalLink,
-        Compass,
-        PanelRight,
-        Check,
-        Trash,
-        Settings,
-        SlidersHorizontal,
-        Database,
-        Info,
-        Copy,
-        Grid3x3,
-        UserRoundCheck,
-        UserRound,
-        LogOut,
-        Search,
-        ChevronRight,
-        ChevronDown,
-        X,
-        Tags,
-        Sparkles,
-        Building2,
-        Cpu,
-        Warehouse,
-        Wheat,
-        Trees,
-        House,
-        TrainFront,
-        TrainFrontTunnel,
-        TrainTrack,
-        Pencil,
-        TriangleAlert,
-        Upload
-    ]
-);
-
 pub(super) fn apply_theme(light: bool, cx: &mut App) {
     KitTheme::change(
         if light {

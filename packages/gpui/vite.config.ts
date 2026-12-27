@@ -46,7 +46,7 @@ export default defineConfig(({ mode }) => ({
       devOptions: { enabled: true, type: "module" },
       injectManifest: {
         globPatterns: ["index.html", "assets/**/*.{js,css,wasm}", "icons/*.{png,svg}"],
-        // The release Wasm includes GPUI and fonts (~16 MiB).
+        // Allow room for the production Wasm with GPUI and embedded fonts.
         maximumFileSizeToCacheInBytes: 32 * 1024 * 1024,
       },
       manifest: {

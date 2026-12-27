@@ -4,8 +4,8 @@
   "scripts": {
     "gpui:dev": "bash packages/gpui/scripts/build.sh release && vp dev --config packages/gpui/vite.config.ts --host 0.0.0.0",
     "gpui:debug": "bash packages/gpui/scripts/build.sh dev && vp dev --config packages/gpui/vite.config.ts",
-    "gpui:build": "bash packages/gpui/scripts/build.sh release --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.ts",
-    "gpui:build:standalone": "bash packages/gpui/scripts/build.sh release --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.ts --mode standalone",
+    "gpui:build": "bash packages/gpui/scripts/build.sh production --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.ts",
+    "gpui:build:standalone": "bash packages/gpui/scripts/build.sh production --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.ts --mode standalone",
     "gpui:test": "cargo test -p catlas-app -p catlas-core -p catlas-map --locked",
     "gpui:e2e:standalone": "node packages/gpui/e2e/standalone.cjs",
     "gpui:e2e": "node --import tsx packages/gpui/e2e/editor.cjs",
@@ -18,6 +18,7 @@
   },
   "devDependencies": {
     "@types/node": "^22.19.17",
+    "binaryen": "134.0.0",
     "playwright": "1.62.1",
     "tsx": "^4.21.0",
     "typescript": "^5.9.3",
