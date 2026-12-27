@@ -1,0 +1,55 @@
+https://github.com/catlas-minecraft/catlas-web/issues/5
+
+これやりたい
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"インストールに加え、オフラインでも閲覧済みの地図を開けるようにする","question":"Issue #5 は「PWA対応」というタイトルのみでした。今回、どこまで使えるようにしたいですか？","questionItemId":"[\"request_user_input_async\",\"call_ab006d21eb19452393bf98f4b91e3009\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"通常版と静的配信の standalone 版の両方（推奨）","question":"PWA 対応の対象はどちらですか？","questionItemId":"[\"request_user_input_async\",\"call_ab006d21eb19452393bf98f4b91e3009\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"Catlas の配色で地図をモチーフに新規作成（推奨）","question":"リポジトリ内にアプリアイコンが見当たりません。どう用意しますか？","questionItemId":"[\"request_user_input_async\",\"call_ab006d21eb19452393bf98f4b91e3009\",2]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"背景タイルのみでよい","question":"通常版のオフライン閲覧では、背景タイルに重ねて表示する公開済みの点・線・エリアも必要ですか？ standalone 版は現在と同じく背景のみです。","questionItemId":"[\"request_user_input_async\",\"call_9a0a6880973244ab81f6f8aa66000218\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"最後に見たワールドと位置を直接開く","question":"ホーム画面から Catlas を起動したとき、どこを開きたいですか？ 共有 URL で開いたときは指定の地図と位置を優先します。","questionItemId":"[\"request_user_input_async\",\"call_9a0a6880973244ab81f6f8aa66000218\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+技術要件まとめて
+
+---
+
+PWAはviteのプラグイン使ったほうが良いんじゃない？
+
+---
+
+実装して
+
+---
+
+packages/gpui/crates/catlas-app/src/offline.rs
+ 
+シンプルに、Service Workerのcacheを読み込むとかじゃだめなん？
+
+---
+
+Implement the plan.
