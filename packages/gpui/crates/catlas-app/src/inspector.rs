@@ -64,6 +64,9 @@ impl InspectorState {
             }
         });
         let key_sub = cx.subscribe_in(&new_tag_key, window, |s, _, ev: &InputEvent, w, cx| {
+            if matches!(ev, InputEvent::Change) {
+                s.schedule_draft(cx);
+            }
             if matches!(ev, InputEvent::PressEnter { .. }) {
                 let value_empty = s.inspector.new_tag_value.read(cx).value().is_empty();
                 if value_empty {
@@ -76,6 +79,9 @@ impl InspectorState {
             }
         });
         let val_sub = cx.subscribe_in(&new_tag_value, window, |s, _, ev: &InputEvent, w, cx| {
+            if matches!(ev, InputEvent::Change) {
+                s.schedule_draft(cx);
+            }
             if matches!(ev, InputEvent::PressEnter { .. }) {
                 s.commit_new_tag(w, cx);
             }
@@ -328,7 +334,12 @@ impl Catlas {
                     &state,
                     window,
                     move |s, input, ev: &InputEvent, w, cx| match ev {
-                        InputEvent::Change if is_colour => cx.notify(),
+                        InputEvent::Change => {
+                            s.schedule_draft(cx);
+                            if is_colour {
+                                cx.notify();
+                            }
+                        }
                         InputEvent::Blur => {
                             let val = input.read(cx).value().to_string();
                             s.commit_tag_if_changed(id, &commit_tag, val, cx);
@@ -359,6 +370,7 @@ impl Catlas {
             &state,
             window,
             move |s, input, ev: &InputEvent, w, cx| match ev {
+                InputEvent::Change => s.schedule_draft(cx),
                 InputEvent::Blur => {
                     let raw = input.read(cx).value().to_string();
                     s.commit_height(id, &raw, Some((input.clone(), w)), cx);
@@ -387,6 +399,7 @@ impl Catlas {
             &state,
             window,
             move |s, input, ev: &InputEvent, w, cx| match ev {
+                InputEvent::Change => s.schedule_draft(cx),
                 InputEvent::Blur => {
                     let next = input.read(cx).value().to_string();
                     s.commit_tag_if_changed(id, &key, next, cx);
@@ -1528,5 +1541,78 @@ impl Catlas {
         table = table.child(add_row);
         section = section.child(table);
         section
+    }
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize, PartialEq)]
+pub(super) struct PendingInputs {
+    fields: Tags,
+    tags: Tags,
+    height: Option<String>,
+    key: String,
+    value: String,
+    generic: bool,
+    open: bool,
+}
+impl Catlas {
+    pub(super) fn pending_inputs(&self, cx: &gpui::App) -> PendingInputs {
+        let i = &self.inspector;
+        if !matches!(i.target, InspectorTarget::Entity(id) if Some(id)==self.editor.selected) {
+            return PendingInputs::default();
+        }
+        let changed = |inputs: &BTreeMap<String, BoundInput>| {
+            inputs
+                .iter()
+                .filter_map(|(k, b)| {
+                    let v = b.state.read(cx).value().to_string();
+                    (v != i.synced_tags.get(k).map(String::as_str).unwrap_or(""))
+                        .then(|| (k.clone(), v))
+                })
+                .collect()
+        };
+        let mut values = PendingInputs {
+            fields: changed(&i.field_inputs),
+            tags: changed(&i.tag_inputs),
+            height: i
+                .height_input
+                .as_ref()
+                .map(|b| b.state.read(cx).value().to_string())
+                .filter(|v| Some(v.clone()) != i.synced_y.map(format_y)),
+            key: i.new_tag_key.read(cx).value().to_string(),
+            value: i.new_tag_value.read(cx).value().to_string(),
+            ..Default::default()
+        };
+        if values != PendingInputs::default() {
+            values.generic = i.editing_generic;
+            values.open = i.tags_open;
+        }
+        values
+    }
+    pub(super) fn restore_inputs(
+        &mut self,
+        values: PendingInputs,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let i = &mut self.inspector;
+        i.editing_generic = values.generic;
+        i.tags_open = values.open;
+        for (inputs, saved) in [
+            (&i.field_inputs, values.fields),
+            (&i.tag_inputs, values.tags),
+        ] {
+            for (k, v) in saved {
+                if let Some(b) = inputs.get(&k) {
+                    b.state.update(cx, |s, cx| s.set_value(v, window, cx));
+                }
+            }
+        }
+        if let (Some(b), Some(v)) = (&i.height_input, values.height) {
+            b.state.update(cx, |s, cx| s.set_value(v, window, cx));
+        }
+        i.new_tag_key
+            .update(cx, |s, cx| s.set_value(values.key, window, cx));
+        i.new_tag_value
+            .update(cx, |s, cx| s.set_value(values.value, window, cx));
     }
 }

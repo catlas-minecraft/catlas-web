@@ -438,9 +438,9 @@ impl Catlas {
                             .font_weight(gpui::FontWeight::SEMIBOLD)
                             .child("Catlas"),
                     )
-                    .on_click(cx.listener(|s, _, _, _| {
+                    .on_click(cx.listener(|s, _, _, cx| {
                         if !s.busy {
-                            s.navigate(&s.world_url(""))
+                            s.back_to_worlds(cx)
                         }
                     })),
             )
@@ -710,12 +710,26 @@ impl Catlas {
             });
         let footer = row()
             .flex_none()
+            .h(px(35.))
             .px_3()
-            .py_2()
+            .gap_2()
             .bg(rgb(t.panel))
+            .border_t_1()
+            .border_color(rgb(t.line))
             .child(self.coords.clone())
-            .child(label(t, format!("Zoom {:.2}", self.camera.zoom)))
-            .child(label(t, self.status.clone()).truncate());
+            .child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(t.line)))
+            .child(label(t, format!("Zoom {:.2}", self.camera.zoom)).flex_none())
+            .child(
+                row()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_2()
+                    .when(!self.status.is_empty(), |d| {
+                        d.child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(t.line)))
+                            .child(label(t, self.status.clone()).min_w_0().truncate())
+                    }),
+            )
+            .when_some(self.render_draft_status(cx), |d, status| d.child(status));
         div()
             .size_full()
             .relative()
@@ -726,6 +740,9 @@ impl Catlas {
             .child(footer)
             .when(self.settings.open, |d| {
                 d.child(self.render_settings_modal(width, cx))
+            })
+            .when(self.drafts.picker, |d| {
+                d.child(self.draft_dialog(width, cx))
             })
     }
 }
@@ -795,8 +812,16 @@ impl Render for Catlas {
         } else if self.slug.is_empty() {
             self.render_home(window.viewport_size().width.into(), cx)
         } else {
-            self.sync_inspector(window, cx);
-            self.sync_review(window, cx);
+            if !self.drafts.picker {
+                self.sync_inspector(window, cx);
+                self.sync_review(window, cx);
+                if let Some((inputs, comment)) = self.drafts.inputs.take() {
+                    self.restore_inputs(inputs, window, cx);
+                    self.review
+                        .comment
+                        .update(cx, |s, cx| s.set_value(comment, window, cx));
+                }
+            }
             self.workspace(window.viewport_size().width.into(), cx)
         };
         div()
@@ -807,6 +832,14 @@ impl Render for Catlas {
             .bg(rgb(t.bg))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
+                if s.drafts.picker {
+                    if e.keystroke.key == "escape" && s.drafts.confirm_discard.is_some() && !s.busy
+                    {
+                        s.drafts.confirm_discard = None;
+                        cx.notify();
+                    }
+                    return;
+                }
                 if s.input.is_some() {
                     s.input_key(e, w, cx);
                     return;

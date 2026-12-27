@@ -336,3 +336,58 @@ fn context_line_actions_preserve_selected_tags_and_history() {
     e.redo();
     assert_eq!(e.graph().0[&a].node_refs, [-1, -2, -3]);
 }
+
+#[test]
+fn snapshot_restores_timeline_and_drawing() {
+    let mut e = line();
+    e.rebase(remote(3));
+    e.move_node(1, point(12., 8.));
+    e.edit(|g| g.delete(Id::Way(-4)));
+    e.undo();
+    e.set_mode(Some(Kind::Area));
+    e.preset = Some(0);
+    e.vertex(Vertex::Existing(1));
+    e.vertex(Vertex::New(point(7., 8.)));
+    let raw = serde_json::to_string(&e.snapshot()).unwrap();
+    let mut restored = serde_json::from_str::<EditorSnapshot>(&raw)
+        .unwrap()
+        .restore()
+        .unwrap();
+    assert_eq!(
+        serde_json::to_value(&e).unwrap(),
+        serde_json::to_value(&restored).unwrap()
+    );
+    restored.rebase(remote(4));
+    assert_eq!(
+        restored.upload_request().modify.nodes[0].expected_version,
+        3
+    );
+    restored.redo();
+    assert!(!restored.graph().0.contains_key(&Id::Way(-4)));
+    restored.undo();
+    restored.undo();
+    assert_eq!(restored.graph().0[&Id::Node(1)].geom, Point3D::default());
+    assert_eq!(restored.alloc(), -5);
+}
+
+#[test]
+fn snapshot_preserves_redo_only_drafts_and_rejects_bad_history() {
+    let mut editor = line();
+    editor.undo();
+    assert!(!editor.dirty());
+    let mut encoded = serde_json::to_value(editor.snapshot()).unwrap();
+    let mut restored = serde_json::from_value::<EditorSnapshot>(encoded.clone())
+        .unwrap()
+        .restore()
+        .unwrap();
+    assert!(!restored.dirty());
+    restored.redo();
+    assert_eq!(restored.graph(), line().graph());
+    encoded["cursor"] = json!(100);
+    assert!(
+        serde_json::from_value::<EditorSnapshot>(encoded)
+            .unwrap()
+            .restore()
+            .is_none()
+    );
+}

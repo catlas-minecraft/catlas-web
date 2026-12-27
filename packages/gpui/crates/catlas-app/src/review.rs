@@ -58,6 +58,9 @@ impl ReviewState {
                 .auto_grow(2, 4)
         });
         let _comment_sub = cx.subscribe_in(&comment, window, |s, _, ev: &InputEvent, _, cx| {
+            if matches!(ev, InputEvent::Change) {
+                s.schedule_draft(cx);
+            }
             if matches!(
                 ev,
                 InputEvent::PressEnter {
@@ -771,6 +774,7 @@ impl Catlas {
             self.editor.selected = Some(id);
             self.panel = Panel::Inspect;
             self.layers(cx);
+            self.schedule_draft(cx);
         }
         cx.notify();
     }
@@ -936,7 +940,11 @@ impl Catlas {
         }
 
         // 3. Fixed bottom publish footer (shown whenever there are changes to publish or resolve)
-        let show_footer = dirty || total_changes > 0 || !errors.is_empty() || has_draft;
+        let show_footer = dirty
+            || total_changes > 0
+            || !errors.is_empty()
+            || has_draft
+            || !self.review.comment.read(cx).value().is_empty();
         let can_publish = !self.busy && dirty && errors.is_empty() && !has_draft;
         let is_mac = cx.platform_info().is_mac();
         let footer = show_footer.then(|| {
@@ -1160,7 +1168,7 @@ impl Catlas {
                     )
                     .child(
                         Button::new("review-cancel-draft")
-                            .label("Discard draft")
+                            .label("Cancel drawing")
                             .h(px(28.))
                             .px_2p5()
                             .ghost()
@@ -1168,6 +1176,7 @@ impl Catlas {
                                 if !s.busy {
                                     s.editor.set_mode(None);
                                     s.layers(cx);
+                                    s.schedule_draft(cx);
                                     cx.notify();
                                 }
                             })),

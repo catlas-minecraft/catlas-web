@@ -26,6 +26,7 @@ fn format_public_error(error: ApiError) -> String {
 }
 
 async fn publish(
+    owner: i64,
     slug: String,
     comment: String,
     payload: ChangesetUploadRequest,
@@ -36,9 +37,10 @@ async fn publish(
         .await
         .map_err(|e| e.to_string())?
         .user
-        .is_null()
+        .into_inner()
+        .is_none_or(|u| u.id != owner)
     {
-        return Err("Sign in before publishing.".into());
+        return Err("Sign in with the account that owns this draft before publishing.".into());
     }
     let created = api
         .create_changeset(
@@ -81,15 +83,8 @@ impl Catlas {
         }
         // Only carry published geometry across account changes.
         let base = std::mem::take(&mut self.editor.base);
-        self.editor = self
-            .user
-            .as_ref()
-            .and_then(|u| {
-                let key = format!("draft:{}:{}", u.id, self.slug);
-                let data = storage()?.get_item(&key).ok()??;
-                serde_json::from_str(&data).ok()
-            })
-            .unwrap_or_default();
+        self.editor = Editor::default();
+        self.reset_drafts(cx);
         self.editor.rebase(base);
         self.resizing = false;
         self.show_sidebar = None;
@@ -235,31 +230,29 @@ impl Catlas {
         .detach()
     }
 
-    pub fn stash(&mut self) -> bool {
-        if self.standalone || self.slug.is_empty() {
-            return true;
-        }
-        let Some(user) = &self.user else { return true };
-        let key = format!("draft:{}:{}", user.id, self.slug);
-        if !self.editor.dirty() && self.editor.draft.is_empty() {
-            if let Some(store) = storage() {
-                let _ = store.remove_item(&key);
-            }
-            return true;
-        }
-        let ok = storage().is_some_and(|s| {
-            serde_json::to_string(&self.editor).is_ok_and(|json| s.set_item(&key, &json).is_ok())
-        });
-        if !ok {
-            self.status = "Unable to preserve edits. Navigation cancelled.".into()
-        }
-        ok
-    }
-
     pub fn navigate(&mut self, url: &str) {
-        if self.stash() {
-            let _ = browser().location().assign(url);
-        }
+        let _ = browser().location().assign(url);
+    }
+    pub fn back_to_worlds(&mut self, cx: &mut Context<Self>) {
+        let url = self.world_url("");
+        let Some(p) = self.flush_draft(cx) else {
+            return self.navigate(&url);
+        };
+        self.busy = true;
+        cx.spawn(async move |this, cx| {
+            let ok = drafts::wait(p).await.is_ok();
+            let _ = this.update(cx, |s, cx| {
+                s.busy = false;
+                if ok {
+                    s.navigate(&url)
+                } else {
+                    s.drafts.status = "Autosave failed";
+                    s.status = "Navigation cancelled.".into();
+                }
+                cx.notify();
+            });
+        })
+        .detach();
     }
 
     pub fn login(&mut self) {
@@ -271,14 +264,20 @@ impl Catlas {
 
     pub fn session(&mut self, dev_user: Option<String>, cx: &mut Context<Self>) {
         let logout = dev_user.is_none();
-        if logout && !self.slug.is_empty() {
-            self.flush_inspector_drafts(cx);
-            if !self.stash() {
-                return;
-            }
-        }
+        let pending = if logout { self.flush_draft(cx) } else { None };
         self.busy = true;
         cx.spawn(async move |this, cx| {
+            if let Some(p) = pending
+                && drafts::wait(p).await.is_err()
+            {
+                let _ = this.update(cx, |s, cx| {
+                    s.busy = false;
+                    s.drafts.status = "Autosave failed";
+                    s.status = "Sign out cancelled.".into();
+                    cx.notify()
+                });
+                return;
+            }
             let api = client();
             let result = match dev_user {
                 Some(user_id) => api
@@ -353,20 +352,30 @@ impl Catlas {
             self.status = "Finish drawing and resolve validation errors before publishing.".into();
             return;
         }
+        let Some(owner) = self.user.as_ref().map(|u| u.id) else {
+            return;
+        };
         self.request_id += 1;
         self.busy = true;
         self.review.publish_error = None;
         self.status = "Publishing…".into();
         let slug = self.slug.clone();
         let payload = self.editor.upload_request();
+        let pending = self.flush_draft(cx);
         cx.spawn(async move |this, cx| {
-            let result = publish(slug, comment, payload).await;
+            let saved = if let Some(p) = pending {
+                drafts::wait(p).await.is_ok()
+            } else {
+                true
+            };
+            let result = publish(owner, slug, comment, payload).await;
+            let mut cleanup = None;
             let _ = this.update(cx, |s, cx| {
                 s.busy = false;
                 match result {
                     Ok(diff) => {
                         s.editor.published(diff);
-                        s.stash();
+                        cleanup = Some(s.remove_draft());
                         s.layers(cx);
                         s.review.clear_comment = true;
                         s.review.publish_error = None;
@@ -377,11 +386,23 @@ impl Catlas {
                     Err(e) => {
                         s.review.publish_error = Some(e.clone());
                         s.status = e;
-                        s.stash();
+                        s.drafts.status = if saved {
+                            "Saved locally"
+                        } else {
+                            "Autosave failed"
+                        };
                     }
                 }
                 cx.notify()
             });
+            if let Some(p) = cleanup
+                && drafts::wait(p).await.is_err()
+            {
+                let _ = this.update(cx, |s, cx| {
+                    s.drafts.status = "Published. Local draft removal failed.";
+                    cx.notify();
+                });
+            }
         })
         .detach()
     }
@@ -470,6 +491,7 @@ impl Catlas {
         }
         self.offline = true;
         self.user = None;
+        self.reset_drafts(cx);
         self.oidc = false;
         self.developer = false;
         self.load = None;

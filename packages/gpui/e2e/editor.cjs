@@ -28,6 +28,7 @@ const colors = {
   grid: [154, 164, 176],
   dark: [25, 30, 36],
   light: [255, 255, 255],
+  accent: [110, 229, 186],
 };
 async function matchesFrame(page, samples) {
   const frame = await page.screenshot();
@@ -310,11 +311,18 @@ async function exercise(browser, backend, origin) {
     await wait(() => page.evaluate(() => window.denied));
     await capture("copy-denied");
     assert.equal(await page.evaluate(() => window.copied), "-267.0, -154.0");
-    const signIn = async () => {
+    const restoreDraft = async () => {
+      await expectMap([735, 382, "accent"], [420, 260, "dark"]);
+      await capture("restore-dialog");
+      await click(760, 382);
+      await expectMap([1000, 300, "dark"], [420, 340, "selected"]);
+    };
+    const signIn = async (restore = false) => {
       const viewport = page.waitForRequest("**/worlds/world/viewport?**");
       await page.mouse.click(1112, 26);
-      await viewport;
       await wait(() => signedIn);
+      if (restore) await restoreDraft();
+      await viewport;
       await expectMap([1000, 300, "dark"]);
     };
     await signIn();
@@ -450,6 +458,10 @@ async function exercise(browser, backend, origin) {
     await page.keyboard.insertText("駅");
     await frame();
     await capture("text");
+    // Reload before blur/Enter. The eventual upload proves both pending fields survived.
+    await page.reload();
+    await restoreDraft();
+    await click(990, 348);
     await page.keyboard.press("Enter");
     await frame();
     await capture("tag");
@@ -457,9 +469,12 @@ async function exercise(browser, backend, origin) {
     await click(1020, 126);
     await wait(() => !signedIn);
     await expectMap([1000, 300, "empty"]);
-    assert.ok(await page.evaluate(() => sessionStorage.getItem("draft:7:world")));
-    await signIn();
-    const count = requests.filter((p) => p.endsWith("/viewport")).length;
+    const drafts = () =>
+      page.evaluate(async () =>
+        JSON.parse(await window.catlasDraft("list", "draft:7:world:", "", "")),
+      );
+    assert.equal((await drafts()).length, 1);
+    await signIn(true);
     await capture("restored");
     await click(965, 26);
     await capture("review");
@@ -471,6 +486,10 @@ async function exercise(browser, backend, origin) {
     await page.keyboard.insertText("added station");
     await frame();
     await capture("review-comment");
+    await page.reload();
+    await restoreDraft();
+    await click(965, 26);
+    const count = requests.filter((p) => p.endsWith("/viewport")).length;
     await click(1010, 668);
     await wait(() => requests.some((p) => p.endsWith("/abandon")));
     await frame();
@@ -484,7 +503,7 @@ async function exercise(browser, backend, origin) {
     assert.deepEqual(comments, ["map edit\nadded station", "map edit\nadded station"]);
     assert.equal(uploads.length, 2);
     assert.deepEqual(uploads[0].create.ways, []);
-    assert.equal(await page.evaluate(() => sessionStorage.getItem("draft:7:world")), null);
+    assert.equal((await drafts()).length, 0);
     assert.deepEqual(uploads[0], uploads[1]);
     assert.deepEqual(uploads[0].create.nodes[0].tags, { name: "駅" });
     assert.equal(uploads[0].create.nodes.length, 1);
@@ -724,6 +743,7 @@ async function exercise(browser, backend, origin) {
         assert.fail("Cached tile missing after offline launch");
       });
     }
+    await require("./drafts.cjs")(browser, url);
     for (const backend of ["", "?webgl"]) await exercise(browser, backend, url);
   } finally {
     await browser.close();

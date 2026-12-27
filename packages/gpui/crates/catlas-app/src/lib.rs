@@ -1,6 +1,7 @@
 #![cfg(target_arch = "wasm32")]
 mod api;
 mod context_menu;
+mod drafts;
 mod editor;
 mod home;
 mod input;
@@ -78,6 +79,7 @@ struct Catlas {
     slug: String,
     map: gpui::Entity<Map>,
     editor: Editor,
+    drafts: drafts::Drafts,
     targets: Vec<Target>,
     drag_snap: Option<catlas_core::Snap>,
     cursor: Option<Point>, // Logical pixels relative to the map
@@ -106,9 +108,6 @@ struct Catlas {
     url_update: Option<gpui::Task<()>>,
     pending_viewport: Option<catlas_core::Viewport>,
     copy_notice: Option<(&'static str, gpui::Task<()>)>,
-}
-fn storage() -> Option<web_sys::Storage> {
-    browser().session_storage().ok().flatten()
 }
 fn slug_ok(s: &str) -> bool {
     !s.is_empty()
@@ -196,6 +195,9 @@ impl Catlas {
         });
         if !slug.is_empty() {
             view_url::listen(cx);
+            if !standalone {
+                drafts::listen(cx);
+            }
         }
         map.update(cx, |m, cx| m.set_debug_grid(preferences.debug_grid, cx));
         map.update(cx, |m, cx| m.clear_tile_layer(cx));
@@ -215,6 +217,7 @@ impl Catlas {
             map,
             slug,
             editor: Editor::default(),
+            drafts: Default::default(),
             targets: vec![],
             drag_snap: None,
             cursor: None,

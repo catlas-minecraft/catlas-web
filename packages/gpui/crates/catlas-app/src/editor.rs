@@ -287,6 +287,9 @@ impl Catlas {
         if let MapEvent::ViewChanged(c) = event {
             self.camera = c;
             self.sync_view_url(cx);
+            if self.drafts.saved {
+                self.schedule_draft(cx);
+            }
             if self.editor.mode.is_some() {
                 self.overlay(cx);
             }
@@ -294,7 +297,7 @@ impl Catlas {
             cx.notify();
             return;
         }
-        if self.busy {
+        if self.busy || self.drafts.picker {
             return;
         }
         let target = |i: u64| self.targets.get(i as usize).copied();
@@ -349,6 +352,7 @@ impl Catlas {
         cx.notify()
     }
     pub fn changed(&mut self, cx: &mut Context<Self>) {
+        self.schedule_draft(cx);
         self.panel = Panel::Inspect;
         self.review.publish_error = None;
         self.status.clear();

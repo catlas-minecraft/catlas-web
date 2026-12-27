@@ -700,3 +700,6 @@ impl Editor {
         self.selected = Some(Id::Node(id));
     }
 }
+
+mod snapshot;
+pub use snapshot::EditorSnapshot;

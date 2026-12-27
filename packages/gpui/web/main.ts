@@ -1,4 +1,6 @@
+import { draft } from "./drafts";
 import init from "./pkg/catlas_app.js";
+Reflect.set(window, "catlasDraft", draft);
 
 declare const __CATLAS_BUILD_INFO__: { commit: string; builtAt: string };
 
