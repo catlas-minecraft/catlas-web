@@ -1,0 +1,41 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01MAV3P2ADT8ARA9233XFZNZ91",
+  "session_id": "01a2b12b-3a82-7a40-bc29-0e0201d42a94",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-27T06:40:56.064275Z",
+  "branch": "main",
+  "checkpoints_count": 2,
+  "save_step_count": 1,
+  "files_touched": [
+    "packages/gpui/crates/catlas-app/src/api.rs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "a92bedc62574",
+  "compact_transcript_start": 0,
+  "session_token_usage": {
+    "input_tokens": 198776,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3164392,
+    "output_tokens": 12820,
+    "api_call_count": 4
+  },
+  "redaction": {
+    "replacements": 0,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 0,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}
