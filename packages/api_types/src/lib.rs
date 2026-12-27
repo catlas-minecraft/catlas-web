@@ -11,7 +11,7 @@ pub use changesets::{
     ChangesetUploadCreateRelation, ChangesetUploadCreateWay, ChangesetUploadDeleteEntity,
     ChangesetUploadDeleteGroup, ChangesetUploadDiffEntry, ChangesetUploadDiffResult,
     ChangesetUploadModify, ChangesetUploadModifyNode, ChangesetUploadModifyRelation,
-    ChangesetUploadModifyWay, ChangesetUploadRequest,
+    ChangesetUploadModifyWay, ChangesetUploadRequest, HistoryEntity, HistoryEntry,
 };
 pub use common::{
     DeleteInput, GeometryKind, IdVersion, Node, NodeInput, NodePatch, Point, Relation,

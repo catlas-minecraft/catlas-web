@@ -16,13 +16,45 @@ use crate::{
     schema::{core, draft},
     tags::CatlasTags,
 };
+use catlas_api_types::{HistoryEntity, HistoryEntry};
 use diesel::{Connection, ExpressionMethods, QueryDsl, RunQueryDsl, insert_into};
 use poem::{Result, session::Session, web::Data};
+use poem_openapi::param::Query;
 use poem_openapi::{OpenApi, param::Path, payload::Json};
 use std::collections::HashSet;
 
 #[OpenApi(prefix_path = "/", tag = CatlasTags::Entities)]
 impl ChangesetsModule {
+    /// 公開済みの変更をID降順で最大50件取得する
+    #[oai(path = "/worlds/:worldSlug/history", method = "get", tag = CatlasTags::Changesets)]
+    async fn history(
+        &self,
+        #[oai(name = "worldSlug")] Path(world_slug): Path<String>,
+        #[oai(name = "before")] Query(before): Query<Option<i64>>,
+        Data(pool): Data<&DatabasePool>,
+    ) -> Result<Json<Vec<HistoryEntry>>> {
+        let world = resolve_world(pool, world_slug).await?;
+        database::blocking(pool, move |c| super::history::summary(c, world, before))
+            .await
+            .map(Json)
+            .map_err(db_error)
+    }
+
+    /// 公開前後の地物とその参照先を取得する
+    #[oai(path = "/worlds/:worldSlug/changesets/:id/diff", method = "get", tag = CatlasTags::Changesets)]
+    async fn changeset_diff(
+        &self,
+        #[oai(name = "worldSlug")] Path(world_slug): Path<String>,
+        Path(id): Path<i64>,
+        Data(pool): Data<&DatabasePool>,
+    ) -> Result<Json<Vec<HistoryEntity>>> {
+        let world = resolve_world(pool, world_slug).await?;
+        database::blocking(pool, move |c| super::history::diff(c, world, id))
+            .await
+            .map(Json)
+            .map_err(db_error)
+    }
+
     /// Changesetを作成する
     ///
     /// 認証中のユーザーを所有者として、編集内容を一時保存するopen状態のChangesetを作成する。

@@ -94,7 +94,7 @@ impl Catlas {
         self.show_sidebar = None;
         self.review.clear_comment = true;
         self.review.publish_error = None;
-        self.history.clear();
+        self.history.reset();
         self.changed(cx);
     }
 
@@ -220,22 +220,6 @@ impl Catlas {
                 cx.notify()
             });
         }));
-    }
-
-    pub fn changesets(&mut self, cx: &mut Context<Self>) {
-        self.panel = Panel::History;
-        let slug = self.slug.clone();
-        cx.spawn(async move |this, cx| {
-            let data = client().list_changesets(&slug).await;
-            let _ = this.update(cx, |s, cx| {
-                match data {
-                    Ok(list) => s.history = list,
-                    Err(e) => s.status = e.to_string(),
-                }
-                cx.notify()
-            });
-        })
-        .detach()
     }
 
     pub fn navigate(&mut self, url: &str) {

@@ -4,6 +4,8 @@ mod context_menu;
 mod display_name;
 mod drafts;
 mod editor;
+mod history;
+mod history_graph;
 mod home;
 mod icons;
 mod input;
@@ -13,7 +15,7 @@ mod settings;
 mod standalone;
 mod ui;
 mod view_url;
-use catlas_api_client::{Changeset, User, World};
+use catlas_api_client::{User, World};
 use catlas_core::{Editor, Id, Kind, Point3D, Vertex};
 use catlas_map::{
     Camera, CircleMarker, LayerGroup, Map, MapEvent, Marker, Point, Polygon, Polyline, Projection,
@@ -98,7 +100,7 @@ struct Catlas {
     name_dialog: Option<display_name::NameDialog>,
     oidc: bool,
     developer: bool,
-    history: Vec<Changeset>,
+    history: history::History,
     request_id: u64,
     busy: bool,
     light: bool,
@@ -238,7 +240,7 @@ impl Catlas {
             name_dialog: None,
             oidc: false,
             developer: false,
-            history: vec![],
+            history: history::History::default(),
             request_id: 0,
             busy: false,
             light: preferences.light,

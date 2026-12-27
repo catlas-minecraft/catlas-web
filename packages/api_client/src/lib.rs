@@ -144,6 +144,30 @@ impl CatlasApiClient {
     }
 
     // ---- Changesets ----
+    pub async fn history(
+        &self,
+        world_slug: &str,
+        before: Option<i64>,
+    ) -> Result<Vec<HistoryEntry>, ApiError> {
+        let mut url = self.endpoint_url(&["worlds", world_slug, "history"]);
+        if let Some(id) = before {
+            url.query_pairs_mut().append_pair("before", &id.to_string());
+        }
+        let path = self.relative_label(&url);
+        let response = self
+            .execute(Method::GET, url, None::<&()>, false, &path)
+            .await?;
+        decode_json(response, &path).await
+    }
+
+    pub async fn changeset_diff(
+        &self,
+        world_slug: &str,
+        id: i64,
+    ) -> Result<Vec<HistoryEntity>, ApiError> {
+        self.get_json(&["worlds", world_slug, "changesets", &id.to_string(), "diff"])
+            .await
+    }
 
     pub async fn list_changesets(&self, world_slug: &str) -> Result<Vec<Changeset>, ApiError> {
         self.get_json(&["worlds", world_slug, "changesets"]).await

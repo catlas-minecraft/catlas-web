@@ -170,3 +170,37 @@ pub struct ChangesetUploadDiffResult {
     pub ways: Vec<ChangesetUploadDiffEntry>,
     pub relations: Vec<ChangesetUploadDiffEntry>,
 }
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(poem_openapi::Object))]
+#[cfg_attr(feature = "openapi", oai(rename_all = "camelCase"))]
+pub struct HistoryEntry {
+    pub editor_id: i64,
+    pub id: i64,
+    pub editor: String,
+    pub published_at: DateTime<Utc>,
+    pub comment: Option<String>,
+    pub added: i64,
+    pub modified: i64,
+    pub deleted: i64,
+    pub ordered: bool,
+}
+
+/// A live entity on one side of a publication, including dependencies.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(feature = "openapi", derive(poem_openapi::Object))]
+#[cfg_attr(feature = "openapi", oai(rename_all = "camelCase"))]
+pub struct HistoryEntity {
+    pub kind: String,
+    pub id: i64,
+    pub version: i32,
+    pub after: bool,
+    pub direct: bool,
+    pub affected: bool,
+    pub geom: Option<Point>,
+    pub shape: Option<String>,
+    pub tags: BTreeMap<String, String>,
+    pub members: Vec<RelationMember>,
+}
