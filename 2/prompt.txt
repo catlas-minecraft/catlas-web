@@ -1,0 +1,29 @@
+gpuiのwasmのサイズ下げたい
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"本番の .wasm 本体を小さくし、圧縮後も確認する（おすすめ）","question":"どのサイズを優先して減らしたいですか？ 手元の本番版は約15.5 MiB、gzip 圧縮後は約5.0 MiB です。","questionItemId":"[\"request_user_input_async\",\"call_39aef5027db944abb958973a5500b8a9\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"機能を維持し、本番ビルドの時間増加と最適化ツール追加は許容（おすすめ）","question":"削減のためにどこまで変更してよいですか？","questionItemId":"[\"request_user_input_async\",\"call_39aef5027db944abb958973a5500b8a9\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+余計なクレート探すとかどうよ
+
+---
+
+featuresとかさ
+
+---
+
+Implement the plan.
+
+---
+
+いやgpuiそこまでしなくていいよ
