@@ -1,0 +1,35 @@
+初ログイン時、ユーザー名を設定できるようにしたい
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"公開IDは現状なに？","question":"設定する「ユーザー名」はどの用途を想定していますか？ 現在は公開ID（userId）と、ワールド作成者や編集履歴に出る表示名（username）が別です。","questionItemId":"[\"request_user_input_async\",\"call_3ac4ec41b36c494b900a92e1d807ada1\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"初回に提案し、スキップしたら現在の名前で続ける","question":"初回ログイン後、設定をどのタイミングで求めますか？","questionItemId":"[\"request_user_input_async\",\"call_3ac4ec41b36c494b900a92e1d807ada1\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"既存ユーザーは設定済みとして新規登録者だけに表示する","question":"すでにログインしたことがあるユーザーはどう扱いますか？","questionItemId":"[\"request_user_input_async\",\"call_3ac4ec41b36c494b900a92e1d807ada1\",2]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"表示名（username）のみ。日本語・同名可で、公開IDは自動発行のまま（おすすめ）","question":"初回の提案は新規登録者だけに表示し、スキップした場合は現在の名前で続けます。設定対象はどれにしますか？","questionItemId":"[\"request_user_input_async\",\"call_4405d033e7af4bd3ab6f1eb5412736cd\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"アカウントメニューからいつでも変更できる。既存ユーザーやスキップした人も対象（おすすめ）","question":"初回の案内を終えた後も、自分の名前を変更できるようにしますか？","questionItemId":"[\"request_user_input_async\",\"call_4405d033e7af4bd3ab6f1eb5412736cd\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+Implement the plan.
