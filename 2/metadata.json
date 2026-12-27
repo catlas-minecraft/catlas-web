@@ -1,0 +1,69 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01MAWAQE7ND9KWD725FARV6XJP",
+  "session_id": "01a2b89d-53c1-7c90-b2b0-28239de88a15",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-27T18:03:12.410761Z",
+  "branch": "main",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "docs/geospatial-api-spec.md",
+    "packages/api_client/src/lib.rs",
+    "packages/api_client/src/routes.rs",
+    "packages/api_rs/README.md",
+    "packages/api_rs/migrations/0009_username_setup/down.sql",
+    "packages/api_rs/migrations/0009_username_setup/up.sql",
+    "packages/api_rs/src/database.rs",
+    "packages/api_rs/src/modules/auth/mod.rs",
+    "packages/api_rs/src/modules/auth/oidc.rs",
+    "packages/api_rs/src/modules/tests.rs",
+    "packages/api_rs/src/schema.rs",
+    "packages/api_types/src/auth.rs",
+    "packages/api_types/src/lib.rs",
+    "packages/gpui/README.md",
+    "packages/gpui/crates/catlas-app/src/api.rs",
+    "packages/gpui/crates/catlas-app/src/display_name.rs",
+    "packages/gpui/crates/catlas-app/src/lib.rs",
+    "packages/gpui/crates/catlas-app/src/standalone.rs",
+    "packages/gpui/crates/catlas-app/src/ui.rs",
+    "packages/gpui/e2e/editor.cjs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "8608d3dc1f97",
+  "checkpoint_transcript_start": 570,
+  "transcript_lines_at_start": 570,
+  "compact_transcript_start": 94,
+  "token_usage": {
+    "input_tokens": 1167,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 520432,
+    "output_tokens": 503,
+    "api_call_count": 5
+  },
+  "session_token_usage": {
+    "input_tokens": 94022,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 5689448,
+    "output_tokens": 14454,
+    "api_call_count": 77
+  },
+  "redaction": {
+    "replacements": 9,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 8,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 2
+  }
+}

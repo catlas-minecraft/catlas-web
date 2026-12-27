@@ -3,9 +3,28 @@
   "checkpoint_id": "01MAWAQE7ND9KWD725FARV6XJP",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 8,
+  "checkpoints_count": 9,
   "files_touched": [
-    "packages/gpui/crates/catlas-app/src/standalone.rs"
+    "docs/geospatial-api-spec.md",
+    "packages/api_client/src/lib.rs",
+    "packages/api_client/src/routes.rs",
+    "packages/api_rs/README.md",
+    "packages/api_rs/migrations/0009_username_setup/down.sql",
+    "packages/api_rs/migrations/0009_username_setup/up.sql",
+    "packages/api_rs/src/database.rs",
+    "packages/api_rs/src/modules/auth/mod.rs",
+    "packages/api_rs/src/modules/auth/oidc.rs",
+    "packages/api_rs/src/modules/tests.rs",
+    "packages/api_rs/src/schema.rs",
+    "packages/api_types/src/auth.rs",
+    "packages/api_types/src/lib.rs",
+    "packages/gpui/README.md",
+    "packages/gpui/crates/catlas-app/src/api.rs",
+    "packages/gpui/crates/catlas-app/src/display_name.rs",
+    "packages/gpui/crates/catlas-app/src/lib.rs",
+    "packages/gpui/crates/catlas-app/src/standalone.rs",
+    "packages/gpui/crates/catlas-app/src/ui.rs",
+    "packages/gpui/e2e/editor.cjs"
   ],
   "sessions": [
     {
@@ -21,18 +40,32 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": ""
     }
   ],
+  "token_usage": {
+    "input_tokens": 1167,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 520432,
+    "output_tokens": 503,
+    "api_call_count": 5
+  },
   "redaction": {
-    "replacements": 136,
+    "replacements": 145,
     "layers": {
       "betterleaks": 134,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 10,
-      "entropy": 28,
-      "key_context": 1,
+      "entropy": 36,
+      "key_context": 2,
       "provider_token": 0,
       "shell_stdin": 0
     }
