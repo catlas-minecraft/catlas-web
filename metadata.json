@@ -3,9 +3,10 @@
   "checkpoint_id": "01MAW9PR55X3N8FQY84KJJ8WT1",
   "strategy": "manual-commit",
   "branch": "main",
-  "checkpoints_count": 8,
+  "checkpoints_count": 11,
   "files_touched": [
-    ".github/workflows/check.yml"
+    ".github/workflows/check.yml",
+    "packages/gpui/README.md"
   ],
   "sessions": [
     {
@@ -21,17 +22,31 @@
       "compact_transcript": "/1/transcript.jsonl",
       "content_hash": "/1/content_hash.txt",
       "prompt": "/1/prompt.txt"
+    },
+    {
+      "metadata": "/2/metadata.json",
+      "transcript": "/2/full.jsonl",
+      "compact_transcript": "/2/transcript.jsonl",
+      "content_hash": "/2/content_hash.txt",
+      "prompt": "/2/prompt.txt"
     }
   ],
+  "token_usage": {
+    "input_tokens": 53375,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 990931,
+    "output_tokens": 4613,
+    "api_call_count": 22
+  },
   "redaction": {
-    "replacements": 136,
+    "replacements": 140,
     "layers": {
       "betterleaks": 134,
       "connection_string": 0,
       "credential_key": 0,
       "credential_value": 0,
       "credentialed_uri": 10,
-      "entropy": 28,
+      "entropy": 32,
       "key_context": 1,
       "provider_token": 0,
       "shell_stdin": 0
