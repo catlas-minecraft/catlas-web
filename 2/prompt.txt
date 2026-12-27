@@ -1,0 +1,23 @@
+編集内容の自動保存・復元やりたいね
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"同じブラウザで、タブを閉じても復元できるようにする（おすすめ）","question":"自動保存の範囲はどこまでを想定していますか？ 現状はログアウト時と一覧に戻る時だけ、同じタブに退避しています。","questionItemId":"[\"request_user_input_async\",\"call_42beed09d7fd4373bb828d2d6dcabac7\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"保存日時を表示して、復元するか破棄するか選ぶ","question":"下書きがあるワールドを開いたとき、どう復元したいですか？","questionItemId":"[\"request_user_input_async\",\"call_42beed09d7fd4373bb828d2d6dcabac7\",1]"}]
+</send_user_message_question_reply>
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"地図の変更・描きかけの図形・Undo/Redo・入力途中のタグや公開コメントまで（おすすめ）","question":"復元したい編集内容はどこまでですか？","questionItemId":"[\"request_user_input_async\",\"call_42beed09d7fd4373bb828d2d6dcabac7\",2]"}]
+</send_user_message_question_reply>
+
+---
+
+Implement the plan.
