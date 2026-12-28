@@ -203,8 +203,11 @@ module.exports = async function testBlueMap(browser, origin) {
     };
     await settingsClick(1132, 26);
     await settingsClick(304, 189);
-    await settingsClick(870, 305);
-    await settingsClick(618, 415);
+    await settingsClick(904, 391); // BlueMap tile grid, independent of the Catlas grid above
+    await page.mouse.wheel(0, 600);
+    await page.waitForTimeout(250);
+    await settingsClick(870, 469);
+    await settingsClick(618, 579);
     assert.deepEqual(await preferences(), { detail: 192, terrain: 800 });
     await page.keyboard.press("Escape");
     worldLoaded = false;
@@ -266,27 +269,32 @@ module.exports = async function testBlueMap(browser, origin) {
     assert.ok(canvasInfo.width > 0 && canvasInfo.height > 0);
 
     // Check the visible composite so an opaque GPUI surface also fails this test.
-    await wait(async () => {
-      const shot = await page.screenshot({ clip: { x: 380, y: 180, width: 400, height: 400 } });
-      return page.evaluate(async (b64) => {
-        const img = new Image();
-        img.src = "data:image/png;base64," + b64;
-        await img.decode();
-        const c = document.createElement("canvas");
-        c.width = img.width;
-        c.height = img.height;
-        const ctx = c.getContext("2d");
-        ctx.drawImage(img, 0, 0);
-        const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
-        let yellow = 0;
-        for (let i = 0; i < pixels.length; i += 4) {
-          if (pixels[i] > 180 && pixels[i + 1] > 150 && pixels[i + 2] < 40) yellow++;
-        }
-        return yellow > 100;
-      }, shot.toString("base64"));
-    }, "Expected the yellow torch cap to be visible in the 3D viewport");
+    const expectGrid = async () =>
+      wait(async () => {
+        const shot = await page.screenshot({ clip: { x: 380, y: 180, width: 400, height: 400 } });
+        return page.evaluate(async (b64) => {
+          const img = new Image();
+          img.src = "data:image/png;base64," + b64;
+          await img.decode();
+          const c = document.createElement("canvas");
+          c.width = img.width;
+          c.height = img.height;
+          const ctx = c.getContext("2d");
+          ctx.drawImage(img, 0, 0);
+          const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
+          let yellow = 0;
+          let cyan = 0;
+          for (let i = 0; i < pixels.length; i += 4) {
+            if (pixels[i] > 180 && pixels[i + 1] > 150 && pixels[i + 2] < 40) yellow++;
+            if (pixels[i] < 135 && pixels[i + 1] > 195 && pixels[i + 2] > 140) cyan++;
+          }
+          return yellow > 100 && cyan > 50;
+        }, shot.toString("base64"));
+      }, "Expected yellow torch caps and cyan tile boundaries");
 
+    await expectGrid();
     await switchView(1105, true);
+    await expectGrid();
     // Pan in 3D Flat and ensure the same URL synchronization as perspective.
     const hashBefore = await page.evaluate(() => location.hash);
     await page.mouse.move(580, 380);

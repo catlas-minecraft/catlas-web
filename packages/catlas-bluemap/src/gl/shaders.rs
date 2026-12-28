@@ -1,3 +1,31 @@
+// Use tile-local positions so translated tiles and large world coordinates stay aligned.
+// Evaluate derivatives before either terrain shader discards masked fragments.
+macro_rules! terrain_fragment {
+    ($body:literal) => {
+        concat!(
+            r#"#version 300 es
+precision highp float;
+
+in vec2 v_tile_xz;
+uniform vec3 u_grid;
+
+float tileBoundary() {
+    if (u_grid.z <= 0.0) return 0.0;
+    vec2 edge = min(abs(v_tile_xz), abs(u_grid.xy - v_tile_xz));
+    vec2 footprint = fwidth(v_tile_xz);
+    vec2 pixels = edge / max(footprint, vec2(1e-6));
+    // Interpolation on a wall exactly on the far edge can fluctuate by a few
+    // float ULPs. Ignore that noise relative to the size of the tile.
+    vec2 line = step(u_grid.xy * 1e-6, footprint) *
+        (1.0 - smoothstep(vec2(0.0), vec2(1.5 * u_grid.z), pixels));
+    return 0.9 * max(line.x, line.y);
+}
+"#,
+            $body
+        )
+    };
+}
+
 pub const HIRES_VERT: &str = r#"#version 300 es
 precision highp float;
 
@@ -17,6 +45,7 @@ out vec2 v_uv;
 out vec4 v_uv_rect;
 out vec3 v_light_ao;
 out float v_dist;
+out vec2 v_tile_xz;
 
 void main() {
     vec3 rel_pos = a_pos + u_origin;
@@ -27,11 +56,12 @@ void main() {
     v_uv_rect = a_uv_rect;
     v_light_ao = a_light_ao;
     v_dist = length(rel_pos);
+    v_tile_xz = a_pos.xz;
 }
 "#;
 
-pub const HIRES_FRAG: &str = r#"#version 300 es
-precision highp float;
+pub const HIRES_FRAG: &str = terrain_fragment!(
+    r#"
 
 in vec3 v_normal;
 in vec3 v_color;
@@ -50,6 +80,7 @@ uniform float u_alpha_test;
 out vec4 o_color;
 
 void main() {
+    float grid = tileBoundary();
     // BlueMap v3 UVs and the uploaded PNG rows both start at the top.
     vec2 local_uv = clamp(fract(v_uv), vec2(0.002), vec2(0.998));
     vec2 atlas_uv = v_uv_rect.xy + local_uv * v_uv_rect.zw;
@@ -65,9 +96,10 @@ void main() {
     vec3 shaded = tex.rgb * v_color * dir * light * ao;
 
     float fog = clamp((v_dist - u_fog_start) / max(u_fog_end - u_fog_start, 1.0), 0.0, 1.0);
-    o_color = vec4(mix(shaded, u_sky_color, fog * fog), tex.a);
+    o_color = vec4(mix(mix(shaded, vec3(0.16, 0.94, 1.0), grid), u_sky_color, fog * fog), tex.a);
 }
-"#;
+"#
+);
 
 pub const LOWRES_VERT: &str = r#"#version 300 es
 precision highp float;
@@ -85,6 +117,7 @@ out vec3 v_normal;
 out vec3 v_color;
 out float v_blocklight;
 out float v_dist;
+out vec2 v_tile_xz;
 out vec2 v_world_xz;
 
 void main() {
@@ -94,12 +127,13 @@ void main() {
     v_color = a_color;
     v_blocklight = a_blocklight;
     v_dist = length(rel_pos);
+    v_tile_xz = a_pos.xz;
     v_world_xz = a_pos.xz + u_world_origin_xz;
 }
 "#;
 
-pub const LOWRES_FRAG: &str = r#"#version 300 es
-precision highp float;
+pub const LOWRES_FRAG: &str = terrain_fragment!(
+    r#"
 
 in vec3 v_normal;
 in vec3 v_color;
@@ -120,6 +154,7 @@ uniform float u_has_hires;
 out vec4 o_color;
 
 void main() {
+    float grid = tileBoundary();
     if (u_has_hires > 0.5) {
         vec2 cell = floor((v_world_xz - u_hires_mask_origin_xz) / u_hires_tile_span);
         if (cell.x >= 0.0 && cell.y >= 0.0 && cell.x < u_hires_mask_dim && cell.y < u_hires_mask_dim) {
@@ -136,9 +171,10 @@ void main() {
     vec3 shaded = v_color * dir * light;
 
     float fog = clamp((v_dist - u_fog_start) / max(u_fog_end - u_fog_start, 1.0), 0.0, 1.0);
-    o_color = vec4(mix(shaded, u_sky_color, fog * fog), 1.0);
+    o_color = vec4(mix(mix(shaded, vec3(0.16, 0.94, 1.0), grid), u_sky_color, fog * fog), 1.0);
 }
-"#;
+"#
+);
 
 pub const OVERLAY_VERT: &str = r#"#version 300 es
 precision highp float;

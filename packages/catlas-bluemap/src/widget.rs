@@ -72,6 +72,7 @@ pub struct BlueMapView {
     endpoints: Option<BlueMapEndpoints>,
     settings: MapSettings,
     atlas: Option<Rc<TextureAtlas>>,
+    tile_grid: bool,
     distances: RenderDistances,
     hires_radius: f64,
     lowres_radius: f64,
@@ -115,6 +116,7 @@ impl BlueMapView {
             endpoints: None,
             settings: MapSettings::default(),
             atlas: None,
+            tile_grid: false,
             distances: RenderDistances::default(),
             hires_radius: 112.0,
             lowres_radius: 1_800.0,
@@ -136,6 +138,16 @@ impl BlueMapView {
             listening_pinch: false,
             pinch: None,
         }
+    }
+
+    pub fn tile_grid(&self) -> bool {
+        self.tile_grid
+    }
+
+    pub fn set_tile_grid(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.tile_grid = enabled;
+        self.dirty = true;
+        cx.notify();
     }
 
     pub fn render_distances(&self) -> RenderDistances {
@@ -583,8 +595,8 @@ impl BlueMapView {
                 renderer.render(
                     &self.camera,
                     &self.settings,
-                    &plan.hires,
-                    &plan.lowres,
+                    &plan,
+                    self.tile_grid,
                     &self.overlay,
                     &self.heights,
                 );

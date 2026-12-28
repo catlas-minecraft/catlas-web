@@ -321,6 +321,7 @@ impl Catlas {
         let bluemap = cx.new(|cx| {
             let mut view = BlueMapView::new();
             view.set_render_distances(preferences.bluemap, cx);
+            view.set_tile_grid(preferences.bluemap_grid, cx);
             view
         });
         map.update(cx, |m, cx| m.set_debug_grid(preferences.debug_grid, cx));

@@ -7,6 +7,7 @@ use crate::format::{
 };
 use crate::math::Vec3;
 use crate::scene::{BlueMapOverlay, HeightLookup, OVERLAY_VERTEX_FLOATS, build_overlay_meshes};
+use crate::tiles::TilePlan;
 use lru::LruCache;
 use std::num::NonZeroUsize;
 use wasm_bindgen::JsCast;
@@ -69,6 +70,7 @@ struct HiresProgram {
     u_ambient: Option<WebGlUniformLocation>,
     u_fog_start: Option<WebGlUniformLocation>,
     u_fog_end: Option<WebGlUniformLocation>,
+    u_grid: Option<WebGlUniformLocation>,
     u_alpha_test: Option<WebGlUniformLocation>,
 }
 
@@ -81,6 +83,7 @@ struct LowresProgram {
     u_ambient: Option<WebGlUniformLocation>,
     u_fog_start: Option<WebGlUniformLocation>,
     u_fog_end: Option<WebGlUniformLocation>,
+    u_grid: Option<WebGlUniformLocation>,
     u_hires_mask: Option<WebGlUniformLocation>,
     u_hires_mask_origin_xz: Option<WebGlUniformLocation>,
     u_hires_tile_span: Option<WebGlUniformLocation>,
@@ -276,6 +279,7 @@ impl WebGl2Renderer {
             u_ambient: gl.get_uniform_location(&hp, "u_ambient"),
             u_fog_start: gl.get_uniform_location(&hp, "u_fog_start"),
             u_fog_end: gl.get_uniform_location(&hp, "u_fog_end"),
+            u_grid: gl.get_uniform_location(&hp, "u_grid"),
             u_alpha_test: gl.get_uniform_location(&hp, "u_alpha_test"),
             program: hp,
         };
@@ -289,6 +293,7 @@ impl WebGl2Renderer {
             u_ambient: gl.get_uniform_location(&lp, "u_ambient"),
             u_fog_start: gl.get_uniform_location(&lp, "u_fog_start"),
             u_fog_end: gl.get_uniform_location(&lp, "u_fog_end"),
+            u_grid: gl.get_uniform_location(&lp, "u_grid"),
             u_hires_mask: gl.get_uniform_location(&lp, "u_hires_mask"),
             u_hires_mask_origin_xz: gl.get_uniform_location(&lp, "u_hires_mask_origin_xz"),
             u_hires_tile_span: gl.get_uniform_location(&lp, "u_hires_tile_span"),
@@ -497,8 +502,8 @@ impl WebGl2Renderer {
         &mut self,
         camera: &BlueMapCamera,
         settings: &MapSettings,
-        active_hires: &[(i32, i32)],
-        active_lowres: &[TileCoord],
+        plan: &TilePlan,
+        tile_grid: bool,
         overlay: &BlueMapOverlay,
         heights: &dyn HeightLookup,
     ) {
@@ -512,6 +517,15 @@ impl WebGl2Renderer {
             return;
         }
 
+        // Pass the tile span and line width in physical pixels. Each pass uses one LOD.
+        let set_grid = |uniform: &Option<WebGlUniformLocation>, (x, z): (f64, f64)| {
+            let width = if tile_grid {
+                (h as f64 / camera.size.1.max(1.0)) as f32
+            } else {
+                0.0
+            };
+            gl.uniform3f(uniform.as_ref(), x as f32, z as f32, width);
+        };
         gl.viewport(0, 0, w, h);
         let sky = settings.sky_color;
         gl.clear_color(sky[0], sky[1], sky[2], 1.0);
@@ -538,7 +552,7 @@ impl WebGl2Renderer {
         let mask_min_z = center_hz - HIRES_MASK_DIM / 2;
         let mut mask_bytes = [0u8; (HIRES_MASK_DIM * HIRES_MASK_DIM) as usize];
         let mut loaded_hires_any = false;
-        for &(tx, tz) in active_hires {
+        for &(tx, tz) in &plan.hires {
             if self.hires_tiles.contains(&(tx, tz)) {
                 loaded_hires_any = true;
                 let mx = tx - mask_min_x;
@@ -566,10 +580,14 @@ impl WebGl2Renderer {
         }
 
         // 1. Lowres terrain pass
-        if !active_lowres.is_empty() {
+        if let Some(first) = plan.lowres.first() {
             let (mask_ox, mask_oz) = settings.hires_world_origin(mask_min_x, mask_min_z);
             let (hspan_x, hspan_z) = settings.hires_tile_span();
             gl.use_program(Some(&self.lowres_prog.program));
+            set_grid(
+                &self.lowres_prog.u_grid,
+                settings.lowres_tile_span(first.lod),
+            );
             gl.uniform_matrix4fv_with_f32_array(self.lowres_prog.u_vp.as_ref(), false, &vp_rel);
             gl.uniform3f(
                 self.lowres_prog.u_sky_color.as_ref(),
@@ -601,7 +619,7 @@ impl WebGl2Renderer {
             );
             gl.enable(Gl::POLYGON_OFFSET_FILL);
             gl.polygon_offset(2.0, 4.0);
-            for coord in active_lowres {
+            for coord in &plan.lowres {
                 if let Some(tile) = self.lowres_tiles.peek(coord) {
                     gl.uniform3f(
                         self.lowres_prog.u_origin.as_ref(),
@@ -626,6 +644,7 @@ impl WebGl2Renderer {
             && loaded_hires_any
         {
             gl.use_program(Some(&self.hires_prog.program));
+            set_grid(&self.hires_prog.u_grid, settings.hires_tile_span());
             gl.active_texture(Gl::TEXTURE0);
             gl.bind_texture(Gl::TEXTURE_2D, Some(atlas_tex));
             gl.uniform1i(self.hires_prog.u_atlas.as_ref(), 0);
@@ -639,7 +658,7 @@ impl WebGl2Renderer {
             gl.disable(Gl::BLEND);
             gl.depth_mask(true);
             gl.uniform1f(self.hires_prog.u_alpha_test.as_ref(), 1.0);
-            for key in active_hires {
+            for key in &plan.hires {
                 if let Some(tile) = self.hires_tiles.peek(key)
                     && let Some(vao) = &tile.opaque_vao
                 {
@@ -659,7 +678,7 @@ impl WebGl2Renderer {
             gl.blend_func(Gl::SRC_ALPHA, Gl::ONE_MINUS_SRC_ALPHA);
             gl.depth_mask(false);
             gl.uniform1f(self.hires_prog.u_alpha_test.as_ref(), 0.0);
-            for key in active_hires {
+            for key in &plan.hires {
                 if let Some(tile) = self.hires_tiles.peek(key)
                     && let Some(vao) = &tile.transparent_vao
                 {

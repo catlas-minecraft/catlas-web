@@ -16,6 +16,7 @@ pub(super) struct Preferences {
     pub(super) light: bool,
     pub(super) debug_grid: bool,
     pub(super) bluemap: RenderDistances,
+    pub(super) bluemap_grid: bool,
 }
 
 impl Preferences {
@@ -130,19 +131,11 @@ pub(super) struct CachePanel {
     generation: u64,
 }
 
-#[derive(Clone, Copy, Default, PartialEq, Eq)]
-enum RendererTab {
-    #[default]
-    BlueMap,
-    Catlas,
-}
-
 #[derive(Default)]
 pub(super) struct SettingsState {
     pub(super) open: bool,
     pub(super) page: SettingsPage,
     cache: CachePanel,
-    rendering: RendererTab,
 }
 
 async fn cache_counts(world: &str, template: &str, action: &str) -> Result<Value, JsValue> {
@@ -404,6 +397,7 @@ impl Catlas {
             light: self.light,
             debug_grid: self.map.read(cx).debug_grid(),
             bluemap: self.bluemap.read(cx).render_distances(),
+            bluemap_grid: self.bluemap.read(cx).tile_grid(),
         }
         .save();
     }
@@ -704,34 +698,51 @@ impl Catlas {
     }
 
     fn render_rendering_page(&self, cx: &mut Context<Self>) -> Div {
-        let mut tabs = row().gap_1();
-        for (tab, id, title, icon) in [
-            (RendererTab::BlueMap, "render-bluemap", "BlueMap", I::Box),
-            (RendererTab::Catlas, "render-catlas", "catlas", I::Layers),
-        ] {
-            let active = self.settings.rendering == tab;
-            let button = Button::new(id)
-                .icon(icon)
-                .label(title)
-                .toggled(active)
-                .accessibility_label(title)
-                .on_click(cx.listener(move |s, _, _, cx| {
-                    s.settings.rendering = tab;
-                    cx.notify();
-                }));
-            tabs = tabs.child(if active {
-                button.primary()
-            } else {
-                button.ghost()
-            });
-        }
+        let t = self.theme();
+        let heading = |icon: I, title: &'static str| {
+            row()
+                .text_base()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(div().text_color(rgb(t.accent)).child(icon))
+                .child(title)
+        };
+        let catlas_grid = self.grid_setting(
+            "settings-debug-tile-grid",
+            "Catlas tile grid",
+            "Show tile boundaries with z/x/y and world X/Z coordinates.",
+            self.map.read(cx).debug_grid(),
+            Self::set_debug_grid,
+            cx,
+        );
+        let bluemap_grid = self.grid_setting(
+            "settings-bluemap-tile-grid",
+            "BlueMap tile grid",
+            "Trace tile boundaries on the terrain in 3D and 3D Flat.",
+            self.bluemap.read(cx).tile_grid(),
+            |s, enabled, cx| {
+                s.bluemap
+                    .update(cx, |view, cx| view.set_tile_grid(enabled, cx));
+                s.save_preferences(cx);
+                cx.notify();
+            },
+            cx,
+        );
         col()
-            .gap_5()
-            .child(tabs)
-            .child(match self.settings.rendering {
-                RendererTab::BlueMap => self.bluemap_settings(cx),
-                RendererTab::Catlas => self.catlas_settings(cx),
-            })
+            .gap_4()
+            .child(
+                col()
+                    .gap_2()
+                    .child(heading(I::Layers, "Catlas"))
+                    .child(catlas_grid),
+            )
+            .child(div().h(px(1.)).bg(rgb(t.line)))
+            .child(
+                col()
+                    .gap_2()
+                    .child(heading(I::Box, "BlueMap"))
+                    .child(bluemap_grid),
+            )
+            .child(self.bluemap_settings(cx))
     }
 
     fn bluemap_settings(&self, cx: &mut Context<Self>) -> Div {
@@ -797,9 +808,16 @@ impl Catlas {
         ))
     }
 
-    fn catlas_settings(&self, cx: &mut Context<Self>) -> Div {
+    fn grid_setting(
+        &self,
+        id: &'static str,
+        name: &'static str,
+        description: &'static str,
+        debug_grid: bool,
+        on_change: fn(&mut Self, bool, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) -> Div {
         let t = self.theme();
-        let debug_grid = self.map.read(cx).debug_grid();
         row()
             .justify_between()
             .gap_4()
@@ -839,22 +857,20 @@ impl Catlas {
                                     .text_color(rgb(t.text))
                                     .child("Tile grid"),
                             )
-                            .child(label(
-                                t,
-                                "Show tile boundaries with z/x/y and world X/Z coordinates.",
-                            )),
+                            .child(label(t, description)),
                     ),
             )
             .child(
-                Switch::new("settings-debug-tile-grid")
+                Switch::new(id)
                     .checked(debug_grid)
                     .color(rgb(t.accent))
                     .disabled(self.busy)
-                    .accessibility_label("Tile grid")
-                    .on_change(cx.listener(|s, checked: &bool, _, cx| {
-                        if !s.busy {
-                            s.set_debug_grid(*checked, cx);
+                    .accessibility_label(name)
+                    .on_change(cx.listener(move |s, checked: &bool, _, cx| {
+                        if s.busy {
+                            return;
                         }
+                        on_change(s, *checked, cx);
                     })),
             )
     }

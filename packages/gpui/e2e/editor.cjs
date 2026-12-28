@@ -558,11 +558,10 @@ async function exercise(browser, backend, origin) {
     await click(304, 269);
     await capture("settings-build-light");
     await require("./build-info.cjs")(page, "Standard");
-    // Rendering > catlas controls the persistent 2D grid.
+    // Rendering > Catlas controls the persistent 2D grid.
     await click(304, 189);
     await capture("settings-rendering");
-    await click(577, 195);
-    await click(904, 268);
+    await click(904, 250);
     await capture("settings-grid-on");
     await page.keyboard.press("Escape");
     await frame();
@@ -575,8 +574,7 @@ async function exercise(browser, backend, origin) {
     await click(1060, 26);
     await click(555, 310);
     await click(304, 189);
-    await click(577, 195);
-    await click(904, 268);
+    await click(904, 250);
     await click(304, 229);
     await page.waitForTimeout(200);
     await frame();
