@@ -1,0 +1,27 @@
+https://github.com/catlas-minecraft/catlas-web/issues/18
+これしたい
+
+---
+
+continue
+
+---
+
+互換性はなくてもいいよ
+
+---
+
+うーん悩んでるんだよね
+あくまでcatlasのタイル, BlueMapのタイルであるわけで今後も他のタイルに対応させたいんだよね。
+
+そこでタイルレイヤーは共有する必要があるかって言われると少し悩みどころ何だよね。
+
+---
+
+<send_user_message_question_reply>
+[{"answer":"3D Flatで開く。タイルはそのモードに対応するワールドの既定レイヤーを使う（おすすめ）","question":"たとえば、3D Flatで建物の屋根を見ている人がURLを送ったとき、受け手にはどう開いてほしいですか？","questionItemId":"[\"request_user_input_async\",\"call_202aa4dbc4ff427e9544bf44c3e6777d\",0]"}]
+</send_user_message_question_reply>
+
+---
+
+ぶっちゃけ2Dと3D Flatってかわらんよね

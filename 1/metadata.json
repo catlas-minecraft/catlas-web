@@ -1,0 +1,51 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01MAY5EGD2P0SJ047ZJ0379236",
+  "session_id": "01a2bc4a-f299-7472-8bf2-456919c07ac8",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-28T11:09:25.810776Z",
+  "branch": "feat/bluemap",
+  "checkpoints_count": 4,
+  "save_step_count": 4,
+  "files_touched": [
+    "packages/gpui/crates/catlas-app/src/history.rs",
+    "packages/gpui/crates/catlas-app/src/ui.rs",
+    "packages/gpui/e2e/bluemap.cjs",
+    "packages/gpui/e2e/editor.cjs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "d3e1bef44cfd",
+  "compact_transcript_start": 0,
+  "token_usage": {
+    "input_tokens": 62503,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1315510,
+    "output_tokens": 8616,
+    "api_call_count": 26
+  },
+  "session_token_usage": {
+    "input_tokens": 62503,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 1315510,
+    "output_tokens": 8616,
+    "api_call_count": 26
+  },
+  "redaction": {
+    "replacements": 1,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 0,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  }
+}
