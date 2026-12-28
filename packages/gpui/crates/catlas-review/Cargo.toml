@@ -1,0 +1,13 @@
+[package]
+name = "catlas-review"
+edition.workspace = true
+version.workspace = true
+publish.workspace = true
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+catlas-ui.workspace = true
+catlas-workspace.workspace = true
+gpui.workspace = true
+gpui-kit.workspace = true
+catlas-core.workspace = true
+catlas-map.workspace = true

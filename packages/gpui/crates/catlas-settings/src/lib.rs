@@ -1,7 +1,8 @@
-use super::*;
-use crate::icons::IconName as I;
-use crate::ui::{DARK, LIGHT, Theme, apply_theme, col, label, row};
+#![cfg(target_arch = "wasm32")]
 use catlas_bluemap::RenderDistances;
+use catlas_ui::{DARK, LIGHT, Theme, apply_theme, col, icons::IconName as I, label, row};
+use catlas_workspace::{WorkspaceHost, browser};
+use gpui::{App, Context, Window, prelude::*};
 use gpui::{BoxShadow, Div, FontWeight, MouseButton, div, hsla, point, px, rgb};
 use gpui_kit::component::{
     Disableable as _,
@@ -9,20 +10,21 @@ use gpui_kit::component::{
     switch::Switch,
 };
 use serde_json::{Value, json};
+use wasm_bindgen::prelude::*;
 
 #[derive(Default, serde::Deserialize, serde::Serialize)]
 #[serde(default)]
-pub(super) struct Preferences {
-    pub(super) light: bool,
-    pub(super) debug_grid: bool,
-    pub(super) bluemap: RenderDistances,
-    pub(super) bluemap_grid: bool,
+pub struct Preferences {
+    pub light: bool,
+    pub debug_grid: bool,
+    pub bluemap: RenderDistances,
+    pub bluemap_grid: bool,
 }
 
 impl Preferences {
     const KEY: &str = "catlas:preferences:v1";
 
-    pub(super) fn load() -> Self {
+    pub fn load() -> Self {
         browser()
             .local_storage()
             .ok()
@@ -41,7 +43,7 @@ impl Preferences {
 }
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum SettingsPage {
+pub enum SettingsPage {
     #[default]
     General,
     Rendering,
@@ -89,13 +91,13 @@ impl SettingsPage {
     }
 }
 
-pub(super) struct BuildInfo {
+struct BuildInfo {
     commit: String,
     built_at: String,
 }
 
-impl BuildInfo {
-    pub(super) fn load() -> Self {
+impl Default for BuildInfo {
+    fn default() -> Self {
         let info = js_sys::Reflect::get(&browser(), &"catlasBuildInfo".into()).unwrap_or_default();
         let read = |key: &str| {
             js_sys::Reflect::get(&info, &key.into())
@@ -109,7 +111,8 @@ impl BuildInfo {
             built_at: read("builtAt"),
         }
     }
-
+}
+impl BuildInfo {
     fn fields(&self, standalone: bool) -> [(&'static str, &str); 4] {
         [
             ("Build number", self.commit.get(..8).unwrap_or("Unknown")),
@@ -124,7 +127,7 @@ impl BuildInfo {
 }
 
 #[derive(Default)]
-pub(super) struct CachePanel {
+struct CachePanel {
     counts: Option<Value>,
     confirm: Option<&'static str>,
     pending: bool,
@@ -132,9 +135,10 @@ pub(super) struct CachePanel {
 }
 
 #[derive(Default)]
-pub(super) struct SettingsState {
-    pub(super) open: bool,
-    pub(super) page: SettingsPage,
+pub struct SettingsState {
+    build_info: BuildInfo,
+    pub open: bool,
+    pub page: SettingsPage,
     cache: CachePanel,
 }
 
@@ -391,24 +395,20 @@ fn info_tile(t: &'static Theme, title: &'static str, value: Div) -> Div {
         .child(value)
 }
 
-impl Catlas {
-    fn save_preferences(&self, cx: &App) {
-        Preferences {
-            light: self.light,
-            debug_grid: self.map.read(cx).debug_grid(),
-            bluemap: self.bluemap.read(cx).render_distances(),
-            bluemap_grid: self.bluemap.read(cx).tile_grid(),
-        }
-        .save();
-    }
+pub trait SettingsHost: WorkspaceHost {
+    fn settings(&self) -> &SettingsState;
+    fn settings_mut(&mut self) -> &mut SettingsState;
+    fn copy_text(&mut self, value: &str, cx: &mut Context<Self>);
+    fn clear_view(slug: Option<&str>);
+    fn flush_inputs(&mut self, cx: &mut Context<Self>);
 
-    pub(super) fn set_theme(&mut self, light: bool, cx: &mut Context<Self>) {
-        if self.light == light {
+    fn set_theme(&mut self, light: bool, cx: &mut Context<Self>) {
+        if self.shared().light == light {
             return;
         }
-        self.light = light;
-        apply_theme(self.light, cx);
-        if self.window_transparent {
+        self.shared_mut().light = light;
+        apply_theme(self.shared().light, cx);
+        if self.shared().window_transparent {
             gpui_kit::component::Theme::update(cx, |kit| {
                 kit.colors.background = gpui::transparent_black();
             });
@@ -417,77 +417,60 @@ impl Catlas {
         cx.notify();
     }
 
-    pub(super) fn set_debug_grid(&mut self, enabled: bool, cx: &mut Context<Self>) {
-        self.map
+    fn set_debug_grid(&mut self, enabled: bool, cx: &mut Context<Self>) {
+        self.shared()
+            .map
             .update(cx, |map, cx| map.set_debug_grid(enabled, cx));
         self.save_preferences(cx);
         cx.notify();
     }
 
-    pub(super) fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.settings.open {
+    fn toggle_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.settings().open {
             self.close_settings(window, cx);
         } else {
-            self.flush_inspector_drafts(cx);
-            self.settings.open = true;
-            self.settings.cache.confirm = None;
-            self.focus.focus(window, cx);
-            if self.settings.page == SettingsPage::Cache {
+            self.flush_inputs(cx);
+            self.settings_mut().open = true;
+            self.settings_mut().cache.confirm = None;
+            self.shared().focus.focus(window, cx);
+            if self.settings().page == SettingsPage::Cache {
                 self.cache_action("stats", cx);
             }
             cx.notify();
         }
     }
 
-    pub(super) fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if !self.settings.open {
+    fn close_settings(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.settings().open {
             return;
         }
-        self.settings.open = false;
-        self.settings.cache.confirm = None;
-        self.focus.focus(window, cx);
+        self.settings_mut().open = false;
+        self.settings_mut().cache.confirm = None;
+        self.shared().focus.focus(window, cx);
         cx.notify();
     }
 
-    fn select_settings_page(
-        &mut self,
-        page: SettingsPage,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        if self.settings.page == page {
-            return;
-        }
-        self.settings.page = page;
-        self.settings.cache.confirm = None;
-        self.focus.focus(window, cx);
-        if page == SettingsPage::Cache {
-            self.cache_action("stats", cx);
-        }
-        cx.notify();
-    }
-
-    pub(super) fn cache_action(&mut self, action: &'static str, cx: &mut Context<Self>) {
-        let template = self.map.read(cx).tile_template().to_owned();
-        let world = self.slug.clone();
-        self.settings.cache.generation += 1;
-        let generation = self.settings.cache.generation;
-        self.settings.cache.pending = true;
-        self.settings.cache.confirm = None;
+    fn cache_action(&mut self, action: &'static str, cx: &mut Context<Self>) {
+        let template = self.shared().map.read(cx).tile_template().to_owned();
+        let world = self.shared().slug.clone();
+        self.settings_mut().cache.generation += 1;
+        let generation = self.settings().cache.generation;
+        self.settings_mut().cache.pending = true;
+        self.settings_mut().cache.confirm = None;
         cx.notify();
         cx.spawn(async move |this, cx| {
             let counts = cache_counts(&world, &template, action).await.ok();
             let _ = this.update(cx, |s, cx| {
-                if generation == s.settings.cache.generation {
+                if generation == s.settings().cache.generation {
                     if action != "stats"
                         && counts.is_some()
-                        && s.map.read(cx).tile_template() == template
+                        && s.shared().map.read(cx).tile_template() == template
                     {
-                        view_url::clear((action == "current").then_some(world.as_str()));
-                        s.map.update(cx, |map, _| map.forget_tiles());
+                        Self::clear_view((action == "current").then_some(world.as_str()));
+                        s.shared().map.update(cx, |map, _| map.forget_tiles());
                     }
-                    s.settings.cache.pending = false;
-                    s.settings.cache.counts = counts;
+                    s.settings_mut().cache.pending = false;
+                    s.settings_mut().cache.counts = counts;
                     cx.notify();
                 }
             });
@@ -495,777 +478,10 @@ impl Catlas {
         .detach();
     }
 
-    fn render_settings_nav_item(
-        &self,
-        page: SettingsPage,
-        compact: bool,
-        cx: &mut Context<Self>,
-    ) -> Button {
-        let t = self.theme();
-        let active = self.settings.page == page;
-        let btn = Button::new(page.id())
-            .h(px(36.))
-            .px_2p5()
-            .toggled(active)
-            .accessibility_label(page.title())
-            .on_click(cx.listener(move |s, _, w, cx| {
-                if !s.busy {
-                    s.select_settings_page(page, w, cx);
-                }
-            }));
-        let btn = if compact {
-            btn.flex_1().px_0()
-        } else {
-            btn.w_full()
-        };
-        let btn = if active {
-            btn.ghost()
-                .bg(rgb(t.control))
-                .border_1()
-                .border_color(rgb(t.line))
-        } else {
-            btn.ghost()
-        };
-        btn.child(
-            row()
-                .flex_1()
-                .min_w_0()
-                .gap_2p5()
-                .when(compact, |r| r.justify_center())
-                .when(!compact, |r| {
-                    r.child(
-                        div()
-                            .text_color(rgb(if active { t.accent } else { t.muted }))
-                            .child(page.icon()),
-                    )
-                })
-                .child(
-                    div()
-                        .truncate()
-                        .font_weight(if active {
-                            FontWeight::SEMIBOLD
-                        } else {
-                            FontWeight::MEDIUM
-                        })
-                        .text_color(rgb(if active { t.text } else { t.muted }))
-                        .child(page.title()),
-                ),
-        )
-    }
-
-    fn render_general_page(&self, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let theme_card = |id: &'static str,
-                          name: &'static str,
-                          description: &'static str,
-                          icon: I,
-                          target_light: bool,
-                          preview: &'static Theme| {
-            let active = self.light == target_light;
-            let check_fg = if self.light { 0xffffff } else { 0x0d3027 };
-            div()
-                .flex_1()
-                .min_w(px(180.))
-                .rounded_xl()
-                .border_1()
-                .border_color(rgb(if active { t.accent } else { t.line }))
-                .bg(rgb(if active { t.control } else { t.bg }))
-                .child(
-                    Button::new(id)
-                        .ghost()
-                        .w_full()
-                        .h_auto()
-                        .p_3()
-                        .rounded_xl()
-                        .toggled(active)
-                        .accessibility_label(format!("{name} theme"))
-                        .on_click(cx.listener(move |s, _, _, cx| {
-                            if !s.busy {
-                                s.set_theme(target_light, cx);
-                            }
-                        }))
-                        .child(
-                            col().w_full().gap_3().child(theme_preview(preview)).child(
-                                row()
-                                    .w_full()
-                                    .justify_between()
-                                    .gap_2()
-                                    .child(
-                                        row()
-                                            .min_w_0()
-                                            .gap_2()
-                                            .child(
-                                                div()
-                                                    .text_color(rgb(if active {
-                                                        t.accent
-                                                    } else {
-                                                        t.muted
-                                                    }))
-                                                    .child(icon),
-                                            )
-                                            .child(
-                                                col()
-                                                    .gap_0()
-                                                    .min_w_0()
-                                                    .child(
-                                                        div()
-                                                            .font_weight(FontWeight::SEMIBOLD)
-                                                            .text_color(rgb(t.text))
-                                                            .child(name),
-                                                    )
-                                                    .child(label(t, description)),
-                                            ),
-                                    )
-                                    .child(if active {
-                                        div()
-                                            .w(px(18.))
-                                            .h(px(18.))
-                                            .flex_none()
-                                            .rounded_full()
-                                            .bg(rgb(t.accent))
-                                            .text_color(rgb(check_fg))
-                                            .text_xs()
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .child(I::Check)
-                                    } else {
-                                        div()
-                                            .w(px(18.))
-                                            .h(px(18.))
-                                            .flex_none()
-                                            .rounded_full()
-                                            .border_1()
-                                            .border_color(rgb(t.line))
-                                    }),
-                            ),
-                        ),
-                )
-        };
-
-        col()
-            .gap_6()
-            .child(
-                col()
-                    .gap_3()
-                    .child(
-                        col()
-                            .gap_1()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(t.muted))
-                                    .child("APPEARANCE"),
-                            )
-                            .child(
-                                div()
-                                    .text_base()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Theme"),
-                            )
-                            .child(label(
-                                t,
-                                "Choose between the dark and light interface themes.",
-                            )),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_3()
-                            .child(theme_card(
-                                "settings-theme-dark",
-                                "Dark",
-                                "Low-glare dark workspace",
-                                I::Moon,
-                                false,
-                                &DARK,
-                            ))
-                            .child(theme_card(
-                                "settings-theme-light",
-                                "Light",
-                                "Bright high-contrast workspace",
-                                I::Sun,
-                                true,
-                                &LIGHT,
-                            )),
-                    ),
-            )
-            .when(self.show_licenses, |d| {
-                d.child(row().child(self.licenses_button()))
-            })
-    }
-
-    fn render_rendering_page(&self, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let heading = |icon: I, title: &'static str| {
-            row()
-                .text_base()
-                .font_weight(FontWeight::SEMIBOLD)
-                .child(div().text_color(rgb(t.accent)).child(icon))
-                .child(title)
-        };
-        let catlas_grid = self.grid_setting(
-            "settings-debug-tile-grid",
-            "Catlas tile grid",
-            "Show tile boundaries with z/x/y and world X/Z coordinates.",
-            self.map.read(cx).debug_grid(),
-            Self::set_debug_grid,
-            cx,
-        );
-        let bluemap_grid = self.grid_setting(
-            "settings-bluemap-tile-grid",
-            "BlueMap tile grid",
-            "Trace tile boundaries on the terrain in 3D and 3D Flat.",
-            self.bluemap.read(cx).tile_grid(),
-            |s, enabled, cx| {
-                s.bluemap
-                    .update(cx, |view, cx| view.set_tile_grid(enabled, cx));
-                s.save_preferences(cx);
-                cx.notify();
-            },
-            cx,
-        );
-        col()
-            .gap_4()
-            .child(
-                col()
-                    .gap_2()
-                    .child(heading(I::Layers, "Catlas"))
-                    .child(catlas_grid),
-            )
-            .child(div().h(px(1.)).bg(rgb(t.line)))
-            .child(
-                col()
-                    .gap_2()
-                    .child(heading(I::Box, "BlueMap"))
-                    .child(bluemap_grid),
-            )
-            .child(self.bluemap_settings(cx))
-    }
-
-    fn bluemap_settings(&self, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let distances = self.bluemap.read(cx).render_distances();
-        let mut content = col().gap_5();
-        for (id, title, description, current, options) in [
-            (
-                "detail",
-                "Block detail",
-                "Radius in blocks for individual blocks and textures.",
-                distances.detail,
-                [64, 128, 192],
-            ),
-            (
-                "terrain",
-                "Distant terrain",
-                "Minimum radius in blocks for simplified terrain.",
-                distances.terrain,
-                [800, 1600, 3200],
-            ),
-        ] {
-            let mut choices = row().gap_1();
-            for (index, value) in std::iter::once(None).chain(options.map(Some)).enumerate() {
-                let text = value.map_or_else(|| "Auto".to_owned(), |n| n.to_string());
-                let active = value == current;
-                let button = Button::new((id, index))
-                    .flex_1()
-                    .px_1()
-                    .toggled(active)
-                    .disabled(self.busy)
-                    .accessibility_label(format!("{title} {text}"))
-                    .label(text)
-                    .on_click(cx.listener(move |s, _, _, cx| {
-                        let mut distances = s.bluemap.read(cx).render_distances();
-                        if id == "detail" {
-                            distances.detail = value;
-                        } else {
-                            distances.terrain = value;
-                        }
-                        s.bluemap
-                            .update(cx, |v, cx| v.set_render_distances(distances, cx));
-                        s.save_preferences(cx);
-                        cx.notify();
-                    }));
-                choices = choices.child(if active {
-                    button.primary()
-                } else {
-                    button.outline()
-                });
-            }
-            content = content.child(
-                col()
-                    .gap_2()
-                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
-                    .child(label(t, description))
-                    .child(choices),
-            );
-        }
-        content.child(label(
-            t,
-            "Auto uses the world’s settings for 3D and 3D Flat. Larger distances load more tiles.",
-        ))
-    }
-
-    fn grid_setting(
-        &self,
-        id: &'static str,
-        name: &'static str,
-        description: &'static str,
-        debug_grid: bool,
-        on_change: fn(&mut Self, bool, &mut Context<Self>),
-        cx: &mut Context<Self>,
-    ) -> Div {
-        let t = self.theme();
-        row()
-            .justify_between()
-            .gap_4()
-            .p_3p5()
-            .rounded_xl()
-            .bg(rgb(t.bg))
-            .border_1()
-            .border_color(rgb(t.line))
-            .child(
-                row()
-                    .flex_1()
-                    .min_w_0()
-                    .gap_3()
-                    .child(
-                        div()
-                            .w(px(32.))
-                            .h(px(32.))
-                            .flex_none()
-                            .rounded_lg()
-                            .bg(rgb(t.panel))
-                            .border_1()
-                            .border_color(rgb(t.line))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(rgb(if debug_grid { t.accent } else { t.muted }))
-                            .child(I::Grid3x3),
-                    )
-                    .child(
-                        col()
-                            .gap_0p5()
-                            .flex_1()
-                            .min_w_0()
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(t.text))
-                                    .child("Tile grid"),
-                            )
-                            .child(label(t, description)),
-                    ),
-            )
-            .child(
-                Switch::new(id)
-                    .checked(debug_grid)
-                    .color(rgb(t.accent))
-                    .disabled(self.busy)
-                    .accessibility_label(name)
-                    .on_change(cx.listener(move |s, checked: &bool, _, cx| {
-                        if s.busy {
-                            return;
-                        }
-                        on_change(s, *checked, cx);
-                    })),
-            )
-    }
-
-    fn render_build_page(&self, compact: bool, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let [
-            (num_label, num_value),
-            (sha_label, sha_value),
-            (built_label, built_value),
-            (edition_label, edition_value),
-        ] = self.build_info.fields(self.standalone);
-
-        col()
-            .gap_3p5()
-            .child(
-                row()
-                    .flex_wrap()
-                    .justify_between()
-                    .gap_3()
-                    .child(
-                        col()
-                            .gap_0p5()
-                            .flex_1()
-                            .min_w(px(180.))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(t.muted))
-                                    .child("APPLICATION"),
-                            )
-                            .child(
-                                div()
-                                    .text_base()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("Build details"),
-                            ),
-                    )
-                    .child(
-                        Button::new("copy-build-info")
-                            .icon(I::Copy)
-                            .label("Copy build info")
-                            .accessibility_label("Copy build info")
-                            .h(px(32.))
-                            .ghost()
-                            .bg(rgb(t.control))
-                            .border_1()
-                            .border_color(rgb(t.line))
-                            .on_click(cx.listener(|s, _, _, cx| {
-                                let text = s
-                                    .build_info
-                                    .fields(s.standalone)
-                                    .map(|(name, value)| format!("{name}: {value}"))
-                                    .join("\n");
-                                s.copy_text(&text, cx);
-                            })),
-                    ),
-            )
-            .child(
-                col()
-                    .gap_2p5()
-                    .p_3p5()
-                    .rounded_xl()
-                    .bg(rgb(t.bg))
-                    .border_1()
-                    .border_color(rgb(t.line))
-                    .child(
-                        row()
-                            .gap_3()
-                            .child(
-                                div()
-                                    .w(px(32.))
-                                    .h(px(32.))
-                                    .flex_none()
-                                    .rounded_lg()
-                                    .bg(rgb(t.panel))
-                                    .border_1()
-                                    .border_color(rgb(t.line))
-                                    .flex()
-                                    .items_center()
-                                    .justify_center()
-                                    .text_color(rgb(t.accent))
-                                    .child(I::Info),
-                            )
-                            .child(
-                                col()
-                                    .gap_0p5()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(label(t, num_label))
-                                    .child(
-                                        div()
-                                            .text_xl()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(rgb(t.accent))
-                                            .child(num_value.to_owned()),
-                                    ),
-                            ),
-                    )
-                    .child(
-                        info_tile(
-                            t,
-                            sha_label,
-                            div()
-                                .min_w_0()
-                                .text_xs()
-                                .when(compact, |d| d.text_size(px(11.)))
-                                .text_color(rgb(t.text))
-                                .child(sha_value.to_owned()),
-                        )
-                        .w_full()
-                        .min_w_0(),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_wrap()
-                            .gap_2p5()
-                            .child(
-                                info_tile(
-                                    t,
-                                    built_label,
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(t.text))
-                                        .child(built_value.to_owned()),
-                                )
-                                .flex_1()
-                                .min_w(px(200.)),
-                            )
-                            .child(
-                                info_tile(
-                                    t,
-                                    edition_label,
-                                    div()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(rgb(t.text))
-                                        .child(edition_value.to_owned()),
-                                )
-                                .flex_1()
-                                .min_w(px(200.)),
-                            ),
-                    ),
-            )
-            .child(label(
-                t,
-                "Build metadata is embedded at build time and available offline.",
-            ))
-    }
-
-    fn render_cache_page(&self, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let cache = &self.settings.cache;
-        let danger_border = if self.light { 0xd97583 } else { 0x803c45 };
-
-        let mut page = col().gap_3p5().child(
-            row()
-                .flex_wrap()
-                .justify_between()
-                .gap_3()
-                .child(
-                    col()
-                        .gap_0p5()
-                        .flex_1()
-                        .min_w(px(180.))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(rgb(t.muted))
-                                .child("BROWSER STORAGE"),
-                        )
-                        .child(
-                            div()
-                                .text_base()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .child("Tile cache"),
-                        ),
-                )
-                .child(
-                    Button::new("refresh-cache")
-                        .icon(I::RefreshCw)
-                        .label(if cache.pending {
-                            "Refreshing…"
-                        } else {
-                            "Refresh"
-                        })
-                        .h(px(32.))
-                        .ghost()
-                        .bg(rgb(t.control))
-                        .border_1()
-                        .border_color(rgb(t.line))
-                        .disabled(cache.pending)
-                        .on_click(cx.listener(|s, _, _, cx| {
-                            if !s.busy {
-                                s.cache_action("stats", cx);
-                            }
-                        })),
-                ),
-        );
-
-        if cache.pending && cache.counts.is_none() {
-            return page.child(
-                col()
-                    .items_center()
-                    .py_8()
-                    .px_4()
-                    .rounded_xl()
-                    .bg(rgb(t.bg))
-                    .border_1()
-                    .border_color(rgb(t.line))
-                    .child(label(t, "Loading cache statistics…")),
-            );
-        }
-
-        let Some(counts) = &cache.counts else {
-            return page.child(
-                col()
-                    .gap_1p5()
-                    .p_4()
-                    .rounded_xl()
-                    .bg(rgb(t.bg))
-                    .border_1()
-                    .border_color(rgb(t.line))
-                    .child(
-                        div()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .child("Tile cache unavailable"),
-                    )
-                    .child(label(
-                        t,
-                        "Browser Cache Storage is not available in this context.",
-                    )),
-            );
-        };
-
-        for (scope, title, subtitle, button_label, confirm_label, show_badges) in [
-            (
-                "current",
-                "Current map",
-                None,
-                "Clear cache",
-                "Clear current map cache",
-                true,
-            ),
-            (
-                "all",
-                "All maps",
-                Some("Combined cache across all worlds and tile layers"),
-                "Clear all",
-                "Clear all tile caches",
-                false,
-            ),
-        ] {
-            if scope == "current" && self.slug.is_empty() {
-                continue;
-            }
-            let images = counts[scope][0].as_u64().unwrap_or(0);
-            let missing = counts[scope][1].as_u64().unwrap_or(0);
-            let empty = images == 0 && missing == 0;
-            let confirming = cache.confirm == Some(scope);
-
-            let mut header_left = col().gap_1().flex_1().min_w(px(160.)).child(
-                div()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(t.text))
-                    .child(title),
-            );
-            if show_badges {
-                header_left = header_left.child(
-                    row().flex_wrap().gap_1p5().child(
-                        div()
-                            .px_2()
-                            .py_0p5()
-                            .rounded_md()
-                            .bg(rgb(t.panel))
-                            .border_1()
-                            .border_color(rgb(t.line))
-                            .text_xs()
-                            .text_color(rgb(t.muted))
-                            .child(self.slug.clone()),
-                    ),
-                );
-            } else if let Some(sub) = subtitle {
-                header_left = header_left.child(label(t, sub));
-            }
-
-            let mut card = col()
-                .gap_2p5()
-                .p_3p5()
-                .rounded_xl()
-                .bg(rgb(t.bg))
-                .border_1()
-                .border_color(rgb(t.line))
-                .child(
-                    row()
-                        .flex_wrap()
-                        .justify_between()
-                        .gap_3()
-                        .child(header_left)
-                        .when(!confirming, |r| {
-                            r.child(
-                                Button::new(format!("cache-clear-{scope}"))
-                                    .icon(I::Trash)
-                                    .label(button_label)
-                                    .h(px(32.))
-                                    .danger()
-                                    .outline()
-                                    .disabled(empty || cache.pending)
-                                    .tooltip(confirm_label)
-                                    .accessibility_label(confirm_label)
-                                    .on_click(cx.listener(move |s, _, _, cx| {
-                                        if !s.busy {
-                                            s.settings.cache.confirm = Some(scope);
-                                            cx.notify();
-                                        }
-                                    })),
-                            )
-                        }),
-                )
-                .child(
-                    div()
-                        .flex()
-                        .flex_wrap()
-                        .gap_2p5()
-                        .child(metric_tile(t, "Cached images", images))
-                        .child(metric_tile(t, "Missing tiles (404)", missing)),
-                );
-
-            if confirming {
-                card = card.child(
-                    row()
-                        .flex_wrap()
-                        .justify_between()
-                        .gap_2()
-                        .p_3()
-                        .rounded_lg()
-                        .bg(rgb(t.panel))
-                        .border_1()
-                        .border_color(rgb(danger_border))
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::MEDIUM)
-                                .text_color(rgb(t.text))
-                                .child(format!("{confirm_label}?")),
-                        )
-                        .child(
-                            row()
-                                .gap_2()
-                                .child(
-                                    Button::new(format!("cache-cancel-{scope}"))
-                                        .label("Cancel")
-                                        .h(px(30.))
-                                        .ghost()
-                                        .bg(rgb(t.control))
-                                        .on_click(cx.listener(|s, _, _, cx| {
-                                            s.settings.cache.confirm = None;
-                                            cx.notify();
-                                        })),
-                                )
-                                .child(
-                                    Button::new(format!("cache-confirm-{scope}"))
-                                        .icon(I::Trash)
-                                        .label("Clear")
-                                        .h(px(30.))
-                                        .danger()
-                                        .on_click(cx.listener(move |s, _, _, cx| {
-                                            if !s.busy {
-                                                s.cache_action(scope, cx);
-                                            }
-                                        })),
-                                ),
-                        ),
-                );
-            }
-
-            page = page.child(card);
-        }
-
-        page.child(label(
-            t,
-            "Cleared tiles stay visible until you pan, zoom, or reload.",
-        ))
-    }
-
-    pub(super) fn render_settings_modal(
-        &self,
-        width: f32,
-        cx: &mut Context<Self>,
-    ) -> gpui::Stateful<Div> {
+    fn render_settings_modal(&self, width: f32, cx: &mut Context<Self>) -> gpui::Stateful<Div> {
         let t = self.theme();
         let compact = width < 640.;
-        let page = self.settings.page;
+        let page = self.settings().page;
 
         let close_btn = Button::new("close-settings")
             .icon(I::X)
@@ -1411,7 +627,7 @@ impl Catlas {
             .bg(rgb(t.panel))
             .border_1()
             .border_color(rgb(t.line))
-            .shadow(dialog_shadow(self.light))
+            .shadow(dialog_shadow(self.shared().light))
             .overflow_hidden()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
@@ -1421,7 +637,12 @@ impl Catlas {
             .id("settings-backdrop")
             .absolute()
             .inset_0()
-            .bg(hsla(0., 0., 0., if self.light { 0.35 } else { 0.58 }))
+            .bg(hsla(
+                0.,
+                0.,
+                0.,
+                if self.shared().light { 0.35 } else { 0.58 },
+            ))
             .flex()
             .items_center()
             .justify_center()
@@ -1434,5 +655,810 @@ impl Catlas {
             .on_mouse_down(MouseButton::Right, |_, _, cx| cx.stop_propagation())
             .on_scroll(|_, _, cx| cx.stop_propagation())
             .child(dialog)
+    }
+}
+
+impl<T: SettingsHost> PanelExt for T {}
+trait PanelExt: SettingsHost {
+    fn save_preferences(&self, cx: &App) {
+        Preferences {
+            light: self.shared().light,
+            debug_grid: self.shared().map.read(cx).debug_grid(),
+            bluemap: self.shared().bluemap.read(cx).render_distances(),
+            bluemap_grid: self.shared().bluemap.read(cx).tile_grid(),
+        }
+        .save();
+    }
+
+    fn select_settings_page(
+        &mut self,
+        page: SettingsPage,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        if self.settings().page == page {
+            return;
+        }
+        self.settings_mut().page = page;
+        self.settings_mut().cache.confirm = None;
+        self.shared().focus.focus(window, cx);
+        if page == SettingsPage::Cache {
+            self.cache_action("stats", cx);
+        }
+        cx.notify();
+    }
+
+    fn render_settings_nav_item(
+        &self,
+        page: SettingsPage,
+        compact: bool,
+        cx: &mut Context<Self>,
+    ) -> Button {
+        let t = self.theme();
+        let active = self.settings().page == page;
+        let btn = Button::new(page.id())
+            .h(px(36.))
+            .px_2p5()
+            .toggled(active)
+            .accessibility_label(page.title())
+            .on_click(cx.listener(move |s, _, w, cx| {
+                if !s.shared().busy {
+                    s.select_settings_page(page, w, cx);
+                }
+            }));
+        let btn = if compact {
+            btn.flex_1().px_0()
+        } else {
+            btn.w_full()
+        };
+        let btn = if active {
+            btn.ghost()
+                .bg(rgb(t.control))
+                .border_1()
+                .border_color(rgb(t.line))
+        } else {
+            btn.ghost()
+        };
+        btn.child(
+            row()
+                .flex_1()
+                .min_w_0()
+                .gap_2p5()
+                .when(compact, |r| r.justify_center())
+                .when(!compact, |r| {
+                    r.child(
+                        div()
+                            .text_color(rgb(if active { t.accent } else { t.muted }))
+                            .child(page.icon()),
+                    )
+                })
+                .child(
+                    div()
+                        .truncate()
+                        .font_weight(if active {
+                            FontWeight::SEMIBOLD
+                        } else {
+                            FontWeight::MEDIUM
+                        })
+                        .text_color(rgb(if active { t.text } else { t.muted }))
+                        .child(page.title()),
+                ),
+        )
+    }
+
+    fn render_general_page(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let theme_card = |id: &'static str,
+                          name: &'static str,
+                          description: &'static str,
+                          icon: I,
+                          target_light: bool,
+                          preview: &'static Theme| {
+            let active = self.shared().light == target_light;
+            let check_fg = if self.shared().light {
+                0xffffff
+            } else {
+                0x0d3027
+            };
+            div()
+                .flex_1()
+                .min_w(px(180.))
+                .rounded_xl()
+                .border_1()
+                .border_color(rgb(if active { t.accent } else { t.line }))
+                .bg(rgb(if active { t.control } else { t.bg }))
+                .child(
+                    Button::new(id)
+                        .ghost()
+                        .w_full()
+                        .h_auto()
+                        .p_3()
+                        .rounded_xl()
+                        .toggled(active)
+                        .accessibility_label(format!("{name} theme"))
+                        .on_click(cx.listener(move |s, _, _, cx| {
+                            if !s.shared().busy {
+                                s.set_theme(target_light, cx);
+                            }
+                        }))
+                        .child(
+                            col().w_full().gap_3().child(theme_preview(preview)).child(
+                                row()
+                                    .w_full()
+                                    .justify_between()
+                                    .gap_2()
+                                    .child(
+                                        row()
+                                            .min_w_0()
+                                            .gap_2()
+                                            .child(
+                                                div()
+                                                    .text_color(rgb(if active {
+                                                        t.accent
+                                                    } else {
+                                                        t.muted
+                                                    }))
+                                                    .child(icon),
+                                            )
+                                            .child(
+                                                col()
+                                                    .gap_0()
+                                                    .min_w_0()
+                                                    .child(
+                                                        div()
+                                                            .font_weight(FontWeight::SEMIBOLD)
+                                                            .text_color(rgb(t.text))
+                                                            .child(name),
+                                                    )
+                                                    .child(label(t, description)),
+                                            ),
+                                    )
+                                    .child(if active {
+                                        div()
+                                            .w(px(18.))
+                                            .h(px(18.))
+                                            .flex_none()
+                                            .rounded_full()
+                                            .bg(rgb(t.accent))
+                                            .text_color(rgb(check_fg))
+                                            .text_xs()
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .child(I::Check)
+                                    } else {
+                                        div()
+                                            .w(px(18.))
+                                            .h(px(18.))
+                                            .flex_none()
+                                            .rounded_full()
+                                            .border_1()
+                                            .border_color(rgb(t.line))
+                                    }),
+                            ),
+                        ),
+                )
+        };
+
+        col()
+            .gap_6()
+            .child(
+                col()
+                    .gap_3()
+                    .child(
+                        col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.muted))
+                                    .child("APPEARANCE"),
+                            )
+                            .child(
+                                div()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Theme"),
+                            )
+                            .child(label(
+                                t,
+                                "Choose between the dark and light interface themes.",
+                            )),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_3()
+                            .child(theme_card(
+                                "settings-theme-dark",
+                                "Dark",
+                                "Low-glare dark workspace",
+                                I::Moon,
+                                false,
+                                &DARK,
+                            ))
+                            .child(theme_card(
+                                "settings-theme-light",
+                                "Light",
+                                "Bright high-contrast workspace",
+                                I::Sun,
+                                true,
+                                &LIGHT,
+                            )),
+                    ),
+            )
+            .when(self.shared().show_licenses, |d| {
+                d.child(row().child(self.licenses_button()))
+            })
+    }
+
+    fn render_rendering_page(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let heading = |icon: I, title: &'static str| {
+            row()
+                .text_base()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(div().text_color(rgb(t.accent)).child(icon))
+                .child(title)
+        };
+        let catlas_grid = self.grid_setting(
+            "settings-debug-tile-grid",
+            "Catlas tile grid",
+            "Show tile boundaries with z/x/y and world X/Z coordinates.",
+            self.shared().map.read(cx).debug_grid(),
+            Self::set_debug_grid,
+            cx,
+        );
+        let bluemap_grid = self.grid_setting(
+            "settings-bluemap-tile-grid",
+            "BlueMap tile grid",
+            "Trace tile boundaries on the terrain in 3D and 3D Flat.",
+            self.shared().bluemap.read(cx).tile_grid(),
+            |s, enabled, cx| {
+                s.shared()
+                    .bluemap
+                    .update(cx, |view, cx| view.set_tile_grid(enabled, cx));
+                s.save_preferences(cx);
+                cx.notify();
+            },
+            cx,
+        );
+        col()
+            .gap_4()
+            .child(
+                col()
+                    .gap_2()
+                    .child(heading(I::Layers, "Catlas"))
+                    .child(catlas_grid),
+            )
+            .child(div().h(px(1.)).bg(rgb(t.line)))
+            .child(
+                col()
+                    .gap_2()
+                    .child(heading(I::Box, "BlueMap"))
+                    .child(bluemap_grid),
+            )
+            .child(self.bluemap_settings(cx))
+    }
+
+    fn bluemap_settings(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let distances = self.shared().bluemap.read(cx).render_distances();
+        let mut content = col().gap_5();
+        for (id, title, description, current, options) in [
+            (
+                "detail",
+                "Block detail",
+                "Radius in blocks for individual blocks and textures.",
+                distances.detail,
+                [64, 128, 192],
+            ),
+            (
+                "terrain",
+                "Distant terrain",
+                "Minimum radius in blocks for simplified terrain.",
+                distances.terrain,
+                [800, 1600, 3200],
+            ),
+        ] {
+            let mut choices = row().gap_1();
+            for (index, value) in std::iter::once(None).chain(options.map(Some)).enumerate() {
+                let text = value.map_or_else(|| "Auto".to_owned(), |n| n.to_string());
+                let active = value == current;
+                let button = Button::new((id, index))
+                    .flex_1()
+                    .px_1()
+                    .toggled(active)
+                    .disabled(self.shared().busy)
+                    .accessibility_label(format!("{title} {text}"))
+                    .label(text)
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        let mut distances = s.shared().bluemap.read(cx).render_distances();
+                        if id == "detail" {
+                            distances.detail = value;
+                        } else {
+                            distances.terrain = value;
+                        }
+                        s.shared()
+                            .bluemap
+                            .update(cx, |v, cx| v.set_render_distances(distances, cx));
+                        s.save_preferences(cx);
+                        cx.notify();
+                    }));
+                choices = choices.child(if active {
+                    button.primary()
+                } else {
+                    button.outline()
+                });
+            }
+            content = content.child(
+                col()
+                    .gap_2()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                    .child(label(t, description))
+                    .child(choices),
+            );
+        }
+        content.child(label(
+            t,
+            "Auto uses the world’s settings for 3D and 3D Flat. Larger distances load more tiles.",
+        ))
+    }
+
+    fn grid_setting(
+        &self,
+        id: &'static str,
+        name: &'static str,
+        description: &'static str,
+        debug_grid: bool,
+        on_change: fn(&mut Self, bool, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let t = self.theme();
+        row()
+            .justify_between()
+            .gap_4()
+            .p_3p5()
+            .rounded_xl()
+            .bg(rgb(t.bg))
+            .border_1()
+            .border_color(rgb(t.line))
+            .child(
+                row()
+                    .flex_1()
+                    .min_w_0()
+                    .gap_3()
+                    .child(
+                        div()
+                            .w(px(32.))
+                            .h(px(32.))
+                            .flex_none()
+                            .rounded_lg()
+                            .bg(rgb(t.panel))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(rgb(if debug_grid { t.accent } else { t.muted }))
+                            .child(I::Grid3x3),
+                    )
+                    .child(
+                        col()
+                            .gap_0p5()
+                            .flex_1()
+                            .min_w_0()
+                            .child(
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.text))
+                                    .child("Tile grid"),
+                            )
+                            .child(label(t, description)),
+                    ),
+            )
+            .child(
+                Switch::new(id)
+                    .checked(debug_grid)
+                    .color(rgb(t.accent))
+                    .disabled(self.shared().busy)
+                    .accessibility_label(name)
+                    .on_change(cx.listener(move |s, checked: &bool, _, cx| {
+                        if s.shared().busy {
+                            return;
+                        }
+                        on_change(s, *checked, cx);
+                    })),
+            )
+    }
+
+    fn render_build_page(&self, compact: bool, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let [
+            (num_label, num_value),
+            (sha_label, sha_value),
+            (built_label, built_value),
+            (edition_label, edition_value),
+        ] = self.settings().build_info.fields(self.shared().standalone);
+
+        col()
+            .gap_3p5()
+            .child(
+                row()
+                    .flex_wrap()
+                    .justify_between()
+                    .gap_3()
+                    .child(
+                        col()
+                            .gap_0p5()
+                            .flex_1()
+                            .min_w(px(180.))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.muted))
+                                    .child("APPLICATION"),
+                            )
+                            .child(
+                                div()
+                                    .text_base()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .child("Build details"),
+                            ),
+                    )
+                    .child(
+                        Button::new("copy-build-info")
+                            .icon(I::Copy)
+                            .label("Copy build info")
+                            .accessibility_label("Copy build info")
+                            .h(px(32.))
+                            .ghost()
+                            .bg(rgb(t.control))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                let text = s
+                                    .settings()
+                                    .build_info
+                                    .fields(s.shared().standalone)
+                                    .map(|(name, value)| format!("{name}: {value}"))
+                                    .join("\n");
+                                s.copy_text(&text, cx);
+                            })),
+                    ),
+            )
+            .child(
+                col()
+                    .gap_2p5()
+                    .p_3p5()
+                    .rounded_xl()
+                    .bg(rgb(t.bg))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .child(
+                        row()
+                            .gap_3()
+                            .child(
+                                div()
+                                    .w(px(32.))
+                                    .h(px(32.))
+                                    .flex_none()
+                                    .rounded_lg()
+                                    .bg(rgb(t.panel))
+                                    .border_1()
+                                    .border_color(rgb(t.line))
+                                    .flex()
+                                    .items_center()
+                                    .justify_center()
+                                    .text_color(rgb(t.accent))
+                                    .child(I::Info),
+                            )
+                            .child(
+                                col()
+                                    .gap_0p5()
+                                    .flex_1()
+                                    .min_w_0()
+                                    .child(label(t, num_label))
+                                    .child(
+                                        div()
+                                            .text_xl()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(rgb(t.accent))
+                                            .child(num_value.to_owned()),
+                                    ),
+                            ),
+                    )
+                    .child(
+                        info_tile(
+                            t,
+                            sha_label,
+                            div()
+                                .min_w_0()
+                                .text_xs()
+                                .when(compact, |d| d.text_size(px(11.)))
+                                .text_color(rgb(t.text))
+                                .child(sha_value.to_owned()),
+                        )
+                        .w_full()
+                        .min_w_0(),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_wrap()
+                            .gap_2p5()
+                            .child(
+                                info_tile(
+                                    t,
+                                    built_label,
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(t.text))
+                                        .child(built_value.to_owned()),
+                                )
+                                .flex_1()
+                                .min_w(px(200.)),
+                            )
+                            .child(
+                                info_tile(
+                                    t,
+                                    edition_label,
+                                    div()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(rgb(t.text))
+                                        .child(edition_value.to_owned()),
+                                )
+                                .flex_1()
+                                .min_w(px(200.)),
+                            ),
+                    ),
+            )
+            .child(label(
+                t,
+                "Build metadata is embedded at build time and available offline.",
+            ))
+    }
+
+    fn render_cache_page(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let cache = &self.settings().cache;
+        let danger_border = if self.shared().light {
+            0xd97583
+        } else {
+            0x803c45
+        };
+
+        let mut page = col().gap_3p5().child(
+            row()
+                .flex_wrap()
+                .justify_between()
+                .gap_3()
+                .child(
+                    col()
+                        .gap_0p5()
+                        .flex_1()
+                        .min_w(px(180.))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(rgb(t.muted))
+                                .child("BROWSER STORAGE"),
+                        )
+                        .child(
+                            div()
+                                .text_base()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .child("Tile cache"),
+                        ),
+                )
+                .child(
+                    Button::new("refresh-cache")
+                        .icon(I::RefreshCw)
+                        .label(if cache.pending {
+                            "Refreshing…"
+                        } else {
+                            "Refresh"
+                        })
+                        .h(px(32.))
+                        .ghost()
+                        .bg(rgb(t.control))
+                        .border_1()
+                        .border_color(rgb(t.line))
+                        .disabled(cache.pending)
+                        .on_click(cx.listener(|s, _, _, cx| {
+                            if !s.shared().busy {
+                                s.cache_action("stats", cx);
+                            }
+                        })),
+                ),
+        );
+
+        if cache.pending && cache.counts.is_none() {
+            return page.child(
+                col()
+                    .items_center()
+                    .py_8()
+                    .px_4()
+                    .rounded_xl()
+                    .bg(rgb(t.bg))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .child(label(t, "Loading cache statistics…")),
+            );
+        }
+
+        let Some(counts) = &cache.counts else {
+            return page.child(
+                col()
+                    .gap_1p5()
+                    .p_4()
+                    .rounded_xl()
+                    .bg(rgb(t.bg))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .child(
+                        div()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .child("Tile cache unavailable"),
+                    )
+                    .child(label(
+                        t,
+                        "Browser Cache Storage is not available in this context.",
+                    )),
+            );
+        };
+
+        for (scope, title, subtitle, button_label, confirm_label, show_badges) in [
+            (
+                "current",
+                "Current map",
+                None,
+                "Clear cache",
+                "Clear current map cache",
+                true,
+            ),
+            (
+                "all",
+                "All maps",
+                Some("Combined cache across all worlds and tile layers"),
+                "Clear all",
+                "Clear all tile caches",
+                false,
+            ),
+        ] {
+            if scope == "current" && self.shared().slug.is_empty() {
+                continue;
+            }
+            let images = counts[scope][0].as_u64().unwrap_or(0);
+            let missing = counts[scope][1].as_u64().unwrap_or(0);
+            let empty = images == 0 && missing == 0;
+            let confirming = cache.confirm == Some(scope);
+
+            let mut header_left = col().gap_1().flex_1().min_w(px(160.)).child(
+                div()
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .text_color(rgb(t.text))
+                    .child(title),
+            );
+            if show_badges {
+                header_left = header_left.child(
+                    row().flex_wrap().gap_1p5().child(
+                        div()
+                            .px_2()
+                            .py_0p5()
+                            .rounded_md()
+                            .bg(rgb(t.panel))
+                            .border_1()
+                            .border_color(rgb(t.line))
+                            .text_xs()
+                            .text_color(rgb(t.muted))
+                            .child(self.shared().slug.clone()),
+                    ),
+                );
+            } else if let Some(sub) = subtitle {
+                header_left = header_left.child(label(t, sub));
+            }
+
+            let mut card = col()
+                .gap_2p5()
+                .p_3p5()
+                .rounded_xl()
+                .bg(rgb(t.bg))
+                .border_1()
+                .border_color(rgb(t.line))
+                .child(
+                    row()
+                        .flex_wrap()
+                        .justify_between()
+                        .gap_3()
+                        .child(header_left)
+                        .when(!confirming, |r| {
+                            r.child(
+                                Button::new(format!("cache-clear-{scope}"))
+                                    .icon(I::Trash)
+                                    .label(button_label)
+                                    .h(px(32.))
+                                    .danger()
+                                    .outline()
+                                    .disabled(empty || cache.pending)
+                                    .tooltip(confirm_label)
+                                    .accessibility_label(confirm_label)
+                                    .on_click(cx.listener(move |s, _, _, cx| {
+                                        if !s.shared().busy {
+                                            s.settings_mut().cache.confirm = Some(scope);
+                                            cx.notify();
+                                        }
+                                    })),
+                            )
+                        }),
+                )
+                .child(
+                    div()
+                        .flex()
+                        .flex_wrap()
+                        .gap_2p5()
+                        .child(metric_tile(t, "Cached images", images))
+                        .child(metric_tile(t, "Missing tiles (404)", missing)),
+                );
+
+            if confirming {
+                card = card.child(
+                    row()
+                        .flex_wrap()
+                        .justify_between()
+                        .gap_2()
+                        .p_3()
+                        .rounded_lg()
+                        .bg(rgb(t.panel))
+                        .border_1()
+                        .border_color(rgb(danger_border))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(t.text))
+                                .child(format!("{confirm_label}?")),
+                        )
+                        .child(
+                            row()
+                                .gap_2()
+                                .child(
+                                    Button::new(format!("cache-cancel-{scope}"))
+                                        .label("Cancel")
+                                        .h(px(30.))
+                                        .ghost()
+                                        .bg(rgb(t.control))
+                                        .on_click(cx.listener(|s, _, _, cx| {
+                                            s.settings_mut().cache.confirm = None;
+                                            cx.notify();
+                                        })),
+                                )
+                                .child(
+                                    Button::new(format!("cache-confirm-{scope}"))
+                                        .icon(I::Trash)
+                                        .label("Clear")
+                                        .h(px(30.))
+                                        .danger()
+                                        .on_click(cx.listener(move |s, _, _, cx| {
+                                            if !s.shared().busy {
+                                                s.cache_action(scope, cx);
+                                            }
+                                        })),
+                                ),
+                        ),
+                );
+            }
+
+            page = page.child(card);
+        }
+
+        page.child(label(
+            t,
+            "Cleared tiles stay visible until you pan, zoom, or reload.",
+        ))
     }
 }

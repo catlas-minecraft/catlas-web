@@ -15,10 +15,10 @@ impl Catlas {
     pub(super) fn map_surface(&self, container: Div, cx: &Context<Self>) -> impl IntoElement {
         let app = cx.entity();
         container
-            .child(self.map.clone())
+            .child(self.shared.map.clone())
             .context_menu(move |menu, window, cx| {
                 let s = app.read(cx);
-                let (p, hit, tile) = s.map.read(cx).context_at(window.mouse_position());
+                let (p, hit, tile) = s.shared.map.read(cx).context_at(window.mouse_position());
                 let mut menu = menu.min_w(px(235.)).accessibility_label("Map actions");
                 let target = hit
                     .and_then(|i| s.targets.get(i as usize))
@@ -26,14 +26,14 @@ impl Catlas {
                         Target::Item(id) | Target::Midpoint(id, _) => id,
                     });
                 if let Some(id) = target
-                    && let Some(e) = s.editor.graph().0.get(&id)
+                    && let Some(e) = s.shared.editor.graph().0.get(&id)
                 {
                     let kind = match id {
                         Id::Node(_) => "node",
                         Id::Way(_) => "way",
                     };
                     menu = menu.label(format!("{:?} #{}", e.geometry_kind, id.raw()));
-                    if s.user.is_some() && !s.busy && s.editor.mode.is_none() {
+                    if s.shared.user.is_some() && !s.shared.busy && s.shared.editor.mode.is_none() {
                         let item = |name: &'static str, action: Action| {
                             let app = app.downgrade();
                             PopupMenuItem::new(name).on_click(move |_, _, cx| {
@@ -41,8 +41,8 @@ impl Catlas {
                             })
                         };
                         menu = menu.item(item("Select feature", Action::Select(id)));
-                        if let Some(a) = s.editor.selected {
-                            let graph = s.editor.graph();
+                        if let Some(a) = s.shared.editor.selected {
+                            let graph = s.shared.editor.graph();
                             if let Id::Node(n) = id
                                 && graph.can_split(a, n)
                             {
@@ -81,21 +81,21 @@ impl Catlas {
     }
 
     fn apply_map_action(&mut self, action: Action, cx: &mut Context<Self>) {
-        if self.busy || self.user.is_none() || self.editor.mode.is_some() {
+        if self.shared.busy || self.shared.user.is_none() || self.shared.editor.mode.is_some() {
             return;
         }
         self.flush_inspector_drafts(cx);
-        let g = self.editor.graph();
+        let g = self.shared.editor.graph();
         match action {
             Action::Select(id) if g.0.contains_key(&id) => {
-                self.editor.selected = Some(id);
+                self.shared.editor.selected = Some(id);
                 self.show_sidebar = Some(true);
             }
-            Action::Split(a, n) if self.editor.selected == Some(a) && g.can_split(a, n) => {
-                let next = self.editor.alloc();
-                self.editor.edit(|g| g.split(a, n, next));
+            Action::Split(a, n) if self.shared.editor.selected == Some(a) && g.can_split(a, n) => {
+                let next = self.shared.editor.alloc();
+                self.shared.editor.edit(|g| g.split(a, n, next));
             }
-            Action::Join(a, b) if self.editor.selected == Some(a) && g.can_join(a, b) => {
+            Action::Join(a, b) if self.shared.editor.selected == Some(a) && g.can_join(a, b) => {
                 if g.0[&a].tags != g.0[&b].tags {
                     let prompt = format!(
                         "Join lines?\n\nThese lines have different tags. Only the tags of the selected line (#{}) will be kept.",
@@ -105,7 +105,7 @@ impl Catlas {
                         return;
                     }
                 }
-                self.editor.edit(|g| g.join(a, b));
+                self.shared.editor.edit(|g| g.join(a, b));
             }
             _ => return,
         }
@@ -176,7 +176,9 @@ impl BlueMapMenu {
 impl Catlas {
     pub(super) fn close_bluemap_menu(&mut self, cx: &mut Context<Self>) {
         if self.bluemap_menu.take().is_some() {
-            self.bluemap.update(cx, |v, cx| v.highlight_block(None, cx));
+            self.shared
+                .bluemap
+                .update(cx, |v, cx| v.highlight_block(None, cx));
             cx.notify();
         }
     }
@@ -195,16 +197,16 @@ impl Catlas {
             .map(|t| match *t {
                 Target::Item(id) | Target::Midpoint(id, _) => id,
             });
-        if !self.view_mode.is_bluemap() || (block.is_none() && target.is_none()) {
+        if !self.shared.view_mode.is_bluemap() || (block.is_none() && target.is_none()) {
             return;
         }
         let app = cx.entity();
-        let view = self.bluemap.clone();
+        let view = self.shared.bluemap.clone();
         let menu = PopupMenu::build(window, cx, |menu, _, _| {
             let mut menu = menu
                 .min_w(px(235.))
                 .accessibility_label("BlueMap actions")
-                .action_context(self.focus.clone());
+                .action_context(self.shared.focus.clone());
             if let Some(id) = target {
                 let kind = match id {
                     Id::Node(_) => "node",
@@ -237,7 +239,8 @@ impl Catlas {
             s.close_bluemap_menu(cx)
         });
         menu.focus_handle(cx).focus(window, cx);
-        self.bluemap
+        self.shared
+            .bluemap
             .update(cx, |v, cx| v.highlight_block(block, cx));
         self.bluemap_menu = Some(BlueMapMenu {
             position,

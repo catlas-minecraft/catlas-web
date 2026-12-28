@@ -19,11 +19,14 @@ pub fn listen(cx: &mut Context<Catlas>) {
     let listener = Closure::<dyn FnMut()>::new(move || {
         let (center, zoom) = read();
         let _ = entity.update(&mut app, |this, cx| {
-            this.map
+            this.shared
+                .map
                 .update(cx, |map, cx| map.set_view(center, zoom, cx));
-            if this.view_mode.is_bluemap() {
-                let cam2d = this.map.read(cx).camera;
-                this.bluemap.update(cx, |v, cx| v.sync_from_2d(cam2d, cx));
+            if this.shared.view_mode.is_bluemap() {
+                let cam2d = this.shared.map.read(cx).camera;
+                this.shared
+                    .bluemap
+                    .update(cx, |v, cx| v.sync_from_2d(cam2d, cx));
             }
         });
     });
@@ -58,21 +61,24 @@ fn view_hash(camera: Camera) -> String {
 impl Catlas {
     // Save the initial camera even if the page closes before the first debounced URL update.
     pub(super) fn remember_view(&self, cx: &Context<Self>) {
-        remember(&self.slug, &view_hash(self.map.read(cx).camera));
+        remember(
+            &self.shared.slug,
+            &view_hash(self.shared.map.read(cx).camera),
+        );
     }
 
     pub fn sync_view_url(&mut self, cx: &mut Context<Self>) {
-        if self.slug.is_empty() {
+        if self.shared.slug.is_empty() {
             return;
         }
-        let camera = self.camera;
+        let camera = self.shared.camera;
         let delay = cx.background_executor().timer(Duration::from_millis(150));
         self.url_update = Some(cx.spawn(async move |this, cx| {
             delay.await;
             let hash = view_hash(camera);
             let _ = this.update(cx, |s, _| {
-                if !s.worlds.is_empty() && slug_ok(&s.slug) {
-                    remember(&s.slug, &hash);
+                if !s.shared.worlds.is_empty() && slug_ok(&s.shared.slug) {
+                    remember(&s.shared.slug, &hash);
                 }
             });
             let url = page_url();

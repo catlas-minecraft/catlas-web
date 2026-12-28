@@ -944,10 +944,16 @@ dependencies = [
  "catlas-api-client",
  "catlas-bluemap",
  "catlas-core",
+ "catlas-history",
+ "catlas-home",
+ "catlas-inspector",
  "catlas-map",
+ "catlas-review",
+ "catlas-settings",
+ "catlas-ui",
+ "catlas-workspace",
  "gpui",
  "gpui-kit",
- "gpui-kit-assets",
  "gpui_platform",
  "gpui_platform_web",
  "js-sys",
@@ -987,6 +993,42 @@ dependencies = [
 ]
 
 [[package]]
+name = "catlas-history"
+version = "0.1.0"
+dependencies = [
+ "catlas-api-client",
+ "catlas-core",
+ "catlas-map",
+ "catlas-ui",
+ "catlas-workspace",
+ "gpui",
+ "gpui-kit",
+ "serde_json",
+]
+
+[[package]]
+name = "catlas-home"
+version = "0.1.0"
+dependencies = [
+ "catlas-ui",
+ "catlas-workspace",
+ "gpui",
+ "gpui-kit",
+]
+
+[[package]]
+name = "catlas-inspector"
+version = "0.1.0"
+dependencies = [
+ "catlas-core",
+ "catlas-ui",
+ "catlas-workspace",
+ "gpui",
+ "gpui-kit",
+ "serde",
+]
+
+[[package]]
 name = "catlas-map"
 version = "0.1.0"
 dependencies = [
@@ -998,6 +1040,60 @@ dependencies = [
  "sha2 0.10.9",
  "wasm-bindgen",
  "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "catlas-review"
+version = "0.1.0"
+dependencies = [
+ "catlas-core",
+ "catlas-map",
+ "catlas-ui",
+ "catlas-workspace",
+ "gpui",
+ "gpui-kit",
+]
+
+[[package]]
+name = "catlas-settings"
+version = "0.1.0"
+dependencies = [
+ "catlas-bluemap",
+ "catlas-map",
+ "catlas-ui",
+ "catlas-workspace",
+ "gpui",
+ "gpui-kit",
+ "js-sys",
+ "serde",
+ "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "catlas-ui"
+version = "0.1.0"
+dependencies = [
+ "catlas-core",
+ "gpui",
+ "gpui-kit",
+ "gpui-kit-assets",
+]
+
+[[package]]
+name = "catlas-workspace"
+version = "0.1.0"
+dependencies = [
+ "catlas-api-client",
+ "catlas-bluemap",
+ "catlas-core",
+ "catlas-map",
+ "catlas-ui",
+ "gpui",
+ "gpui-kit",
  "web-sys",
 ]
 

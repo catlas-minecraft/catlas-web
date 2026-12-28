@@ -2,13 +2,13 @@ use gpui::{App, AssetSource, IntoElement, RenderOnce, SharedString, Styled, Wind
 use gpui_kit::component::IconNamed;
 use std::borrow::Cow;
 
-pub(super) struct Icons;
+pub struct Icons;
 
 // Keep the asset paths and the enum in sync without linking the full icon catalog.
 macro_rules! icons {
     ($($name:ident => $file:literal),+ $(,)?) => {
         #[derive(Clone, Copy, Debug, PartialEq, Eq, IntoElement)]
-        pub(super) enum IconName { $($name),+ }
+        pub enum IconName { $($name),+ }
 
         impl IconNamed for IconName {
             fn path(self) -> SharedString {

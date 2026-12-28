@@ -1,138 +1,21 @@
 use super::*;
+use catlas_ui::*;
 use gpui::{
-    Anchor, BoxShadow, Div, FontWeight, KeyDownEvent, MouseButton, MouseMoveEvent, SharedString,
-    Stateful, div, hsla, point, px, rgb, rgba,
+    Anchor, Div, FontWeight, KeyDownEvent, MouseButton, MouseMoveEvent, Stateful, div, px, rgb,
+    rgba,
 };
 
-use crate::icons::IconName as I;
+use catlas_ui::icons::IconName as I;
 use gpui_kit::component::{
-    Disableable as _, Theme as KitTheme, ThemeMode, WindowExt as _,
+    Disableable as _, Theme as KitTheme, WindowExt as _,
     button::{Button, ButtonVariants},
     menu::{DropdownMenu, PopupMenuItem},
 };
-pub(super) fn apply_theme(light: bool, cx: &mut App) {
-    KitTheme::change(
-        if light {
-            ThemeMode::Light
-        } else {
-            ThemeMode::Dark
-        },
-        None,
-        cx,
-    );
-    let t = if light { &LIGHT } else { &DARK };
-    KitTheme::update(cx, |kit| {
-        let primary_fg = rgb(if light { 0xffffff } else { 0x0d3027 }).into();
-        let primary_hover = rgb(if light { 0x086853 } else { 0x95f1cf }).into();
-        let primary_active = rgb(if light { 0x065644 } else { 0x50cfa5 }).into();
-        kit.colors.primary = rgb(t.accent).into();
-        kit.colors.primary_foreground = primary_fg;
-        kit.colors.primary_hover = primary_hover;
-        kit.colors.primary_active = primary_active;
-        kit.colors.button_primary = rgb(t.accent).into();
-        kit.colors.button_primary_foreground = primary_fg;
-        kit.colors.button_primary_hover = primary_hover;
-        kit.colors.button_primary_active = primary_active;
-        kit.colors.accent = rgb(t.hover).into();
-        kit.colors.accent_foreground = rgb(t.text).into();
-        kit.colors.popover = rgb(t.panel).into();
-        kit.colors.popover_foreground = rgb(t.text).into();
-        kit.colors.border = rgb(t.line).into();
-        kit.colors.input = rgb(t.line).into();
-        kit.colors.ring = rgb(t.accent).into();
-        kit.colors.background = rgb(t.panel).into();
-        kit.colors.secondary = rgb(t.control).into();
-        kit.colors.secondary_hover = rgb(t.hover).into();
-        kit.colors.secondary_foreground = rgb(t.text).into();
-        kit.colors.list_hover = rgb(t.hover).into();
-        kit.colors.muted_foreground = rgb(t.muted).into();
-        kit.colors.switch = rgb(if light { 0xc3d3da } else { 0x455464 }).into();
-        kit.colors.switch_thumb = rgb(if light { 0xffffff } else { 0x101317 }).into();
-    });
-}
-
-pub(super) struct Theme {
-    pub(super) bg: u32,
-    pub(super) panel: u32,
-    pub(super) text: u32,
-    pub(super) muted: u32,
-    pub(super) control: u32,
-    pub(super) hover: u32,
-    pub(super) line: u32,
-    pub(super) accent: u32,
-}
-pub(super) const DARK: Theme = Theme {
-    bg: 0x101317,
-    panel: 0x191e24,
-    text: 0xe7eff7,
-    muted: 0xa3b4c7,
-    control: 0x252c34,
-    hover: 0x364351,
-    line: 0x303940,
-    accent: 0x6ee5ba,
-};
-pub(super) const LIGHT: Theme = Theme {
-    bg: 0xe9eff2,
-    panel: 0xffffff,
-    text: 0x162932,
-    muted: 0x4f6670,
-    control: 0xecf2f4,
-    hover: 0xdce6eb,
-    line: 0xd5e1e5,
-    accent: 0x087761,
-};
-
-pub(super) fn row() -> Div {
-    div().flex().items_center().gap_2()
-}
-pub(super) fn col() -> Div {
-    div().flex().flex_col().gap_2()
-}
 fn header_group() -> Div {
     div().flex().items_center().gap_1()
 }
 fn header_divider(t: &'static Theme) -> Div {
     div().w(px(1.)).h(px(18.)).mx_1().bg(rgb(t.line))
-}
-pub(super) fn label(t: &'static Theme, text: impl Into<SharedString>) -> Div {
-    div().text_xs().text_color(rgb(t.muted)).child(text.into())
-}
-pub(super) fn floating_shadow(light: bool) -> Vec<BoxShadow> {
-    if light {
-        vec![
-            BoxShadow {
-                color: hsla(200. / 360., 0.25, 0.14, 0.12),
-                offset: point(px(0.), px(6.)),
-                blur_radius: px(16.),
-                spread_radius: px(-4.),
-                inset: false,
-            },
-            BoxShadow {
-                color: hsla(200. / 360., 0.25, 0.14, 0.08),
-                offset: point(px(0.), px(1.)),
-                blur_radius: px(3.),
-                spread_radius: px(0.),
-                inset: false,
-            },
-        ]
-    } else {
-        vec![
-            BoxShadow {
-                color: hsla(0., 0., 0., 0.42),
-                offset: point(px(0.), px(8.)),
-                blur_radius: px(20.),
-                spread_radius: px(-4.),
-                inset: false,
-            },
-            BoxShadow {
-                color: hsla(0., 0., 0., 0.28),
-                offset: point(px(0.), px(1.)),
-                blur_radius: px(3.),
-                spread_radius: px(0.),
-                inset: false,
-            },
-        ]
-    }
 }
 fn floating_surface(id: &'static str, t: &'static Theme, light: bool) -> Stateful<Div> {
     let surface_bg = if light { 0xfffffff2 } else { 0x191e24f0 };
@@ -148,92 +31,7 @@ fn floating_surface(id: &'static str, t: &'static Theme, light: bool) -> Statefu
         .on_mouse_down(MouseButton::Middle, |_, _, cx| cx.stop_propagation())
         .on_scroll(|_, _, cx| cx.stop_propagation())
 }
-pub(super) fn brand_mark(t: &'static Theme, light: bool, show_label: bool) -> Div {
-    let badge_bg = if light { 0x0877611a } else { 0x6ee5ba1c };
-    let badge_border = if light { 0x08776138 } else { 0x6ee5ba38 };
-    row()
-        .gap_2()
-        .child(
-            div()
-                .w(px(28.))
-                .h(px(28.))
-                .flex_none()
-                .rounded_lg()
-                .bg(rgba(badge_bg))
-                .border_1()
-                .border_color(rgba(badge_border))
-                .flex()
-                .items_center()
-                .justify_center()
-                .text_color(rgb(t.accent))
-                .child(I::Map),
-        )
-        .when(show_label, |r| {
-            r.child(
-                div()
-                    .text_base()
-                    .font_weight(FontWeight::SEMIBOLD)
-                    .text_color(rgb(t.text))
-                    .child("Catlas"),
-            )
-        })
-}
-pub(super) fn app_header(t: &'static Theme, left: Div, right: Div) -> Div {
-    row()
-        .flex_none()
-        .w_full()
-        .h(px(52.))
-        .px_3()
-        .gap_2()
-        .bg(rgb(t.panel))
-        .border_b_1()
-        .border_color(rgb(t.line))
-        .child(left.flex_1().min_w_0())
-        .child(right.flex_none())
-}
-pub(super) fn button(
-    cx: &mut Context<Catlas>,
-    t: &'static Theme,
-    title: impl Into<SharedString>,
-    active: bool,
-    run: impl Fn(&mut Catlas, &mut Context<Catlas>) + 'static,
-) -> Button {
-    let title = title.into();
-    let btn = Button::new(title.clone()).label(title).h(px(36.));
-    let btn = if active {
-        btn.primary()
-    } else {
-        btn.ghost().bg(rgb(t.control))
-    };
-    btn.on_click(cx.listener(move |s, _, _, cx| {
-        if !s.busy {
-            run(s, cx);
-            cx.notify()
-        }
-    }))
-}
-const COMPACT_WIDTH: f32 = 720.;
-const SPLITTER_WIDTH: f32 = 5.;
-
 impl Catlas {
-    pub(super) fn desktop_sidebar_space(&self, width: f32) -> f32 {
-        if width < COMPACT_WIDTH {
-            0.
-        } else {
-            self.sidebar_width(width, false) + SPLITTER_WIDTH
-        }
-    }
-
-    pub(super) fn theme(&self) -> &'static Theme {
-        if self.light { &LIGHT } else { &DARK }
-    }
-    pub(super) fn sidebar_width(&self, width: f32, compact: bool) -> f32 {
-        if compact {
-            self.sidebar.min((width - 24.).max(0.))
-        } else {
-            self.sidebar.min((width - 240.).max(208.))
-        }
-    }
     pub(super) fn header_utilities(
         &self,
         primary_signin: bool,
@@ -241,13 +39,13 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let theme_label = if self.light {
+        let theme_label = if self.shared.light {
             "Switch to dark theme"
         } else {
             "Switch to light theme"
         };
         let mut controls = header_group();
-        if self.offline {
+        if self.shared.offline {
             controls = controls.child(
                 row()
                     .h(px(26.))
@@ -268,15 +66,15 @@ impl Catlas {
         if !hide_theme {
             controls = controls.child(
                 Button::new("theme-toggle")
-                    .icon(if self.light { I::Moon } else { I::Sun })
+                    .icon(if self.shared.light { I::Moon } else { I::Sun })
                     .w(px(32.))
                     .h(px(32.))
                     .ghost()
                     .tooltip(theme_label)
                     .accessibility_label(theme_label)
                     .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
-                            s.set_theme(!s.light, cx);
+                        if !s.shared.busy {
+                            s.set_theme(!s.shared.light, cx);
                         }
                     })),
             );
@@ -290,7 +88,7 @@ impl Catlas {
                 .accessibility_label("Settings")
                 .tooltip("Settings")
                 .on_click(cx.listener(|s, _, w, cx| {
-                    if !s.busy {
+                    if !s.shared.busy {
                         s.toggle_settings(w, cx);
                     }
                 }));
@@ -301,12 +99,12 @@ impl Catlas {
             }
         };
         controls = controls.child(settings_btn);
-        if self.standalone || self.offline {
+        if self.shared.standalone || self.shared.offline {
             return controls;
         }
-        if let Some(user) = &self.user {
+        if let Some(user) = &self.shared.user {
             let name = user.username.clone();
-            let busy = self.busy;
+            let busy = self.shared.busy;
             let entity = cx.entity().downgrade();
             controls = controls.child(
                 Button::new("account-menu")
@@ -346,7 +144,7 @@ impl Catlas {
                                     .disabled(busy)
                                     .on_click(move |_, _, cx| {
                                         let _ = entity.update(cx, |s, cx| {
-                                            if !s.busy {
+                                            if !s.shared.busy {
                                                 s.session(None, cx);
                                                 cx.notify();
                                             }
@@ -356,13 +154,13 @@ impl Catlas {
                     }),
             );
         } else {
-            if self.oidc {
+            if self.shared.oidc {
                 let signin = Button::new("sign-in")
                     .label("Sign in")
                     .h(px(32.))
                     .px_3()
                     .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
+                        if !s.shared.busy {
                             s.login();
                             cx.notify();
                         }
@@ -387,7 +185,7 @@ impl Catlas {
                         .border_1()
                         .border_color(rgb(t.line))
                         .on_click(cx.listener(|s, _, _, cx| {
-                            if !s.busy {
+                            if !s.shared.busy {
                                 s.ask("Development user ID", "", |s, id, cx| {
                                     s.session(Some(id), cx)
                                 });
@@ -400,37 +198,37 @@ impl Catlas {
         controls
     }
     pub(super) fn command(&mut self, key: &str, cx: &mut Context<Self>) {
-        if self.view_mode.is_bluemap() {
-            if key == "escape" && self.editor.selected.is_some() {
-                self.editor.selected = None;
+        if self.shared.view_mode.is_bluemap() {
+            if key == "escape" && self.shared.editor.selected.is_some() {
+                self.shared.editor.selected = None;
                 self.sync_bluemap_overlay(cx);
                 cx.notify();
             }
             return;
         }
-        if self.panel == Panel::History {
+        if self.shared.panel == Panel::History {
             if key == "escape" {
                 self.history_back(cx);
             }
             return;
         }
-        if self.busy || self.user.is_none() {
+        if self.shared.busy || self.shared.user.is_none() {
             return;
         }
         self.flush_inspector_drafts(cx);
         match key {
-            "1" => self.editor.set_mode(Some(Kind::Node)),
-            "2" => self.editor.set_mode(Some(Kind::Line)),
-            "3" => self.editor.set_mode(Some(Kind::Area)),
-            "escape" => self.editor.set_mode(None),
-            "enter" => self.editor.finish(),
+            "1" => self.shared.editor.set_mode(Some(Kind::Node)),
+            "2" => self.shared.editor.set_mode(Some(Kind::Line)),
+            "3" => self.shared.editor.set_mode(Some(Kind::Area)),
+            "escape" => self.shared.editor.set_mode(None),
+            "enter" => self.shared.editor.finish(),
             "delete" | "backspace" => {
-                if let Some(id) = self.editor.selected {
-                    self.editor.edit(|g| g.delete(id))
+                if let Some(id) = self.shared.editor.selected {
+                    self.shared.editor.edit(|g| g.delete(id))
                 }
             }
-            "undo" => self.editor.undo(),
-            "redo" => self.editor.redo(),
+            "undo" => self.shared.editor.undo(),
+            "redo" => self.shared.editor.redo(),
             _ => return,
         }
         self.changed(cx)
@@ -442,11 +240,11 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let can_undo = !self.busy && self.editor.can_undo();
-        let can_redo = !self.busy && self.editor.can_redo();
+        let can_undo = !self.shared.busy && self.shared.editor.can_undo();
+        let can_redo = !self.shared.busy && self.shared.editor.can_redo();
         let btn_size = if tight { 34. } else { 36. };
 
-        let mut dock = floating_surface("editor-dock", t, self.light)
+        let mut dock = floating_surface("editor-dock", t, self.shared.light)
             .p_1()
             .rounded_xl()
             .flex()
@@ -467,7 +265,7 @@ impl Catlas {
                 .h(px(btn_size))
                 .rounded_lg()
                 .on_click(cx.listener(move |s, _, _, cx| s.command(key, cx)));
-            dock = dock.child(if self.editor.mode == kind {
+            dock = dock.child(if self.shared.editor.mode == kind {
                 btn.primary()
             } else {
                 btn.ghost()
@@ -502,10 +300,11 @@ impl Catlas {
             );
 
         let mut stack = col().items_center().gap_2();
-        if show_draw_actions && let Some(kind @ (Kind::Line | Kind::Area)) = self.editor.mode {
+        if show_draw_actions && let Some(kind @ (Kind::Line | Kind::Area)) = self.shared.editor.mode
+        {
             let min_vertices = if kind == Kind::Line { 2 } else { 3 };
-            let can_finish = self.editor.draft.len() >= min_vertices;
-            let bar = floating_surface("floating-draw-actions", t, self.light)
+            let can_finish = self.shared.editor.draft.len() >= min_vertices;
+            let bar = floating_surface("floating-draw-actions", t, self.shared.light)
                 .p_1()
                 .rounded_xl()
                 .flex()
@@ -519,7 +318,7 @@ impl Catlas {
                         .px_2p5()
                         .rounded_lg()
                         .primary()
-                        .disabled(!can_finish || self.busy)
+                        .disabled(!can_finish || self.shared.busy)
                         .on_click(cx.listener(|s, _, _, cx| s.command("enter", cx))),
                 )
                 .child(
@@ -530,7 +329,7 @@ impl Catlas {
                         .px_2p5()
                         .rounded_lg()
                         .ghost()
-                        .disabled(self.busy)
+                        .disabled(self.shared.busy)
                         .on_click(cx.listener(|s, _, _, cx| s.command("escape", cx))),
                 );
             stack = stack.child(bar);
@@ -540,7 +339,7 @@ impl Catlas {
 
     fn floating_view_switcher(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme();
-        let mut switcher = floating_surface("view-mode-switcher", t, self.light)
+        let mut switcher = floating_surface("view-mode-switcher", t, self.shared.light)
             .p_1()
             .rounded_xl()
             .flex()
@@ -569,7 +368,7 @@ impl Catlas {
                 "BlueMap 3D Flat (top-down, read-only)",
             ),
         ] {
-            let active = self.view_mode == mode;
+            let active = self.shared.view_mode == mode;
             let button = Button::new(id)
                 .icon(icon)
                 .label(label)
@@ -580,7 +379,7 @@ impl Catlas {
                 .tooltip(description)
                 .accessibility_label(description)
                 .on_click(cx.listener(move |s, _, _, cx| {
-                    if !s.busy {
+                    if !s.shared.busy {
                         s.set_view_mode(mode, cx);
                     }
                 }));
@@ -605,32 +404,33 @@ impl Catlas {
                 .rounded_lg()
                 .ghost()
                 .on_click(cx.listener(move |s, _, _, cx| {
-                    if s.busy {
+                    if s.shared.busy {
                         return;
                     }
-                    if s.view_mode.is_bluemap() {
+                    if s.shared.view_mode.is_bluemap() {
                         if delta == 0. {
-                            s.status.clear();
-                            s.bluemap.update(cx, |v, cx| v.reload(cx));
+                            s.shared.status.clear();
+                            s.shared.bluemap.update(cx, |v, cx| v.reload(cx));
                             s.viewport(cx);
                         } else {
                             let factor = if delta > 0. { 0.72 } else { 1.38 };
-                            s.bluemap.update(cx, |v, cx| v.zoom_by(factor, cx));
+                            s.shared.bluemap.update(cx, |v, cx| v.zoom_by(factor, cx));
                         }
                     } else if delta == 0. {
-                        s.status.clear();
-                        if s.offline || s.standalone {
+                        s.shared.status.clear();
+                        if s.shared.offline || s.shared.standalone {
                             return s.refresh(cx);
                         }
                         s.fetch_layer(true, cx);
                         s.viewport(cx)
                     } else {
-                        s.map
+                        s.shared
+                            .map
                             .update(cx, |map, cx| map.zoom_at(map.camera.size * 0.5, delta, cx))
                     }
                 }))
         };
-        let mut box_div = floating_surface("map-controls", t, self.light)
+        let mut box_div = floating_surface("map-controls", t, self.shared.light)
             .p_1()
             .rounded_xl()
             .flex()
@@ -640,7 +440,7 @@ impl Catlas {
             .child(make_btn("Zoom in", 1., I::Plus, cx))
             .child(make_btn("Zoom out", -1., I::Minus, cx))
             .child(div().w(px(22.)).h(px(1.)).bg(rgb(t.line)));
-        if self.view_mode == ViewMode::BlueMap(BlueMapProjection::Perspective) {
+        if self.shared.view_mode == ViewMode::BlueMap(BlueMapProjection::Perspective) {
             box_div = box_div.child(
                 Button::new("reset-north")
                     .icon(I::Compass)
@@ -651,8 +451,8 @@ impl Catlas {
                     .rounded_lg()
                     .ghost()
                     .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
-                            s.bluemap.update(cx, |v, cx| v.reset_orientation(cx));
+                        if !s.shared.busy {
+                            s.shared.bluemap.update(cx, |v, cx| v.reset_orientation(cx));
                         }
                     })),
             );
@@ -662,12 +462,12 @@ impl Catlas {
 
     fn floating_telemetry(&self, cx: &Context<Self>) -> Stateful<Div> {
         let t = self.theme();
-        let metric = if self.view_mode.is_bluemap() {
-            format!("Dist {:.0}", self.bluemap.read(cx).camera().distance)
+        let metric = if self.shared.view_mode.is_bluemap() {
+            format!("Dist {:.0}", self.shared.bluemap.read(cx).camera().distance)
         } else {
-            format!("Zoom {:.2}", self.camera.zoom)
+            format!("Zoom {:.2}", self.shared.camera.zoom)
         };
-        floating_surface("map-telemetry", t, self.light)
+        floating_surface("map-telemetry", t, self.shared.light)
             .h(px(30.))
             .px_2p5()
             .rounded_lg()
@@ -690,10 +490,14 @@ impl Catlas {
         } else {
             (
                 I::TriangleAlert,
-                if self.light { 0x8a4f06 } else { 0xffcc70 },
+                if self.shared.light {
+                    0x8a4f06
+                } else {
+                    0xffcc70
+                },
             )
         };
-        floating_surface("workspace-status", t, self.light)
+        floating_surface("workspace-status", t, self.shared.light)
             .max_w(px(460.))
             .pl_3()
             .pr_1p5()
@@ -722,7 +526,7 @@ impl Catlas {
                     .tooltip("Dismiss")
                     .accessibility_label("Dismiss message")
                     .on_click(cx.listener(|s, _, _, cx| {
-                        s.status.clear();
+                        s.shared.status.clear();
                         s.bluemap_status = None;
                         cx.notify();
                     })),
@@ -730,7 +534,7 @@ impl Catlas {
     }
 
     pub(super) fn tag(&mut self, id: Id, k: String, v: String, cx: &mut Context<Self>) {
-        self.editor.edit(|g| {
+        self.shared.editor.edit(|g| {
             let tags = &mut g.0.get_mut(&id).unwrap().tags;
             if v.is_empty() {
                 tags.remove(&k);
@@ -747,12 +551,14 @@ impl Catlas {
         let show_review_label = width >= 600.;
         let show_history_label = width >= 900.;
         let show_header_draft = width >= 860.;
-        let editing = self.user.is_some();
-        let in_3d = self.view_mode.is_bluemap();
+        let editing = self.shared.user.is_some();
+        let in_3d = self.shared.view_mode.is_bluemap();
         let has_bluemap = self.resolved_bluemap().is_some();
-        let browsing = self.panel == Panel::History;
+        let browsing = self.shared.panel == Panel::History;
         let visible = browsing
-            || (in_3d && self.editor.selected.is_some() && self.show_sidebar.unwrap_or(true))
+            || (in_3d
+                && self.shared.editor.selected.is_some()
+                && self.show_sidebar.unwrap_or(true))
             || (editing && self.show_sidebar.unwrap_or(!compact));
         let sidebar_w = self.sidebar_width(width, compact);
         let map_width = if visible {
@@ -762,21 +568,22 @@ impl Catlas {
         };
         let compact_map = map_width < 640.;
         let tight_map = map_width < 430.;
-        let dirty = self.editor.dirty();
+        let dirty = self.shared.editor.dirty();
         let change_count = if dirty {
-            self.editor.changes().len()
+            self.shared.editor.changes().len()
         } else {
             0
         };
         let world_title = self
+            .shared
             .worlds
             .first()
             .map(|w| w.name.as_str())
             .filter(|s| !s.is_empty())
-            .unwrap_or(&self.slug)
+            .unwrap_or(&self.shared.slug)
             .to_owned();
-        let history_active = visible && self.panel == Panel::History;
-        let review_active = visible && self.panel == Panel::Review;
+        let history_active = visible && self.shared.panel == Panel::History;
+        let review_active = visible && self.shared.panel == Panel::Review;
 
         let brand = header_group()
             .child(
@@ -786,9 +593,9 @@ impl Catlas {
                     .px_1p5()
                     .tooltip("Back to worlds")
                     .accessibility_label("Back to worlds")
-                    .child(brand_mark(t, self.light, !narrow_header))
+                    .child(brand_mark(t, self.shared.light, !narrow_header))
                     .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
+                        if !s.shared.busy {
                             s.back_to_worlds(cx)
                         }
                     })),
@@ -819,7 +626,7 @@ impl Catlas {
                 .tooltip("History")
                 .accessibility_label("History")
                 .on_click(cx.listener(move |s, _, _, cx| {
-                    if s.busy {
+                    if s.shared.busy {
                         return;
                     }
                     s.flush_inspector_drafts(cx);
@@ -853,19 +660,19 @@ impl Catlas {
                 .tooltip("Review changes")
                 .accessibility_label("Review changes")
                 .on_click(cx.listener(move |s, _, w, cx| {
-                    if s.busy {
+                    if s.shared.busy {
                         return;
                     }
                     s.flush_inspector_drafts(cx);
                     if review_active {
-                        s.panel = Panel::Inspect;
-                        s.focus.focus(w, cx);
+                        s.shared.panel = Panel::Inspect;
+                        s.shared.focus.focus(w, cx);
                     } else {
                         s.show_sidebar = Some(true);
                         if history_active {
                             s.leave_history(cx);
                         }
-                        s.panel = Panel::Review;
+                        s.shared.panel = Panel::Review;
                     }
                     cx.notify();
                 }));
@@ -888,8 +695,16 @@ impl Catlas {
                         .rounded_full()
                         .text_xs()
                         .font_weight(FontWeight::SEMIBOLD)
-                        .bg(rgb(if self.light { 0x065644 } else { 0x0d3027 }))
-                        .text_color(rgb(if self.light { 0xffffff } else { 0x6ee5ba }))
+                        .bg(rgb(if self.shared.light {
+                            0x065644
+                        } else {
+                            0x0d3027
+                        }))
+                        .text_color(rgb(if self.shared.light {
+                            0xffffff
+                        } else {
+                            0x6ee5ba
+                        }))
                         .child(change_count.to_string()),
                 );
             } else if review_active {
@@ -949,7 +764,9 @@ impl Catlas {
             .when_some(header_draft, |d, status| {
                 d.child(div().mr_1().child(status))
             })
-            .when(!self.standalone && !self.offline, |d| d.child(history_btn))
+            .when(!self.shared.standalone && !self.shared.offline, |d| {
+                d.child(history_btn)
+            })
             .when(editing, |d| {
                 d.child(review_btn)
                     .child(sidebar_btn)
@@ -977,8 +794,8 @@ impl Catlas {
             map_controls.absolute().bottom_4().right_4()
         };
 
-        let banner_message: Option<String> = if !self.status.is_empty() {
-            Some(self.status.clone())
+        let banner_message: Option<String> = if !self.shared.status.is_empty() {
+            Some(self.shared.status.clone())
         } else if in_3d {
             self.bluemap_status.clone()
         } else {
@@ -995,11 +812,11 @@ impl Catlas {
             .h_full()
             .on_mouse_down(
                 MouseButton::Left,
-                cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
+                cx.listener(|s, _, w, cx| s.shared.focus.focus(w, cx)),
             )
             .on_mouse_down(
                 MouseButton::Right,
-                cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
+                cx.listener(|s, _, w, cx| s.shared.focus.focus(w, cx)),
             );
         let map_stage = div()
             .flex_1()
@@ -1008,7 +825,7 @@ impl Catlas {
             .relative()
             .child(if in_3d {
                 surface_wrapper
-                    .child(self.bluemap.clone())
+                    .child(self.shared.bluemap.clone())
                     .children(self.bluemap_menu.as_ref().map(|m| m.render()))
                     .into_any_element()
             } else {
@@ -1033,7 +850,7 @@ impl Catlas {
                         })
                         .when_some(floating_draft_alert, |stack, alert| {
                             stack.child(
-                                floating_surface("floating-draft-alert", t, self.light)
+                                floating_surface("floating-draft-alert", t, self.shared.light)
                                     .p_1()
                                     .rounded_full()
                                     .child(alert),
@@ -1065,7 +882,7 @@ impl Catlas {
             .when(compact && browsing, |d| d.flex_col())
             .child(map_stage)
             .when(visible, |d| {
-                let sidebar = match self.panel {
+                let sidebar = match self.shared.panel {
                     Panel::Review => self.render_review_sidebar(width, compact, cx),
                     Panel::History => self.render_history_sidebar(sidebar_w, cx),
                     Panel::Inspect => col()
@@ -1112,7 +929,7 @@ impl Catlas {
                             .bottom_0()
                             .border_l_1()
                             .border_color(rgb(t.line))
-                            .shadow(floating_shadow(self.light))
+                            .shadow(floating_shadow(self.shared.light))
                             .occlude(),
                     )
                 } else {
@@ -1135,12 +952,12 @@ impl Catlas {
 impl Render for Catlas {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let t = self.theme();
-        if self.username_setup_pending && self.name_dialog.is_none() && !self.busy {
+        if self.username_setup_pending && self.name_dialog.is_none() && !self.shared.busy {
             self.open_name_dialog(window, cx);
         }
         let body = if let Some(input) = &self.input {
             let range = input.selection.clone();
-            let focus = self.focus.clone();
+            let focus = self.shared.focus.clone();
             let entity = cx.entity();
             let text = div()
                 .relative()
@@ -1196,9 +1013,9 @@ impl Render for Catlas {
                                 .child(button(cx, t, "Confirm", true, |s, cx| s.submit(cx))),
                         ),
                 )
-        } else if let Some(form) = &self.world_form {
+        } else if let Some(form) = &self.home.form {
             self.render_world_form(form, window.viewport_size().width.into(), cx)
-        } else if self.slug.is_empty() {
+        } else if self.shared.slug.is_empty() {
             self.render_home(window.viewport_size().width.into(), cx)
         } else {
             if !self.drafts.picker {
@@ -1213,13 +1030,13 @@ impl Render for Catlas {
             }
             self.workspace(window.viewport_size().width.into(), cx)
         };
-        let in_3d_stage = !self.slug.is_empty()
-            && self.view_mode.is_bluemap()
+        let in_3d_stage = !self.shared.slug.is_empty()
+            && self.shared.view_mode.is_bluemap()
             && self.input.is_none()
-            && self.world_form.is_none()
+            && self.home.form.is_none()
             && !self.drafts.picker;
-        if self.window_transparent != in_3d_stage {
-            self.window_transparent = in_3d_stage;
+        if self.shared.window_transparent != in_3d_stage {
+            self.shared.window_transparent = in_3d_stage;
             window.set_background_appearance(if in_3d_stage {
                 WindowBackgroundAppearance::Transparent
             } else {
@@ -1234,8 +1051,9 @@ impl Render for Catlas {
                 kit.colors.background = bg;
             });
         }
-        if self.bluemap.read(cx).is_visible() != in_3d_stage {
-            self.bluemap
+        if self.shared.bluemap.read(cx).is_visible() != in_3d_stage {
+            self.shared
+                .bluemap
                 .update(cx, |v, cx| v.set_visible(in_3d_stage, cx));
         }
 
@@ -1245,7 +1063,7 @@ impl Render for Catlas {
             .text_sm()
             .text_color(rgb(t.text))
             .when(!in_3d_stage, |d| d.bg(rgb(t.bg)))
-            .track_focus(&self.focus)
+            .track_focus(&self.shared.focus)
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 if s.name_dialog.is_some() {
                     if e.keystroke.key == "escape" {
@@ -1254,7 +1072,9 @@ impl Render for Catlas {
                     return;
                 }
                 if s.drafts.picker {
-                    if e.keystroke.key == "escape" && s.drafts.confirm_discard.is_some() && !s.busy
+                    if e.keystroke.key == "escape"
+                        && s.drafts.confirm_discard.is_some()
+                        && !s.shared.busy
                     {
                         s.drafts.confirm_discard = None;
                         cx.notify();
@@ -1273,20 +1093,20 @@ impl Render for Catlas {
                 }
                 if w.has_focused_input(cx) {
                     if e.keystroke.key == "escape" {
-                        s.focus.focus(w, cx);
+                        s.shared.focus.focus(w, cx);
                         cx.notify();
                     }
                     return;
                 }
-                if s.world_form.is_some() {
-                    if e.keystroke.key == "escape" && !s.busy {
-                        s.world_form = None;
-                        s.status.clear();
+                if s.home.form.is_some() {
+                    if e.keystroke.key == "escape" && !s.shared.busy {
+                        s.home.form = None;
+                        s.shared.status.clear();
                         cx.notify();
                     }
                     return;
                 }
-                if s.slug.is_empty() {
+                if s.shared.slug.is_empty() {
                     return;
                 }
                 let key = &e.keystroke.key;
@@ -1303,7 +1123,8 @@ impl Render for Catlas {
             }))
             .on_mouse_move(cx.listener(|s, e: &MouseMoveEvent, w, cx| {
                 if s.resizing {
-                    s.sidebar = f32::from(w.viewport_size().width - e.position.x).clamp(208., 560.);
+                    s.shared.sidebar =
+                        f32::from(w.viewport_size().width - e.position.x).clamp(208., 560.);
                     cx.notify()
                 }
             }))
@@ -1336,7 +1157,7 @@ impl Render for Catlas {
                                 .bg(rgb(t.panel))
                                 .border_1()
                                 .border_color(rgb(t.line))
-                                .shadow(floating_shadow(self.light))
+                                .shadow(floating_shadow(self.shared.light))
                                 .text_xs()
                                 .font_weight(FontWeight::MEDIUM)
                                 .child(*text),
@@ -1354,26 +1175,5 @@ impl Render for Coordinates {
             None => format!("X {:.1}    Z {:.1}", self.pos.x, self.pos.y),
         };
         div().text_xs().child(text)
-    }
-}
-
-impl Catlas {
-    pub(super) fn licenses_button(&self) -> Button {
-        let url = if self.standalone {
-            "./licenses.html"
-        } else {
-            "/licenses.html"
-        };
-        Button::new("licenses")
-            .link()
-            .h(px(36.))
-            .px_3()
-            .icon(I::ExternalLink)
-            .label("Licenses")
-            .accessibility_label("Licenses (opens in a new tab)")
-            .tooltip("Open third-party licenses in a new tab")
-            .on_click(move |_, _, _| {
-                let _ = browser().open_with_url_and_target_and_features(url, "_blank", "noopener");
-            })
     }
 }

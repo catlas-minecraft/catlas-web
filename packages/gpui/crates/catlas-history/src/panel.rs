@@ -1,16 +1,11 @@
-use super::{
-    Catlas, Panel,
-    inspector::{feature_icon, icon_badge, kind_icon, kind_name},
-    ui::{Theme, col, label, row},
-};
-use crate::{
-    api::client,
-    history_graph::{Change, Snapshot, changes},
-    icons::IconName as I,
-};
+use crate::history_graph::{Change, Snapshot, changes};
 use catlas_api_client::{HistoryEntity, HistoryEntry, Point as ApiPoint, RelationMember};
 use catlas_core::{Kind, match_feature, parse_hex_color};
 use catlas_map::{CircleMarker, LayerGroup, Point, Polyline};
+use catlas_ui::{
+    Theme, col, feature_icon, icon_badge, icons::IconName as I, kind_icon, kind_name, label, row,
+};
+use catlas_workspace::{Panel, WorkspaceHost};
 use gpui::{
     Context, Div, FontWeight, InteractiveElement, MouseButton, ParentElement, SharedString,
     StatefulInteractiveElement, Styled, div, px, rgb, rgba,
@@ -547,13 +542,13 @@ fn coord_cell(t: &'static Theme, axis: &'static str, value: f64) -> Div {
 }
 
 #[derive(Default)]
-pub(super) struct History {
+pub struct History {
     generation: u64,
-    pub(super) entries: Vec<HistoryEntry>,
+    pub entries: Vec<HistoryEntry>,
     more: bool,
     loading: bool,
     error: Option<String>,
-    pub(super) detail: Option<i64>,
+    pub detail: Option<i64>,
     items: Vec<Change>,
     selected: Option<usize>,
     side: Option<bool>,
@@ -593,118 +588,39 @@ fn point(p: &ApiPoint) -> Point {
     Point::new(p.x, p.z)
 }
 
-impl Catlas {
-    pub fn changesets(&mut self, cx: &mut Context<Self>) {
-        self.cursor = None;
-        self.panel = Panel::History;
-        self.history.reset();
+pub trait HistoryHost: WorkspaceHost {
+    fn history(&self) -> &History;
+    fn history_mut(&mut self) -> &mut History;
+    fn viewport(&mut self, cx: &mut Context<Self>);
+    fn client() -> catlas_api_client::CatlasApiClient;
+    fn changesets(&mut self, cx: &mut Context<Self>) {
+        self.shared_mut().cursor = None;
+        self.shared_mut().panel = Panel::History;
+        self.history_mut().reset();
         self.layers(cx);
         self.more_history(cx);
     }
 
-    fn more_history(&mut self, cx: &mut Context<Self>) {
-        let slug = self.slug.clone();
-        let before = self.history.entries.last().map(|h| h.id);
-        let generation = self.history.start();
-        cx.spawn(async move |this, cx| {
-            let data = client().history(&slug, before).await;
-            let _ = this.update(cx, |s, cx| {
-                let h = &mut s.history;
-                if h.generation != generation || s.panel != Panel::History {
-                    return;
-                }
-                h.loading = false;
-                match data {
-                    Ok(list) => {
-                        h.more = list.len() == 50;
-                        h.entries.extend(list);
-                    }
-                    Err(e) => h.error = Some(e.to_string()),
-                }
-                cx.notify();
-            });
-        })
-        .detach()
-    }
-
-    fn open_history(&mut self, id: i64, cx: &mut Context<Self>) {
-        let slug = self.slug.clone();
-        self.history.detail = Some(id);
-        self.history.items.clear();
-        self.history.selected = None;
-        self.history.side = None;
-        self.history.filter = HistoryFilter::All;
-        self.history.coords_open = false;
-        let generation = self.history.start();
-        self.layers(cx);
-        cx.spawn(async move |this, cx| {
-            let data = client().changeset_diff(&slug, id).await;
-            let _ = this.update(cx, |s, cx| {
-                if s.history.generation != generation || s.panel != Panel::History {
-                    return;
-                }
-                s.history.loading = false;
-                match data {
-                    Ok(rows) => {
-                        s.history.items = changes(&rows);
-                        s.select_history(None, cx);
-                    }
-                    Err(e) => s.history.error = Some(e.to_string()),
-                }
-                cx.notify();
-            });
-        })
-        .detach()
-    }
-
-    pub fn select_history(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
-        self.history.selected = index;
-        self.history.side = None;
-        self.history.coords_open = false;
+    fn select_history(&mut self, index: Option<usize>, cx: &mut Context<Self>) {
+        self.history_mut().selected = index;
+        self.history_mut().side = None;
+        self.history_mut().coords_open = false;
         self.fit_history(cx);
         self.layers(cx);
         cx.notify();
     }
 
-    fn fit_history(&self, cx: &mut Context<Self>) {
-        let mut points = self
-            .history
-            .visible()
-            .flat_map(|(_, c)| [&c.before, &c.after])
-            .flatten()
-            .flat_map(|s| s.paths.iter().flatten())
-            .map(point);
-        if let Some(first) = points.next() {
-            let (min, max) = points.fold((first, first), |(lo, hi), p| {
-                (
-                    Point::new(lo.x.min(p.x), lo.y.min(p.y)),
-                    Point::new(hi.x.max(p.x), hi.y.max(p.y)),
-                )
-            });
-            // Fit explicit history selections in the visible area of the full-width map.
-            let mut camera = self.camera;
-            let covered = self.desktop_sidebar_space(camera.size.x as f32) as f64;
-            let scale = (((camera.size.x - covered) * 0.78) / (max.x - min.x).max(1.))
-                .min((camera.size.y * 0.78) / (max.y - min.y).max(1.));
-            camera.zoom = (camera.projection.reference_zoom + scale.log2()).clamp(0., 22.);
-            camera.center = (min + max) * 0.5;
-            camera.pan(Point::new(-covered * 0.5, 0.));
-            self.map
-                .update(cx, |m, cx| m.set_view(camera.center, camera.zoom, cx));
-        }
-    }
-
-    pub fn history_back(&mut self, cx: &mut Context<Self>) {
-        if self.history.selected.is_some() {
+    fn history_back(&mut self, cx: &mut Context<Self>) {
+        if self.history().selected.is_some() {
             self.select_history(None, cx);
-        } else if self.history.detail.take().is_some() {
-            self.history.generation += 1;
-            self.history.loading = false;
-            self.history.error = None;
-            self.history.items.clear();
-            self.history.side = None;
-            self.history.filter = HistoryFilter::All;
-            self.history.coords_open = false;
+        } else if self.history_mut().detail.take().is_some() {
+            self.history_mut().generation += 1;
+            self.history_mut().loading = false;
+            self.history_mut().error = None;
+            self.history_mut().items.clear();
+            self.history_mut().side = None;
+            self.history_mut().filter = HistoryFilter::All;
+            self.history_mut().coords_open = false;
             self.layers(cx);
             self.viewport(cx);
         } else {
@@ -713,21 +629,21 @@ impl Catlas {
         cx.notify();
     }
 
-    pub fn leave_history(&mut self, cx: &mut Context<Self>) {
-        self.panel = Panel::Inspect;
-        self.history.reset();
+    fn leave_history(&mut self, cx: &mut Context<Self>) {
+        self.shared_mut().panel = Panel::Inspect;
+        self.history_mut().reset();
         self.layers(cx);
         self.viewport(cx);
         cx.notify();
     }
 
-    pub fn history_layers(&self, cx: &mut Context<Self>) {
+    fn history_layers(&self, cx: &mut Context<Self>) {
         let mut group = LayerGroup::default();
         for after in [false, true] {
-            if self.history.side.is_some_and(|s| s != after) {
+            if self.history().side.is_some_and(|s| s != after) {
                 continue;
             }
-            for (i, c) in self.history.visible() {
+            for (i, c) in self.history().visible() {
                 let Some(s) = (if after { &c.after } else { &c.before }) else {
                     continue;
                 };
@@ -752,17 +668,17 @@ impl Catlas {
         }
         // Points remain clickable above their parent outlines.
         group.0.sort_by_key(|g| g.points().len() == 1);
-        self.map.update(cx, |m, cx| {
+        self.shared().map.update(cx, |m, cx| {
             m.cancel_press();
             m.overlay = LayerGroup::default();
             m.set_layers(group, cx)
         });
     }
 
-    pub(super) fn render_history_sidebar(&self, sidebar_w: f32, cx: &mut Context<Self>) -> Div {
+    fn render_history_sidebar(&self, sidebar_w: f32, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let h = &self.history;
-        let locale = &self.locale;
+        let h = self.history();
+        let locale = &self.shared().locale;
 
         let (title, subtitle, back_label, show_close) = if let Some(id) = h.detail {
             if let Some(change) = h.selected.and_then(|idx| h.items.get(idx)) {
@@ -833,7 +749,7 @@ impl Catlas {
                     .accessibility_label(back_label)
                     .on_click(cx.listener(|s, _, w, cx| {
                         s.history_back(cx);
-                        s.focus.focus(w, cx);
+                        s.shared().focus.focus(w, cx);
                         cx.notify();
                     })),
             )
@@ -863,7 +779,7 @@ impl Catlas {
                     .accessibility_label("Close history")
                     .on_click(cx.listener(|s, _, w, cx| {
                         s.leave_history(cx);
-                        s.focus.focus(w, cx);
+                        s.shared().focus.focus(w, cx);
                         cx.notify();
                     })),
             );
@@ -874,11 +790,11 @@ impl Catlas {
                     .ghost()
                     .w(px(30.))
                     .h(px(30.))
-                    .disabled(self.busy)
+                    .disabled(self.shared().busy)
                     .tooltip("Refresh history")
                     .accessibility_label("Refresh history")
                     .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
+                        if !s.shared().busy {
                             s.changesets(cx);
                         }
                     })),
@@ -901,9 +817,96 @@ impl Catlas {
                     .child(body),
             )
     }
+}
+
+impl<T: HistoryHost> PanelExt for T {}
+trait PanelExt: HistoryHost {
+    fn more_history(&mut self, cx: &mut Context<Self>) {
+        let slug = self.shared().slug.clone();
+        let before = self.history().entries.last().map(|h| h.id);
+        let generation = self.history_mut().start();
+        cx.spawn(async move |this, cx| {
+            let data = Self::client().history(&slug, before).await;
+            let _ = this.update(cx, |s, cx| {
+                if s.history().generation != generation || s.shared().panel != Panel::History {
+                    return;
+                }
+                let h = s.history_mut();
+                h.loading = false;
+                match data {
+                    Ok(list) => {
+                        h.more = list.len() == 50;
+                        h.entries.extend(list);
+                    }
+                    Err(e) => h.error = Some(e.to_string()),
+                }
+                cx.notify();
+            });
+        })
+        .detach()
+    }
+
+    fn open_history(&mut self, id: i64, cx: &mut Context<Self>) {
+        let slug = self.shared().slug.clone();
+        self.history_mut().detail = Some(id);
+        self.history_mut().items.clear();
+        self.history_mut().selected = None;
+        self.history_mut().side = None;
+        self.history_mut().filter = HistoryFilter::All;
+        self.history_mut().coords_open = false;
+        let generation = self.history_mut().start();
+        self.layers(cx);
+        cx.spawn(async move |this, cx| {
+            let data = Self::client().changeset_diff(&slug, id).await;
+            let _ = this.update(cx, |s, cx| {
+                if s.history().generation != generation || s.shared().panel != Panel::History {
+                    return;
+                }
+                s.history_mut().loading = false;
+                match data {
+                    Ok(rows) => {
+                        s.history_mut().items = changes(&rows);
+                        s.select_history(None, cx);
+                    }
+                    Err(e) => s.history_mut().error = Some(e.to_string()),
+                }
+                cx.notify();
+            });
+        })
+        .detach()
+    }
+
+    fn fit_history(&self, cx: &mut Context<Self>) {
+        let mut points = self
+            .history()
+            .visible()
+            .flat_map(|(_, c)| [&c.before, &c.after])
+            .flatten()
+            .flat_map(|s| s.paths.iter().flatten())
+            .map(point);
+        if let Some(first) = points.next() {
+            let (min, max) = points.fold((first, first), |(lo, hi), p| {
+                (
+                    Point::new(lo.x.min(p.x), lo.y.min(p.y)),
+                    Point::new(hi.x.max(p.x), hi.y.max(p.y)),
+                )
+            });
+            // Fit explicit history selections in the visible area of the full-width map.
+            let mut camera = self.shared().camera;
+            let covered = self.desktop_sidebar_space(camera.size.x as f32) as f64;
+            let scale = (((camera.size.x - covered) * 0.78) / (max.x - min.x).max(1.))
+                .min((camera.size.y * 0.78) / (max.y - min.y).max(1.));
+            camera.zoom = (camera.projection.reference_zoom + scale.log2()).clamp(0., 22.);
+            camera.center = (min + max) * 0.5;
+            camera.pan(Point::new(-covered * 0.5, 0.));
+            self.shared()
+                .map
+                .update(cx, |m, cx| m.set_view(camera.center, camera.zoom, cx));
+        }
+    }
 
     fn render_history_body(&self, cx: &mut Context<Self>) -> Div {
-        let h = &self.history;
+        let h = self.history();
         if let Some(id) = h.detail {
             if let Some(idx) = h.selected
                 && let Some(change) = h.items.get(idx)
@@ -918,9 +921,9 @@ impl Catlas {
     }
 
     fn render_history_list(&self, cx: &mut Context<Self>) -> Div {
-        let h = &self.history;
+        let h = self.history();
         let t = self.theme();
-        let light = self.light;
+        let light = self.shared().light;
         let mut body = col().gap_2p5();
 
         if let Some(error) = &h.error {
@@ -985,7 +988,7 @@ impl Catlas {
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |s, _, _, cx| {
-                        if !s.busy {
+                        if !s.shared().busy {
                             s.open_history(id, cx);
                             cx.notify();
                         }
@@ -1074,7 +1077,7 @@ impl Catlas {
                     .border_1()
                     .border_color(rgb(t.line))
                     .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
+                        if !s.shared().busy {
                             s.more_history(cx);
                             cx.notify();
                         }
@@ -1086,10 +1089,10 @@ impl Catlas {
     }
 
     fn render_changeset_detail(&self, id: i64, cx: &mut Context<Self>) -> Div {
-        let h = &self.history;
+        let h = self.history();
         let t = self.theme();
-        let light = self.light;
-        let locale = &self.locale;
+        let light = self.shared().light;
+        let locale = &self.shared().locale;
         let mut body = col().gap_3();
 
         if let Some(entry) = h.entries.iter().find(|e| e.id == id) {
@@ -1299,7 +1302,7 @@ impl Catlas {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(move |s, _, _, cx| {
-                    if !s.busy {
+                    if !s.shared().busy {
                         s.select_history(Some(idx), cx);
                     }
                 }),
@@ -1326,8 +1329,8 @@ impl Catlas {
 
     fn render_feature_detail(&self, change: &Change, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let light = self.light;
-        let locale = &self.locale;
+        let light = self.shared().light;
+        let locale = &self.shared().locale;
         let kind = ChangeKind::of(change);
         let (title, meta, icon) = change_title_and_meta(change, locale, true);
         let has_both = change.before.is_some() && change.after.is_some();
@@ -1443,7 +1446,7 @@ impl Catlas {
 
     fn render_map_compare_card(&self, full_legend: bool, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let h = &self.history;
+        let h = self.history();
 
         let mut track = row()
             .gap_1()
@@ -1466,8 +1469,8 @@ impl Catlas {
                 .rounded_md()
                 .toggled(active)
                 .on_click(cx.listener(move |s, _, _, cx| {
-                    if !s.busy {
-                        s.history.side = side;
+                    if !s.shared().busy {
+                        s.history_mut().side = side;
                         s.layers(cx);
                         cx.notify();
                     }
@@ -1491,7 +1494,11 @@ impl Catlas {
             &[("Before", PREVIOUS), ("After", MODIFIED)]
         };
 
-        let dot_border = if self.light { 0x16293233 } else { 0x00000055 };
+        let dot_border = if self.shared().light {
+            0x16293233
+        } else {
+            0x00000055
+        };
         let mut legend = row().flex_wrap().gap_x_2().gap_y_1().px_0p5();
         for &(text, color) in legend_items {
             legend = legend.child(
@@ -1534,7 +1541,7 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let light = self.light;
+        let light = self.shared().light;
         let mut bar = div().flex().flex_wrap().items_center().gap_1p5();
 
         if interactive {
@@ -1549,7 +1556,7 @@ impl Catlas {
                         .ghost()
                         .text_xs()
                         .on_click(cx.listener(move |s, _, _, cx| {
-                            s.history.filter = target;
+                            s.history_mut().filter = target;
                             cx.notify();
                         }));
                     if selected {
@@ -1658,7 +1665,7 @@ impl Catlas {
 
     fn render_tags_diff_card(&self, change: &Change) -> Div {
         let t = self.theme();
-        let light = self.light;
+        let light = self.shared().light;
         let added_tone = tone_added(light);
         let modified_tone = tone_modified(light);
         let removed_tone = tone_deleted(light);
@@ -1901,7 +1908,7 @@ impl Catlas {
 
     fn render_geometry_diff_card(&self, change: &Change, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let light = self.light;
+        let light = self.shared().light;
         let entity = change.entity();
         let geom_icon = entity_geometry_icon(entity);
 
@@ -2089,7 +2096,7 @@ impl Catlas {
                     );
                 }
 
-                let show_all = self.history.coords_open || total_points <= MAX_INLINE_COORDS;
+                let show_all = self.history().coords_open || total_points <= MAX_INLINE_COORDS;
                 let mut rows_rendered = 0usize;
                 let added_tone = tone_added(light);
                 let modified_tone = tone_modified(light);
@@ -2212,7 +2219,7 @@ impl Catlas {
                 }
 
                 if total_points > MAX_INLINE_COORDS {
-                    let toggle_label = if self.history.coords_open {
+                    let toggle_label = if self.history().coords_open {
                         "Show fewer coordinates".to_owned()
                     } else {
                         format!(
@@ -2230,7 +2237,7 @@ impl Catlas {
                             .border_1()
                             .border_color(rgb(t.line))
                             .on_click(cx.listener(|s, _, _, cx| {
-                                s.history.coords_open = !s.history.coords_open;
+                                s.history_mut().coords_open = !s.history().coords_open;
                                 cx.notify();
                             })),
                     );
@@ -2243,7 +2250,7 @@ impl Catlas {
 
     fn render_members_diff_card(&self, change: &Change) -> Div {
         let t = self.theme();
-        let light = self.light;
+        let light = self.shared().light;
         let added_tone = tone_added(light);
         let removed_tone = tone_deleted(light);
 
@@ -2427,7 +2434,7 @@ impl Catlas {
 
     fn render_warning_card(&self, title: &'static str, description: &'static str) -> Div {
         let t = self.theme();
-        let tone = tone_warning(self.light);
+        let tone = tone_warning(self.shared().light);
         row()
             .gap_2()
             .items_start()
@@ -2465,7 +2472,7 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let tone = tone_deleted(self.light);
+        let tone = tone_deleted(self.shared().light);
         col()
             .gap_2p5()
             .p_3()
@@ -2512,10 +2519,10 @@ impl Catlas {
                     .border_1()
                     .border_color(rgb(t.line))
                     .on_click(cx.listener(|s, _, _, cx| {
-                        if s.busy {
+                        if s.shared().busy {
                             return;
                         }
-                        if let Some(id) = s.history.detail {
+                        if let Some(id) = s.history().detail {
                             s.open_history(id, cx);
                         } else {
                             s.more_history(cx);

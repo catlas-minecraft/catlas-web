@@ -71,25 +71,25 @@ async fn publish(
 
 impl Catlas {
     fn set_user(&mut self, user: Option<User>, cx: &mut Context<Self>) {
-        let changed = self.user.as_ref().map(|u| u.id) != user.as_ref().map(|u| u.id);
+        let changed = self.shared.user.as_ref().map(|u| u.id) != user.as_ref().map(|u| u.id);
         if changed {
             self.name_dialog = None;
             self.username_setup_pending = false;
         }
-        self.user = user;
+        self.shared.user = user;
         if !changed {
             return;
         }
-        if self.slug.is_empty() {
-            self.world_form = None;
-            self.status.clear();
+        if self.shared.slug.is_empty() {
+            self.home.form = None;
+            self.shared.status.clear();
             return;
         }
         // Only carry published geometry across account changes.
-        let base = std::mem::take(&mut self.editor.base);
-        self.editor = Editor::default();
+        let base = std::mem::take(&mut self.shared.editor.base);
+        self.shared.editor = Editor::default();
         self.reset_drafts(cx);
-        self.editor.rebase(base);
+        self.shared.editor.rebase(base);
         self.resizing = false;
         self.show_sidebar = None;
         self.review.clear_comment = true;
@@ -99,29 +99,29 @@ impl Catlas {
     }
 
     pub fn refresh(&mut self, cx: &mut Context<Self>) {
-        if self.offline {
+        if self.shared.offline {
             let _ = browser().location().reload();
             return;
         }
         if !browser().navigator().on_line() {
             self.enter_offline(cx);
         }
-        if self.standalone {
+        if self.shared.standalone {
             return self.refresh_static(cx);
         }
-        let slug = self.slug.clone();
+        let slug = self.shared.slug.clone();
         if slug.is_empty() {
             self.home.loading = true;
             self.home.load_error = None;
             cx.notify();
         }
-        if !self.offline {
+        if !self.shared.offline {
             cx.spawn(async move |this, cx| {
                 let api = client();
                 let config = api.auth_config().await.unwrap_or_default();
                 let session = api.session().await.ok();
                 let _ = this.update(cx, |s, cx| {
-                    if s.offline {
+                    if s.shared.offline {
                         return;
                     }
                     let pending = session
@@ -129,7 +129,7 @@ impl Catlas {
                         .is_some_and(|info| info.username_setup_pending);
                     s.set_user(session.and_then(|info| info.user.into_inner()), cx);
                     s.username_setup_pending = pending;
-                    s.oidc = config.oidc_enabled;
+                    s.shared.oidc = config.oidc_enabled;
                     s.developer = config.developer_auth_enabled;
                     cx.notify()
                 });
@@ -161,9 +161,13 @@ impl Catlas {
                         if offline {
                             s.enter_offline(cx);
                         }
-                        s.worlds = worlds;
+                        s.shared.worlds = worlds;
                         if !slug.is_empty() {
-                            if s.worlds.first().is_some_and(|w| w.config_url.is_none()) {
+                            if s.shared
+                                .worlds
+                                .first()
+                                .is_some_and(|w| w.config_url.is_none())
+                            {
                                 view_url::clear(Some(&slug));
                                 s.resuming = false;
                                 s.remember_view(cx);
@@ -180,23 +184,23 @@ impl Catlas {
     }
 
     pub fn viewport(&mut self, cx: &mut Context<Self>) {
-        if self.offline
-            || self.standalone
-            || self.slug.is_empty()
-            || self.busy
-            || (self.view_mode == ViewMode::Tiles2D && self.camera.size.x == 0.)
+        if self.shared.offline
+            || self.shared.standalone
+            || self.shared.slug.is_empty()
+            || self.shared.busy
+            || (self.shared.view_mode == ViewMode::Tiles2D && self.shared.camera.size.x == 0.)
         {
             return;
         }
         self.request_id += 1;
         self.pending_viewport = None;
         let id = self.request_id;
-        let bbox = if self.view_mode.is_bluemap() {
-            self.bluemap.read(cx).camera().visible_xz_bbox()
+        let bbox = if self.shared.view_mode.is_bluemap() {
+            self.shared.bluemap.read(cx).camera().visible_xz_bbox()
         } else {
-            self.camera.bbox()
+            self.shared.camera.bbox()
         };
-        let slug = self.slug.clone();
+        let slug = self.shared.slug.clone();
         let delay = cx.background_executor().timer(Duration::from_millis(140));
         self.load = Some(cx.spawn(async move |this, cx| {
             delay.await;
@@ -208,18 +212,18 @@ impl Catlas {
                 }
             });
             let _ = this.update(cx, |s, cx| {
-                if id != s.request_id || s.busy {
+                if id != s.request_id || s.shared.busy {
                     return;
                 }
                 match data {
                     Ok(v) => {
                         // Don't replace the active hit target while a vertex is held.
                         s.pending_viewport = Some(v);
-                        if !s.map.read(cx).dragging() {
+                        if !s.shared.map.read(cx).dragging() {
                             s.layers(cx)
                         }
                     }
-                    Err(e) => s.status = e,
+                    Err(e) => s.shared.status = e,
                 }
                 cx.notify()
             });
@@ -234,16 +238,16 @@ impl Catlas {
         let Some(p) = self.flush_draft(cx) else {
             return self.navigate(&url);
         };
-        self.busy = true;
+        self.shared.busy = true;
         cx.spawn(async move |this, cx| {
             let ok = drafts::wait(p).await.is_ok();
             let _ = this.update(cx, |s, cx| {
-                s.busy = false;
+                s.shared.busy = false;
                 if ok {
                     s.navigate(&url)
                 } else {
                     s.drafts.status = "Autosave failed";
-                    s.status = "Navigation cancelled.".into();
+                    s.shared.status = "Navigation cancelled.".into();
                 }
                 cx.notify();
             });
@@ -261,15 +265,15 @@ impl Catlas {
     pub fn session(&mut self, dev_user: Option<String>, cx: &mut Context<Self>) {
         let logout = dev_user.is_none();
         let pending = if logout { self.flush_draft(cx) } else { None };
-        self.busy = true;
+        self.shared.busy = true;
         cx.spawn(async move |this, cx| {
             if let Some(p) = pending
                 && drafts::wait(p).await.is_err()
             {
                 let _ = this.update(cx, |s, cx| {
-                    s.busy = false;
+                    s.shared.busy = false;
                     s.drafts.status = "Autosave failed";
-                    s.status = "Sign out cancelled.".into();
+                    s.shared.status = "Sign out cancelled.".into();
                     cx.notify()
                 });
                 return;
@@ -283,11 +287,11 @@ impl Catlas {
                 None => api.delete_session().await,
             };
             let _ = this.update(cx, |s, cx| {
-                s.busy = false;
+                s.shared.busy = false;
                 match result {
                     Ok(()) if logout => s.set_user(None, cx),
                     Ok(()) => s.refresh(cx),
-                    Err(e) => s.status = e.to_string(),
+                    Err(e) => s.shared.status = e.to_string(),
                 }
                 cx.notify()
             });
@@ -305,11 +309,11 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) {
         if !(1..=128).contains(&name.chars().count()) {
-            self.status = "Enter a world name of 1–128 characters.".into();
+            self.shared.status = "Enter a world name of 1–128 characters.".into();
             return;
         }
         if !slug_ok(&slug) {
-            self.status =
+            self.shared.status =
                 "Use 1–64 lowercase letters or digits, separated by single hyphens.".into();
             return;
         }
@@ -325,7 +329,8 @@ impl Catlas {
         };
         let config_url = tiles.trim().to_owned();
         if !valid_url(&config_url) {
-            self.status = "Enter an HTTP(S) URL or a path starting with / (max 2048 bytes).".into();
+            self.shared.status =
+                "Enter an HTTP(S) URL or a path starting with / (max 2048 bytes).".into();
             return;
         }
         let bm_url_trimmed = bluemap_url.trim().to_owned();
@@ -333,7 +338,7 @@ impl Catlas {
             None
         } else {
             if !valid_url(&bm_url_trimmed) {
-                self.status =
+                self.shared.status =
                     "BlueMap URL must be an HTTP(S) URL or a path starting with /.".into();
                 return;
             }
@@ -350,7 +355,8 @@ impl Catlas {
                     .chars()
                     .any(|c| c.is_control() || c.is_whitespace())
             {
-                self.status = "BlueMap map ID must not contain slashes, spaces, or '..'.".into();
+                self.shared.status =
+                    "BlueMap map ID must not contain slashes, spaces, or '..'.".into();
                 return;
             }
             Some(bm_map_trimmed)
@@ -362,15 +368,15 @@ impl Catlas {
             bluemap_url,
             bluemap_map,
         };
-        self.status.clear();
-        self.busy = true;
+        self.shared.status.clear();
+        self.shared.busy = true;
         cx.spawn(async move |this, cx| {
             let result = client().create_world(&input).await;
             let _ = this.update(cx, |s, cx| {
-                s.busy = false;
+                s.shared.busy = false;
                 match result {
                     Ok(_) => s.navigate(&format!("/worlds/{slug}")),
-                    Err(e) => s.status = e.to_string(),
+                    Err(e) => s.shared.status = e.to_string(),
                 }
                 cx.notify()
             });
@@ -379,23 +385,24 @@ impl Catlas {
     }
 
     pub fn save(&mut self, comment: String, cx: &mut Context<Self>) {
-        if self.busy
-            || !self.editor.dirty()
-            || !self.editor.graph().validate().is_empty()
-            || !self.editor.draft.is_empty()
+        if self.shared.busy
+            || !self.shared.editor.dirty()
+            || !self.shared.editor.graph().validate().is_empty()
+            || !self.shared.editor.draft.is_empty()
         {
-            self.status = "Finish drawing and resolve validation errors before publishing.".into();
+            self.shared.status =
+                "Finish drawing and resolve validation errors before publishing.".into();
             return;
         }
-        let Some(owner) = self.user.as_ref().map(|u| u.id) else {
+        let Some(owner) = self.shared.user.as_ref().map(|u| u.id) else {
             return;
         };
         self.request_id += 1;
-        self.busy = true;
+        self.shared.busy = true;
         self.review.publish_error = None;
-        self.status = "Publishing…".into();
-        let slug = self.slug.clone();
-        let payload = self.editor.upload_request();
+        self.shared.status = "Publishing…".into();
+        let slug = self.shared.slug.clone();
+        let payload = self.shared.editor.upload_request();
         let pending = self.flush_draft(cx);
         cx.spawn(async move |this, cx| {
             let saved = if let Some(p) = pending {
@@ -406,21 +413,21 @@ impl Catlas {
             let result = publish(owner, slug, comment, payload).await;
             let mut cleanup = None;
             let _ = this.update(cx, |s, cx| {
-                s.busy = false;
+                s.shared.busy = false;
                 match result {
                     Ok(diff) => {
-                        s.editor.published(diff);
+                        s.shared.editor.published(diff);
                         cleanup = Some(s.remove_draft());
                         s.layers(cx);
                         s.review.clear_comment = true;
                         s.review.publish_error = None;
-                        s.status = "Changes published".into();
-                        s.panel = Panel::Inspect;
+                        s.shared.status = "Changes published".into();
+                        s.shared.panel = Panel::Inspect;
                         s.viewport(cx)
                     }
                     Err(e) => {
                         s.review.publish_error = Some(e.clone());
-                        s.status = e;
+                        s.shared.status = e;
                         s.drafts.status = if saved {
                             "Saved locally"
                         } else {
@@ -522,40 +529,40 @@ pub(super) async fn load_world_config(url: &str, slug: &str) -> Result<LoadedWor
 impl Catlas {
     pub(super) fn unavailable(&mut self, error: String) {
         if self.resuming {
-            view_url::clear(Some(&self.slug));
+            view_url::clear(Some(&self.shared.slug));
             let _ = browser().location().replace(&self.world_url(""));
-        } else if self.slug.is_empty() {
-            self.worlds.clear();
+        } else if self.shared.slug.is_empty() {
+            self.shared.worlds.clear();
             self.home.load_error = Some(error);
         } else {
-            self.status = error;
+            self.shared.status = error;
         }
     }
 
     pub(super) fn enter_offline(&mut self, cx: &mut Context<Self>) {
-        if self.offline {
+        if self.shared.offline {
             return;
         }
         // A failed refresh must not discard work from a live editing session.
-        if self.user.is_some()
-            && (self.editor.dirty()
-                || !self.editor.draft.is_empty()
-                || self.busy
-                || self.world_form.is_some())
+        if self.shared.user.is_some()
+            && (self.shared.editor.dirty()
+                || !self.shared.editor.draft.is_empty()
+                || self.shared.busy
+                || self.home.form.is_some())
         {
-            self.status = "Connection lost. Reconnect to continue.".into();
+            self.shared.status = "Connection lost. Reconnect to continue.".into();
             return;
         }
-        self.offline = true;
-        self.user = None;
+        self.shared.offline = true;
+        self.shared.user = None;
         self.name_dialog = None;
         self.username_setup_pending = false;
         self.reset_drafts(cx);
-        self.oidc = false;
+        self.shared.oidc = false;
         self.developer = false;
         self.load = None;
         self.pending_viewport = None;
-        self.editor = Editor::default();
+        self.shared.editor = Editor::default();
         self.layers(cx);
     }
 }

@@ -4,33 +4,30 @@ mod context_menu;
 mod display_name;
 mod drafts;
 mod editor;
-mod history;
-mod history_graph;
-mod home;
-mod icons;
 mod input;
-mod inspector;
-mod review;
-mod settings;
+mod panels;
 mod standalone;
 mod ui;
 mod view_url;
-use catlas_api_client::{User, World};
+
+use catlas_api_client::User;
 use catlas_bluemap::{BlueMapEvent, BlueMapProjection, BlueMapSource, BlueMapView};
 use catlas_core::{Editor, Id, Kind, Point3D, Vertex};
+use catlas_history::{self as history, HistoryHost};
+use catlas_home::{self as home, HomeHost};
+use catlas_inspector::{self as inspector, InspectorHost};
 use catlas_map::{
     Camera, CircleMarker, LayerGroup, Map, MapEvent, Marker, Point, Polygon, Polyline, Projection,
     Shape, TileLayer,
 };
-use gpui::{
-    App, Context, FocusHandle, Window, WindowBackgroundAppearance, WindowOptions, prelude::*,
-};
+use catlas_review::{self as review, ReviewHost};
+use catlas_settings::{self as settings, SettingsHost};
+use catlas_ui::icons;
+use catlas_workspace::*;
+use gpui::{App, Context, Window, WindowBackgroundAppearance, WindowOptions, prelude::*};
 use std::borrow::Cow;
 use wasm_bindgen::prelude::*;
 
-fn browser() -> web_sys::Window {
-    web_sys::window().unwrap()
-}
 fn browser_locale() -> String {
     js_sys::Reflect::get(&browser(), &"navigator".into())
         .ok()
@@ -47,98 +44,33 @@ enum Target {
     Item(Id),
     Midpoint(Id, usize),
 }
-#[derive(Clone, Copy, PartialEq)]
-enum Panel {
-    Inspect,
-    Review,
-    History,
-}
-#[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(crate) enum ViewMode {
-    #[default]
-    Tiles2D,
-    BlueMap(BlueMapProjection),
-}
-impl ViewMode {
-    fn is_bluemap(self) -> bool {
-        matches!(self, Self::BlueMap(_))
-    }
-}
 struct Coordinates {
     pos: Point,
     y: Option<f64>,
 }
-#[derive(Clone, Debug)]
-pub(crate) struct WorldEntry {
-    pub slug: String,
-    pub name: String,
-    pub config_url: Option<String>,
-    pub bluemap_url: Option<String>,
-    pub bluemap_map: Option<String>,
-    pub created_by: Option<String>,
-    pub creator_id: Option<i64>,
-    pub created_date: Option<String>,
-}
-impl From<World> for WorldEntry {
-    fn from(world: World) -> Self {
-        Self {
-            slug: world.slug,
-            name: world.name,
-            config_url: world.config_url,
-            bluemap_url: world.bluemap_url,
-            bluemap_map: world.bluemap_map,
-            creator_id: Some(world.created_by.id),
-            created_by: (!world.created_by.username.is_empty())
-                .then_some(world.created_by.username),
-            created_date: Some(world.created_at.format("%Y-%m-%d").to_string()),
-        }
-    }
-}
 struct Catlas {
+    shared: Workspace,
     coords: gpui::Entity<Coordinates>,
-    focus: FocusHandle,
     input: Option<input::Input>,
     home: home::HomeState,
-    world_form: Option<home::WorldForm>,
     inspector: inspector::InspectorState,
     review: review::ReviewState,
-    locale: String,
-    slug: String,
-    view_mode: ViewMode,
-    map: gpui::Entity<Map>,
     bluemap_menu: Option<context_menu::BlueMapMenu>,
-    bluemap: gpui::Entity<BlueMapView>,
     world_json_bluemap: Option<BlueMapSource>,
     bluemap_status: Option<String>,
-    window_transparent: bool,
-    editor: Editor,
     drafts: drafts::Drafts,
     targets: Vec<Target>,
     drag_snap: Option<catlas_core::Snap>,
-    cursor: Option<Point>, // Logical pixels relative to the map
-    camera: Camera,
-    panel: Panel,
     settings: settings::SettingsState,
-    status: String,
     config_generation: u64,
-    worlds: Vec<WorldEntry>,
-    user: Option<User>,
     username_setup_pending: bool,
     name_dialog: Option<display_name::NameDialog>,
-    oidc: bool,
     developer: bool,
     history: history::History,
     request_id: u64,
-    busy: bool,
-    light: bool,
-    sidebar: f32,
     show_sidebar: Option<bool>,
     resizing: bool,
-    standalone: bool,
-    offline: bool,
     resuming: bool,
-    build_info: settings::BuildInfo,
-    show_licenses: bool,
     load: Option<gpui::Task<()>>,
     url_update: Option<gpui::Task<()>>,
     pending_viewport: Option<catlas_core::Viewport>,
@@ -155,7 +87,7 @@ fn slug_ok(s: &str) -> bool {
 }
 impl Catlas {
     pub(crate) fn resolved_bluemap(&self) -> Option<BlueMapSource> {
-        if let Some(world) = self.worlds.first()
+        if let Some(world) = self.shared.worlds.first()
             && let Some(raw_url) = world
                 .bluemap_url
                 .as_deref()
@@ -174,15 +106,16 @@ impl Catlas {
 
     pub(crate) fn sync_bluemap_source(&mut self, cx: &mut Context<Self>) {
         let source = self.resolved_bluemap();
-        if source.is_none() && self.view_mode.is_bluemap() {
-            self.view_mode = ViewMode::Tiles2D;
+        if source.is_none() && self.shared.view_mode.is_bluemap() {
+            self.shared.view_mode = ViewMode::Tiles2D;
         }
-        self.bluemap
+        self.shared
+            .bluemap
             .update(cx, |view, cx| view.set_source(source, cx));
     }
 
     pub(crate) fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
-        if self.view_mode == mode {
+        if self.shared.view_mode == mode {
             return;
         }
         if mode.is_bluemap() && self.resolved_bluemap().is_none() {
@@ -192,36 +125,40 @@ impl Catlas {
         self.close_bluemap_menu(cx);
         match mode {
             ViewMode::BlueMap(projection) => {
-                if self.panel == Panel::History {
+                if self.shared.panel == Panel::History {
                     self.leave_history(cx);
                 }
-                if self.editor.mode.is_some() {
-                    self.editor.set_mode(None);
+                if self.shared.editor.mode.is_some() {
+                    self.shared.editor.set_mode(None);
                 }
-                self.panel = Panel::Inspect;
-                let cam2d = (!self.view_mode.is_bluemap()).then(|| self.map.read(cx).camera);
-                self.bluemap.update(cx, |v, cx| {
+                self.shared.panel = Panel::Inspect;
+                let cam2d =
+                    (!self.shared.view_mode.is_bluemap()).then(|| self.shared.map.read(cx).camera);
+                self.shared.bluemap.update(cx, |v, cx| {
                     if let Some(camera) = cam2d {
                         v.sync_from_2d(camera, cx);
                     }
                     v.set_projection(projection, cx);
                 });
-                self.view_mode = mode;
+                self.shared.view_mode = mode;
                 self.sync_bluemap_overlay(cx);
                 self.viewport(cx);
             }
             ViewMode::Tiles2D => {
                 let (center, zoom) = self
+                    .shared
                     .bluemap
                     .read(cx)
                     .camera()
-                    .to_2d_center_and_zoom(self.camera.projection.reference_zoom);
-                self.view_mode = ViewMode::Tiles2D;
+                    .to_2d_center_and_zoom(self.shared.camera.projection.reference_zoom);
+                self.shared.view_mode = ViewMode::Tiles2D;
                 self.coords.update(cx, |c, cx| {
                     c.y = None;
                     cx.notify();
                 });
-                self.map.update(cx, |m, cx| m.set_view(center, zoom, cx));
+                self.shared
+                    .map
+                    .update(cx, |m, cx| m.set_view(center, zoom, cx));
                 self.layers(cx);
             }
         }
@@ -233,7 +170,7 @@ impl Catlas {
         self.fetch_layer(false, cx)
     }
     fn apply_layer(&mut self, layer: TileLayer, reload: bool, cx: &mut Context<Self>) {
-        self.map.update(cx, |m, cx| {
+        self.shared.map.update(cx, |m, cx| {
             m.set_tile_layer(layer, cx);
             if reload {
                 m.reload_visible();
@@ -248,19 +185,24 @@ impl Catlas {
         let generation = self.config_generation;
         if !reload {
             self.world_json_bluemap = None;
-            self.map.update(cx, |m, cx| m.clear_tile_layer(cx));
+            self.shared.map.update(cx, |m, cx| m.clear_tile_layer(cx));
             self.sync_bluemap_source(cx);
             if self.settings.open && self.settings.page == settings::SettingsPage::Cache {
                 self.cache_action("stats", cx);
             }
         }
-        let Some(url) = self.worlds.first().and_then(|w| w.config_url.clone()) else {
+        let Some(url) = self
+            .shared
+            .worlds
+            .first()
+            .and_then(|w| w.config_url.clone())
+        else {
             if !reload && self.resolved_bluemap().is_some() {
                 self.set_view_mode(ViewMode::BlueMap(BlueMapProjection::Perspective), cx);
             }
             return;
         };
-        let slug = self.slug.clone();
+        let slug = self.shared.slug.clone();
         cx.spawn(async move |this, cx| {
             let result = api::load_world_config(&url, &slug).await;
             let _ = this.update(cx, |s, cx| {
@@ -339,56 +281,56 @@ impl Catlas {
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut app = Self {
+            shared: Workspace {
+                focus,
+                locale: browser_locale(),
+                slug,
+                view_mode: ViewMode::Tiles2D,
+                map,
+                bluemap,
+                window_transparent: false,
+                editor: Editor::default(),
+                cursor: None,
+                camera: Camera::new(projection),
+                panel: Panel::Inspect,
+                status: String::new(),
+                worlds: vec![],
+                user: None,
+                oidc: false,
+                busy: false,
+                light: preferences.light,
+                sidebar: 300.,
+                standalone,
+                offline: false,
+                show_licenses: js_sys::Reflect::get(&browser(), &"catlasLicenses".into())
+                    .ok()
+                    .and_then(|value| value.as_bool())
+                    .unwrap_or(false),
+            },
             coords: cx.new(|_| Coordinates {
                 pos: Point::default(),
                 y: None,
             }),
-            focus,
             input: None,
             home: home::HomeState::new(window, cx),
-            world_form: None,
             inspector: inspector::InspectorState::new(window, cx),
             review: review::ReviewState::new(window, cx),
-            locale: browser_locale(),
-            view_mode: ViewMode::Tiles2D,
-            map,
             bluemap_menu: None,
-            bluemap,
             world_json_bluemap: None,
             bluemap_status: None,
-            window_transparent: false,
-            slug,
-            editor: Editor::default(),
             drafts: Default::default(),
             targets: vec![],
             drag_snap: None,
-            cursor: None,
-            camera: Camera::new(projection),
-            panel: Panel::Inspect,
             settings: Default::default(),
-            status: String::new(),
             config_generation: 0,
-            worlds: vec![],
-            user: None,
             username_setup_pending: false,
             name_dialog: None,
-            oidc: false,
             developer: false,
             history: history::History::default(),
             request_id: 0,
-            busy: false,
-            light: preferences.light,
-            sidebar: 300.,
             show_sidebar: None,
             resizing: false,
-            standalone,
-            offline: false,
             resuming,
-            build_info: settings::BuildInfo::load(),
-            show_licenses: js_sys::Reflect::get(&browser(), &"catlasLicenses".into())
-                .ok()
-                .and_then(|value| value.as_bool())
-                .unwrap_or(false),
             load: None,
             url_update: None,
             pending_viewport: None,
@@ -421,7 +363,7 @@ pub fn start() {
         .run(|cx: &mut App| {
             gpui_kit::init(cx);
             let preferences = settings::Preferences::load();
-            ui::apply_theme(preferences.light, cx);
+            catlas_ui::apply_theme(preferences.light, cx);
             cx.text_system()
                 .add_fonts(vec![
                     Cow::Borrowed(

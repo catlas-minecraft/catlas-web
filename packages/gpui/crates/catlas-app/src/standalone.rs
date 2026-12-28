@@ -70,7 +70,7 @@ impl Catlas {
     pub(super) fn refresh_static(&mut self, cx: &mut Context<Self>) {
         self.home.loading = true;
         self.home.load_error = None;
-        self.status.clear();
+        self.shared.status.clear();
         self.request_id += 1;
         let id = self.request_id;
         self.config_generation += 1;
@@ -87,13 +87,15 @@ impl Catlas {
                         if offline {
                             s.enter_offline(cx);
                         }
-                        if s.slug.is_empty() {
-                            s.worlds = list;
-                        } else if let Some(world) = list.into_iter().find(|w| w.slug == s.slug) {
-                            s.worlds = vec![world];
+                        if s.shared.slug.is_empty() {
+                            s.shared.worlds = list;
+                        } else if let Some(world) =
+                            list.into_iter().find(|w| w.slug == s.shared.slug)
+                        {
+                            s.shared.worlds = vec![world];
                             s.fetch_layer(true, cx);
                         } else {
-                            view_url::clear(Some(&s.slug));
+                            view_url::clear(Some(&s.shared.slug));
                             s.unavailable("Unknown world. Return to the world list.".into());
                         }
                     }
@@ -106,7 +108,7 @@ impl Catlas {
     }
 
     pub(super) fn world_url(&self, slug: &str) -> String {
-        if !self.standalone {
+        if !self.shared.standalone {
             return if slug.is_empty() {
                 "/".into()
             } else {

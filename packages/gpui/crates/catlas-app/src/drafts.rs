@@ -1,8 +1,8 @@
-use super::inspector::PendingInputs;
-use super::ui::{col, label, row};
 use super::*;
-use crate::icons::IconName as I;
 use catlas_core::EditorSnapshot;
+use catlas_inspector::PendingInputs;
+use catlas_ui::icons::IconName as I;
+use catlas_ui::{col, label, row};
 use gpui::{BoxShadow, Div, FontWeight, MouseButton, Stateful, div, hsla, point, px, rgb, rgba};
 use gpui_kit::component::{
     Disableable, Sizable as _,
@@ -107,8 +107,8 @@ impl Catlas {
             let _ = draft("close", "", "", "");
         }
         self.drafts = Drafts::default();
-        if let Some(user) = &self.user {
-            self.drafts.scope = format!("draft:{}:{}:", user.id, self.slug);
+        if let Some(user) = &self.shared.user {
+            self.drafts.scope = format!("draft:{}:{}:", user.id, self.shared.slug);
             self.list_drafts(cx);
         }
     }
@@ -144,7 +144,7 @@ impl Catlas {
         .detach();
     }
     fn choose(&mut self, index: usize, discard: bool, cx: &mut Context<Self>) {
-        if self.busy || self.drafts.loading {
+        if self.shared.busy || self.drafts.loading {
             return;
         }
         let Some(entry) = self.drafts.entries.get(index) else {
@@ -154,7 +154,7 @@ impl Catlas {
             return;
         }
         self.drafts.confirm_discard = None;
-        self.busy = true;
+        self.shared.busy = true;
         let request = draft(
             if discard { "discard" } else { "restore" },
             &entry.id,
@@ -164,16 +164,16 @@ impl Catlas {
         cx.spawn(async move |this, cx| {
             let data = wait(request).await;
             let _ = this.update(cx, |s, cx| {
-                s.busy = false;
+                s.shared.busy = false;
                 match data {
                     Ok(_) if discard => s.list_drafts(cx),
                     Ok(raw) if s.restore_draft(&raw, cx) => {}
                     Ok(_) => {
                         let _ = draft("close", "", "", "");
-                        s.status = "Cannot read this draft. It has been kept.".into()
+                        s.shared.status = "Cannot read this draft. It has been kept.".into()
                     }
                     Err(_) => {
-                        s.status = "Draft unavailable. Check other tabs.".into();
+                        s.shared.status = "Draft unavailable. Check other tabs.".into();
                         s.list_drafts(cx);
                     }
                 }
@@ -192,7 +192,8 @@ impl Catlas {
                 return false;
             };
             let [x, z, zoom] = snapshot.view;
-            self.map
+            self.shared
+                .map
                 .update(cx, |map, cx| map.set_view(Point::new(x, z), zoom, cx));
             self.drafts.inputs = Some((snapshot.inputs, snapshot.comment));
             editor
@@ -201,17 +202,17 @@ impl Catlas {
         } else {
             return false;
         };
-        editor.rebase(std::mem::take(&mut self.editor.base));
-        self.editor = editor;
+        editor.rebase(std::mem::take(&mut self.shared.editor.base));
+        self.shared.editor = editor;
         self.drafts.picker = false;
         self.drafts.saved = true;
         self.drafts.status = "Saved locally";
-        self.status.clear();
+        self.shared.status.clear();
         self.layers(cx);
         true
     }
     pub(super) fn schedule_draft(&mut self, cx: &mut Context<Self>) {
-        if self.busy || self.drafts.picker || self.drafts.scope.is_empty() {
+        if self.shared.busy || self.drafts.picker || self.drafts.scope.is_empty() {
             return;
         }
         let timer = |ms, cx: &mut Context<Self>| {
@@ -237,8 +238,8 @@ impl Catlas {
         }
         let inputs = self.pending_inputs(cx);
         let comment = self.review.comment.read(cx).value().to_string();
-        let count = self.editor.changes().len();
-        let drawing = !self.editor.draft.is_empty();
+        let count = self.shared.editor.changes().len();
+        let drawing = !self.shared.editor.draft.is_empty();
         let typing = inputs != PendingInputs::default() || !comment.is_empty();
         let summary = if count > 0 || drawing {
             format!(
@@ -252,7 +253,7 @@ impl Catlas {
             )
         } else if typing {
             "Unfinished input".into()
-        } else if self.editor.can_redo() || self.editor.can_undo() {
+        } else if self.shared.editor.can_redo() || self.shared.editor.can_undo() {
             "Undo history only".into()
         } else if self.drafts.saved {
             return Some(self.remove_draft());
@@ -262,10 +263,10 @@ impl Catlas {
         self.drafts.saved = true;
         self.drafts.generation += 1;
         self.drafts.status = "Saving…";
-        let c = self.map.read(cx).camera;
+        let c = self.shared.map.read(cx).camera;
         let snapshot = Snapshot {
             version: 1,
-            editor: self.editor.snapshot(),
+            editor: self.shared.editor.snapshot(),
             inputs,
             comment,
             view: [c.center.x, c.center.y, c.zoom],
@@ -317,12 +318,36 @@ impl Catlas {
             return None;
         }
         let t = self.theme();
-        let err_bg = if self.light { 0xad253714 } else { 0xff968b18 };
-        let err_border = if self.light { 0xad253744 } else { 0xff968b44 };
-        let err_text = if self.light { 0x991b2c } else { 0xffa69c };
-        let warn_bg = if self.light { 0xd17b0f16 } else { 0xffbc531a };
-        let warn_border = if self.light { 0xd17b0f44 } else { 0xffbc5344 };
-        let warn_text = if self.light { 0x8a4f06 } else { 0xffcc70 };
+        let err_bg = if self.shared.light {
+            0xad253714
+        } else {
+            0xff968b18
+        };
+        let err_border = if self.shared.light {
+            0xad253744
+        } else {
+            0xff968b44
+        };
+        let err_text = if self.shared.light {
+            0x991b2c
+        } else {
+            0xffa69c
+        };
+        let warn_bg = if self.shared.light {
+            0xd17b0f16
+        } else {
+            0xffbc531a
+        };
+        let warn_border = if self.shared.light {
+            0xd17b0f44
+        } else {
+            0xffbc5344
+        };
+        let warn_text = if self.shared.light {
+            0x8a4f06
+        } else {
+            0xffcc70
+        };
 
         let pill = match status {
             "Saved locally" => row()
@@ -380,7 +405,7 @@ impl Catlas {
                         .bg(rgb(t.control))
                         .border_1()
                         .border_color(rgb(t.line))
-                        .disabled(self.busy)
+                        .disabled(self.shared.busy)
                         .on_click(cx.listener(|s, _, _, cx| s.autosave(cx))),
                 ),
             _ => row()
@@ -408,7 +433,12 @@ impl Catlas {
                 .id("draft-backdrop")
                 .absolute()
                 .inset_0()
-                .bg(hsla(0., 0., 0., if self.light { 0.35 } else { 0.58 }))
+                .bg(hsla(
+                    0.,
+                    0.,
+                    0.,
+                    if self.shared.light { 0.35 } else { 0.58 },
+                ))
                 .flex()
                 .items_center()
                 .justify_center()
@@ -420,23 +450,64 @@ impl Catlas {
                 .on_scroll(|_, _, cx| cx.stop_propagation())
                 .child(content)
         };
-        let badge_bg = if self.light { 0x0877611a } else { 0x6ee5ba1c };
-        let badge_border = if self.light { 0x08776138 } else { 0x6ee5ba38 };
-        let badge_text = if self.light { 0x06604d } else { 0x6ee5ba };
-        let err_bg = if self.light { 0xad253714 } else { 0xff968b18 };
-        let err_border = if self.light { 0xad253744 } else { 0xff968b44 };
-        let err_text = if self.light { 0x991b2c } else { 0xffa69c };
-        let danger_border = if self.light { 0xd97583 } else { 0x803c45 };
-        let warn_bg = if self.light { 0xd17b0f16 } else { 0xffbc531a };
-        let warn_border = if self.light { 0xd17b0f44 } else { 0xffbc5344 };
-        let warn_text = if self.light { 0x8a4f06 } else { 0xffcc70 };
+        let badge_bg = if self.shared.light {
+            0x0877611a
+        } else {
+            0x6ee5ba1c
+        };
+        let badge_border = if self.shared.light {
+            0x08776138
+        } else {
+            0x6ee5ba38
+        };
+        let badge_text = if self.shared.light {
+            0x06604d
+        } else {
+            0x6ee5ba
+        };
+        let err_bg = if self.shared.light {
+            0xad253714
+        } else {
+            0xff968b18
+        };
+        let err_border = if self.shared.light {
+            0xad253744
+        } else {
+            0xff968b44
+        };
+        let err_text = if self.shared.light {
+            0x991b2c
+        } else {
+            0xffa69c
+        };
+        let danger_border = if self.shared.light {
+            0xd97583
+        } else {
+            0x803c45
+        };
+        let warn_bg = if self.shared.light {
+            0xd17b0f16
+        } else {
+            0xffbc531a
+        };
+        let warn_border = if self.shared.light {
+            0xd17b0f44
+        } else {
+            0xffbc5344
+        };
+        let warn_text = if self.shared.light {
+            0x8a4f06
+        } else {
+            0xffcc70
+        };
 
         let world_title = self
+            .shared
             .worlds
             .first()
             .map(|w| w.name.as_str())
             .filter(|s| !s.is_empty())
-            .unwrap_or(&self.slug)
+            .unwrap_or(&self.shared.slug)
             .to_owned();
 
         let icon_badge = || {
@@ -468,7 +539,7 @@ impl Catlas {
                     .bg(rgb(t.panel))
                     .border_1()
                     .border_color(rgb(t.line))
-                    .shadow(dialog_shadow(self.light))
+                    .shadow(dialog_shadow(self.shared.light))
                     .child(icon_badge())
                     .child(
                         col()
@@ -546,7 +617,7 @@ impl Catlas {
             .py_4()
             .gap_2p5();
 
-        if !self.status.is_empty() {
+        if !self.shared.status.is_empty() {
             list = list.child(
                 row()
                     .gap_2()
@@ -570,13 +641,13 @@ impl Catlas {
                             .min_w_0()
                             .text_xs()
                             .text_color(rgb(err_text))
-                            .child(self.status.clone()),
+                            .child(self.shared.status.clone()),
                     ),
             );
         }
 
         for (index, entry) in self.drafts.entries.iter().enumerate() {
-            let disabled = entry.locked || self.busy || self.drafts.loading;
+            let disabled = entry.locked || self.shared.busy || self.drafts.loading;
             let confirming =
                 self.drafts.confirm_discard.as_deref() == Some(entry.id.as_str()) && !entry.locked;
             let is_primary = first_restorable == Some(index);
@@ -680,7 +751,7 @@ impl Catlas {
                                             .tooltip("Discard local draft")
                                             .accessibility_label("Discard local draft")
                                             .on_click(cx.listener(move |s, _, _, cx| {
-                                                if !s.busy && !s.drafts.loading {
+                                                if !s.shared.busy && !s.drafts.loading {
                                                     s.drafts.confirm_discard =
                                                         Some(entry_id.clone());
                                                     cx.notify();
@@ -719,7 +790,7 @@ impl Catlas {
                                         .h(px(30.))
                                         .ghost()
                                         .bg(rgb(t.control))
-                                        .disabled(self.busy || self.drafts.loading)
+                                        .disabled(self.shared.busy || self.drafts.loading)
                                         .on_click(cx.listener(|s, _, _, cx| {
                                             s.drafts.confirm_discard = None;
                                             cx.notify();
@@ -761,7 +832,7 @@ impl Catlas {
                     .h(px(34.))
                     .px_3()
                     .ghost()
-                    .disabled(self.busy || self.drafts.loading)
+                    .disabled(self.shared.busy || self.drafts.loading)
                     .tooltip("Check for updated drafts")
                     .on_click(cx.listener(|s, _, _, cx| s.list_drafts(cx))),
             )
@@ -775,11 +846,11 @@ impl Catlas {
                     .bg(rgb(t.panel))
                     .border_1()
                     .border_color(rgb(t.line))
-                    .disabled(self.busy || self.drafts.loading)
+                    .disabled(self.shared.busy || self.drafts.loading)
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.drafts.picker = false;
                         s.drafts.confirm_discard = None;
-                        s.status.clear();
+                        s.shared.status.clear();
                         cx.notify()
                     })),
             );
@@ -793,7 +864,7 @@ impl Catlas {
             .border_1()
             .border_color(rgb(t.line))
             .rounded_2xl()
-            .shadow(dialog_shadow(self.light))
+            .shadow(dialog_shadow(self.shared.light))
             .overflow_hidden()
             .child(header)
             .child(list)

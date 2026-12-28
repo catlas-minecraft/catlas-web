@@ -100,7 +100,7 @@ impl Catlas {
             }
             _ => return,
         }
-        w.notify_text_input_changed(&self.focus);
+        w.notify_text_input_changed(&self.shared.focus);
         w.prevent_default();
         cx.stop_propagation();
         cx.notify()
@@ -133,7 +133,7 @@ impl EntityInputHandler for Catlas {
     fn set_selected_text_range(&mut self, r: Range<usize>, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(input) = &mut self.input {
             input.selection = input.clamp(r);
-            w.notify_text_selection_changed(&self.focus);
+            w.notify_text_selection_changed(&self.shared.focus);
             cx.notify()
         }
     }
@@ -146,7 +146,7 @@ impl EntityInputHandler for Catlas {
     fn unmark_text(&mut self, w: &mut Window, cx: &mut Context<Self>) {
         if let Some(input) = &mut self.input {
             input.composing = None;
-            w.notify_text_input_changed(&self.focus);
+            w.notify_text_input_changed(&self.shared.focus);
             cx.notify()
         }
     }
@@ -159,7 +159,7 @@ impl EntityInputHandler for Catlas {
     ) {
         if let Some(input) = &mut self.input {
             input.replace(r, text);
-            w.notify_text_input_changed(&self.focus);
+            w.notify_text_input_changed(&self.shared.focus);
             cx.notify()
         }
     }
@@ -180,7 +180,7 @@ impl EntityInputHandler for Catlas {
                 )
             }
             input.composing = (!inserted.is_empty()).then_some(inserted);
-            w.notify_text_input_changed(&self.focus);
+            w.notify_text_input_changed(&self.shared.focus);
             cx.notify()
         }
     }

@@ -1,11 +1,10 @@
-use super::{
-    Catlas, Panel,
-    inspector::{feature_icon, icon_badge, kind_icon, kind_name},
-    ui::{Theme, col, label, row},
-};
-use crate::icons::IconName as I;
+#![cfg(target_arch = "wasm32")]
 use catlas_core::{Change, Entity as FeatureEntity, Graph, Id, Kind, parse_hex_color};
 use catlas_map::Point;
+use catlas_ui::{
+    Theme, col, feature_icon, icon_badge, icons::IconName as I, kind_icon, kind_name, label, row,
+};
+use catlas_workspace::{Panel, WorkspaceHost};
 use gpui::{
     AppContext as _, Context, Div, Focusable as _, FontWeight, InteractiveElement, MouseButton,
     ParentElement, SharedString, StatefulInteractiveElement, Styled, Subscription, Window, div,
@@ -19,7 +18,7 @@ use gpui_kit::component::{
 use std::collections::BTreeSet;
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
-pub(super) enum ReviewFilter {
+pub enum ReviewFilter {
     #[default]
     All,
     Create,
@@ -38,17 +37,17 @@ impl ReviewFilter {
     }
 }
 
-pub(super) struct ReviewState {
-    pub(super) filter: ReviewFilter,
-    pub(super) vertices_open: bool,
-    pub(super) comment: gpui::Entity<TextareaState>,
-    pub(super) clear_comment: bool,
-    pub(super) publish_error: Option<String>,
+pub struct ReviewState {
+    pub filter: ReviewFilter,
+    pub vertices_open: bool,
+    pub comment: gpui::Entity<TextareaState>,
+    pub clear_comment: bool,
+    pub publish_error: Option<String>,
     _comment_sub: Subscription,
 }
 
 impl ReviewState {
-    pub(super) fn new(window: &mut Window, cx: &mut Context<Catlas>) -> Self {
+    pub fn new<T: ReviewHost>(window: &mut Window, cx: &mut Context<T>) -> Self {
         let comment = cx.new(|cx| {
             TextareaState::new(window, cx)
                 .placeholder("Describe your changes…")
@@ -716,87 +715,89 @@ fn render_geometry_diff_rows(t: &'static Theme, light: bool, change: &Change<'_>
     rows
 }
 
-impl Catlas {
-    pub(super) fn sync_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        if self.review.clear_comment {
-            self.review.clear_comment = false;
+pub trait ReviewHost: WorkspaceHost {
+    fn review(&self) -> &ReviewState;
+    fn review_mut(&mut self) -> &mut ReviewState;
+    fn save(&mut self, comment: String, cx: &mut Context<Self>);
+
+    fn sync_review(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if self.review().clear_comment {
+            self.review_mut().clear_comment = false;
             if self
-                .review
+                .review()
                 .comment
                 .read(cx)
                 .focus_handle(cx)
                 .is_focused(window)
             {
-                self.focus.focus(window, cx);
+                self.shared().focus.focus(window, cx);
             }
-            self.review
+            self.review()
                 .comment
                 .update(cx, |input, cx| input.set_value("", window, cx));
         }
     }
 
-    pub(super) fn publish_from_review(&mut self, cx: &mut Context<Self>) {
-        if self.busy {
+    fn publish_from_review(&mut self, cx: &mut Context<Self>) {
+        if self.shared().busy {
             return;
         }
-        let comment = self.review.comment.read(cx).value().trim().to_owned();
+        let comment = self.review().comment.read(cx).value().trim().to_owned();
         self.save(comment, cx);
         cx.notify();
     }
 
-    pub(super) fn inspect_from_review(&mut self, id: Id, cx: &mut Context<Self>) {
-        if self.busy {
+    fn inspect_from_review(&mut self, id: Id, cx: &mut Context<Self>) {
+        if self.shared().busy {
             return;
         }
         let target_center = self
+            .shared()
             .editor
             .graph()
             .0
             .get(&id)
-            .and_then(|e| entity_center(self.editor.graph(), e))
+            .and_then(|e| entity_center(self.shared().editor.graph(), e))
             .or_else(|| {
-                self.editor
+                self.shared()
+                    .editor
                     .base
                     .0
                     .get(&id)
-                    .and_then(|e| entity_center(&self.editor.base, e))
+                    .and_then(|e| entity_center(&self.shared().editor.base, e))
             });
         if let Some(center) = target_center {
-            let zoom = self.camera.zoom;
-            self.map
+            let zoom = self.shared().camera.zoom;
+            self.shared()
+                .map
                 .update(cx, |map, cx| map.set_view(center, zoom, cx));
         }
-        if self.editor.graph().0.contains_key(&id) {
-            self.editor.mode = None;
-            self.editor.draft.clear();
-            self.editor.selected = Some(id);
-            self.panel = Panel::Inspect;
+        if self.shared().editor.graph().0.contains_key(&id) {
+            self.shared_mut().editor.mode = None;
+            self.shared_mut().editor.draft.clear();
+            self.shared_mut().editor.selected = Some(id);
+            self.shared_mut().panel = Panel::Inspect;
             self.layers(cx);
             self.schedule_draft(cx);
         }
         cx.notify();
     }
 
-    pub(super) fn render_review_sidebar(
-        &self,
-        width: f32,
-        compact: bool,
-        cx: &mut Context<Self>,
-    ) -> Div {
+    fn render_review_sidebar(&self, width: f32, compact: bool, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let light = self.light;
-        let locale = &self.locale;
-        let current_graph = self.editor.graph();
+        let light = self.shared().light;
+        let locale = &self.shared().locale;
+        let current_graph = self.shared().editor.graph();
         let errors = current_graph.validate();
-        let changes = self.editor.changes();
-        let has_draft = !self.editor.draft.is_empty();
-        let dirty = self.editor.dirty();
+        let changes = self.shared().editor.changes();
+        let has_draft = !self.shared().editor.draft.is_empty();
+        let dirty = self.shared().editor.dirty();
 
         let errored_ids: BTreeSet<Id> = errors.iter().map(|(id, _)| *id).collect();
         let mut feature_changes = Vec::new();
         let mut vertex_changes = Vec::new();
         for c in changes {
-            if is_supporting_vertex(&c, current_graph, &self.editor.base, &errored_ids) {
+            if is_supporting_vertex(&c, current_graph, &self.shared().editor.base, &errored_ids) {
                 vertex_changes.push(c);
             } else {
                 feature_changes.push(c);
@@ -852,8 +853,8 @@ impl Catlas {
                     .tooltip("Back to inspector")
                     .accessibility_label("Back to inspector")
                     .on_click(cx.listener(|s, _, w, cx| {
-                        s.panel = Panel::Inspect;
-                        s.focus.focus(w, cx);
+                        s.shared_mut().panel = Panel::Inspect;
+                        s.shared().focus.focus(w, cx);
                         cx.notify();
                     })),
             )
@@ -889,7 +890,7 @@ impl Catlas {
                 let distinct_kinds = usize::from(added_count > 0)
                     + usize::from(modified_count > 0)
                     + usize::from(deleted_count > 0);
-                let active_filter = match self.review.filter {
+                let active_filter = match self.review().filter {
                     ReviewFilter::Create if added_count == 0 => ReviewFilter::All,
                     ReviewFilter::Modify if modified_count == 0 => ReviewFilter::All,
                     ReviewFilter::Delete if deleted_count == 0 => ReviewFilter::All,
@@ -947,8 +948,8 @@ impl Catlas {
             || total_changes > 0
             || !errors.is_empty()
             || has_draft
-            || !self.review.comment.read(cx).value().is_empty();
-        let can_publish = !self.busy && dirty && errors.is_empty() && !has_draft;
+            || !self.review().comment.read(cx).value().is_empty();
+        let can_publish = !self.shared().busy && dirty && errors.is_empty() && !has_draft;
         let is_mac = cx.platform_info().is_mac();
         let footer = show_footer.then(|| {
             let status_hint = if !errors.is_empty() {
@@ -964,7 +965,7 @@ impl Catlas {
                     "Finish or cancel your drawing before publishing.".to_owned(),
                 ))
             } else {
-                self.review
+                self.review()
                     .publish_error
                     .as_ref()
                     .map(|err| (tone_danger(light).text, err.clone()))
@@ -995,10 +996,10 @@ impl Catlas {
                             .child(label(t, "Optional")),
                     )
                     .child(
-                        Textarea::new(&self.review.comment)
+                        Textarea::new(&self.review().comment)
                             .small()
                             .w_full()
-                            .disabled(self.busy)
+                            .disabled(self.shared().busy)
                             .aria_label("Changeset comment"),
                     ),
             );
@@ -1030,7 +1031,7 @@ impl Catlas {
                 Button::new("publish-changes")
                     .primary()
                     .icon(I::Upload)
-                    .label(if self.busy {
+                    .label(if self.shared().busy {
                         "Publishing…"
                     } else {
                         "Publish changes"
@@ -1066,7 +1067,10 @@ impl Catlas {
         }
         sidebar
     }
+}
 
+impl<T: ReviewHost> PanelExt for T {}
+trait PanelExt: ReviewHost {
     fn render_review_empty(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         col()
@@ -1108,8 +1112,8 @@ impl Catlas {
                     .border_1()
                     .border_color(rgb(t.line))
                     .on_click(cx.listener(|s, _, w, cx| {
-                        s.panel = Panel::Inspect;
-                        s.focus.focus(w, cx);
+                        s.shared_mut().panel = Panel::Inspect;
+                        s.shared().focus.focus(w, cx);
                         cx.notify();
                     })),
             )
@@ -1117,7 +1121,7 @@ impl Catlas {
 
     fn render_draft_notice(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let tone = tone_warning(self.light);
+        let tone = tone_warning(self.shared().light);
         col()
             .gap_2()
             .p_3()
@@ -1165,7 +1169,7 @@ impl Catlas {
                             .border_1()
                             .border_color(rgb(t.line))
                             .on_click(cx.listener(|s, _, _, cx| {
-                                s.panel = Panel::Inspect;
+                                s.shared_mut().panel = Panel::Inspect;
                                 cx.notify();
                             })),
                     )
@@ -1176,8 +1180,8 @@ impl Catlas {
                             .px_2p5()
                             .ghost()
                             .on_click(cx.listener(|s, _, _, cx| {
-                                if !s.busy {
-                                    s.editor.set_mode(None);
+                                if !s.shared().busy {
+                                    s.shared_mut().editor.set_mode(None);
                                     s.layers(cx);
                                     s.schedule_draft(cx);
                                     cx.notify();
@@ -1189,9 +1193,9 @@ impl Catlas {
 
     fn render_validation_section(&self, errors: &[(Id, String)], cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let tone = tone_danger(self.light);
-        let locale = &self.locale;
-        let graph = self.editor.graph();
+        let tone = tone_danger(self.shared().light);
+        let locale = &self.shared().locale;
+        let graph = self.shared().editor.graph();
         let count = errors.len();
         let heading = if count == 1 {
             "1 issue to fix".to_owned()
@@ -1312,7 +1316,7 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let light = self.light;
+        let light = self.shared().light;
         let mut bar = div().flex().flex_wrap().items_center().gap_1p5();
 
         if interactive {
@@ -1327,7 +1331,7 @@ impl Catlas {
                         .ghost()
                         .text_xs()
                         .on_click(cx.listener(move |s, _, _, cx| {
-                            s.review.filter = target;
+                            s.review_mut().filter = target;
                             cx.notify();
                         }));
                     if selected {
@@ -1443,7 +1447,7 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let tone = tone_for_action(change.action, self.light);
+        let tone = tone_for_action(change.action, self.shared().light);
         let primary = change.after.or(change.before).unwrap();
         let fallback = if change.after.is_some() {
             change.before
@@ -1516,8 +1520,8 @@ impl Catlas {
             );
         }
 
-        let geom_rows = render_geometry_diff_rows(t, self.light, change);
-        let tag_rows = render_tag_diff_rows(t, self.light, change);
+        let geom_rows = render_geometry_diff_rows(t, self.shared().light, change);
+        let tag_rows = render_tag_diff_rows(t, self.shared().light, change);
 
         let mut card = col()
             .gap_0()
@@ -1556,7 +1560,7 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let open = self.review.vertices_open || expanded_by_default;
+        let open = self.review().vertices_open || expanded_by_default;
         let count = vertices.len();
 
         let toggle = div()
@@ -1570,7 +1574,7 @@ impl Catlas {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|s, _, _, cx| {
-                    s.review.vertices_open = !s.review.vertices_open;
+                    s.review_mut().vertices_open = !s.review().vertices_open;
                     cx.notify();
                 }),
             )

@@ -61,11 +61,15 @@ async function generate(output) {
     "--format",
     "{p}",
   );
+  const { packages } = JSON.parse(
+    run("cargo", "metadata", "--frozen", "--no-deps", "--format-version", "1"),
+  );
+  const workspace = new Set(packages.map(({ name, version }) => name + " v" + version));
   const pending = new Set(
     tree
       .split("\n")
-      .filter((line) => !/^catlas-(app|bluemap|core|map|api-types|api-client) /.test(line))
-      .map((line) => line.split(" ").slice(0, 2).join(" ")),
+      .map((line) => line.split(" ").slice(0, 2).join(" "))
+      .filter((key) => !workspace.has(key)),
   );
   const groups = new Map();
   for (const l of report.licenses)

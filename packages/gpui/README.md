@@ -36,7 +36,7 @@ vp install
 
 `gpui:build` と `gpui:build:standalone` は `gpui-production` プロファイルでコンパイルし、wasm-bindgen の出力を Binaryen の `wasm-opt -Oz` で最適化します。初回は数分かかります。入力 Wasm、最適化ツール、オプションが同じ場合は Cargo の出力ディレクトリにある最適化結果を再利用します。ログには最適化前後のバイト数と、比較用の gzip（レベル9）・Brotli（品質6）のサイズを出力します。配信時の圧縮はサーバー側で設定してください。
 
-アイコンを追加するときは `crates/catlas-app/src/icons.rs` の一覧に名前と SVG ファイル名を追加します。指定したファイルだけを gpui-kit-assets からビルド時に埋め込みます。
+アイコンを追加するときは `crates/catlas-ui/src/icons.rs` の一覧に名前と SVG ファイル名を追加します。指定したファイルだけを gpui-kit-assets からビルド時に埋め込みます。
 
 ### 地図の位置を共有する
 
@@ -147,7 +147,23 @@ Settings → Rendering で描画設定を変更できます。設定はブラウ
 
 - `catlas-core` は描画に依存しないグラフ、履歴、検証と API データ変換です。フィーチャーは `packages/gpui/crates/catlas-core/features.json` をコンパイル時に読み込みます。
 - `catlas-map` は独立した平面地図ライブラリです。計算と空間検索はホスト上でも利用でき、GPUI の Map ウィジェットと PNG 読み込みは wasm32 用です。ネイティブ用の描画バックエンドは含みません。
-- `catlas-app` はブラウザ画面、API と認証を担当します。
+- `catlas-ui` はテーマ、アイコン、ヘッダーなど、画面間で共通の表示部品を提供します。
+- `catlas-workspace` は地図、編集状態、サイドバーの選択などを `Workspace` にまとめ、画面共通の操作を `WorkspaceHost` で定義します。
+- `catlas-app` はブラウザでの起動、画面の組み立て、API と認証を担当します。`src/panels.rs` で各画面のトレイトを `Catlas` に実装します。
+
+各画面は専用の crate に状態と描画処理を持ちます。画面同士は直接依存せず、別の画面に関わる操作はアプリに依頼します。
+
+| crate              | 担当                                 | アプリとの接点  |
+| ------------------ | ------------------------------------ | --------------- |
+| `catlas-home`      | ワールド一覧、検索、作成フォーム     | `HomeHost`      |
+| `catlas-inspector` | フィーチャー選択、属性と高さの編集   | `InspectorHost` |
+| `catlas-review`    | 差分の確認、検証結果、公開フォーム   | `ReviewHost`    |
+| `catlas-history`   | 変更履歴、地図上の比較、履歴グラフ   | `HistoryHost`   |
+| `catlas-settings`  | 表示設定、キャッシュ管理、ビルド情報 | `SettingsHost`  |
+
+個別の画面は `cargo check -p catlas-inspector --target wasm32-unknown-unknown --locked` のように確認できます。履歴グラフのテストはホスト上で `cargo test -p catlas-history --locked` を実行します。
+
+### 地図の使い方
 
 ```rust
 use catlas_map::{LayerGroup, Map, Marker, Point, Projection, TileLayer};
@@ -169,7 +185,7 @@ GPUI の `Context<Map>` から `map.set_layers(layers, cx)` でまとめて反�
 
 ```sh
 vp run gpui:test
-cargo clippy -p catlas-app -p catlas-map -p catlas-core --all-targets --locked -- -D warnings
+cargo clippy --workspace --all-targets --locked -- -D warnings
 cargo clippy -p catlas-app -p catlas-map -p catlas-core --target wasm32-unknown-unknown --locked -- -D warnings
 vp run gpui:build
 vp exec playwright install chromium firefox webkit

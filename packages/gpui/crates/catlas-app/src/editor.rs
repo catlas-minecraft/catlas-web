@@ -16,25 +16,25 @@ enum Placement {
 impl Catlas {
     pub fn layers(&mut self, cx: &mut Context<Self>) {
         if let Some(data) = self.pending_viewport.take() {
-            self.editor.rebase(catlas_core::Graph::from(data));
+            self.shared.editor.rebase(catlas_core::Graph::from(data));
         }
-        if self.panel == Panel::History && self.history.detail.is_some() {
+        if self.shared.panel == Panel::History && self.history.detail.is_some() {
             self.targets.clear();
             self.history_layers(cx);
             return;
         }
-        let graph = self.editor.graph();
+        let graph = self.shared.editor.graph();
         let mut group = LayerGroup::default();
         self.drag_snap = None;
         self.targets.clear();
-        let editing = self.user.is_some() && self.panel != Panel::History;
-        let can_drag = editing && self.editor.mode.is_none();
+        let editing = self.shared.user.is_some() && self.shared.panel != Panel::History;
+        let can_drag = editing && self.shared.editor.mode.is_none();
         for kind in [Kind::Area, Kind::Line, Kind::Node] {
             for (id, e) in graph.0.iter().filter(|(_, e)| e.geometry_kind == kind) {
                 if !editing && kind == Kind::Node && e.tags.is_empty() {
                     continue;
                 }
-                let selected = Some(*id) == self.editor.selected;
+                let selected = Some(*id) == self.shared.editor.selected;
                 let key = self.targets.len() as u64;
                 self.targets.push(Target::Item(*id));
                 let pts = || {
@@ -82,13 +82,14 @@ impl Catlas {
                 }
             }
         }
-        self.map.update(cx, |m, cx| {
+        self.shared.map.update(cx, |m, cx| {
             m.cancel_press();
             m.set_layers(group, cx)
         });
-        if self.panel == Panel::History {
+        if self.shared.panel == Panel::History {
             self.targets.clear();
-            self.map
+            self.shared
+                .map
                 .update(cx, |m, _| m.overlay = LayerGroup::default());
         } else {
             self.overlay(cx)
@@ -98,7 +99,7 @@ impl Catlas {
 
     pub(crate) fn sync_bluemap_overlay(&self, cx: &mut Context<Self>) {
         use catlas_bluemap::{Area3D, BlueMapOverlay, Line3D, Marker3D, Vec3};
-        let graph = self.editor.graph();
+        let graph = self.shared.editor.graph();
         let mut overlay = BlueMapOverlay::default();
         for (idx, target) in self.targets.iter().enumerate() {
             let Target::Item(id) = *target else {
@@ -107,7 +108,7 @@ impl Catlas {
             let Some(e) = graph.0.get(&id) else {
                 continue;
             };
-            let selected = Some(id) == self.editor.selected;
+            let selected = Some(id) == self.shared.editor.selected;
             let label = e
                 .tags
                 .get("name")
@@ -118,7 +119,7 @@ impl Catlas {
                     e.feature()
                         .and_then(|f| {
                             f.display_name
-                                .get(&self.locale)
+                                .get(&self.shared.locale)
                                 .or_else(|| f.display_name.values().next())
                         })
                         .cloned()
@@ -199,7 +200,8 @@ impl Catlas {
                 }
             }
         }
-        self.bluemap
+        self.shared
+            .bluemap
             .update(cx, |view, cx| view.set_overlay(overlay, cx));
     }
 
@@ -211,14 +213,14 @@ impl Catlas {
     ) {
         match event {
             BlueMapEvent::ViewChanged(cam3d) => {
-                if !self.view_mode.is_bluemap() {
+                if !self.shared.view_mode.is_bluemap() {
                     return;
                 }
                 let (center, zoom) =
-                    cam3d.to_2d_center_and_zoom(self.camera.projection.reference_zoom);
-                self.camera.center = center;
-                self.camera.zoom = zoom.clamp(0.0, 22.0);
-                self.camera.size = Point::new(cam3d.size.0, cam3d.size.1);
+                    cam3d.to_2d_center_and_zoom(self.shared.camera.projection.reference_zoom);
+                self.shared.camera.center = center;
+                self.shared.camera.zoom = zoom.clamp(0.0, 22.0);
+                self.shared.camera.size = Point::new(cam3d.size.0, cam3d.size.1);
                 self.sync_view_url(cx);
                 self.viewport(cx);
                 cx.notify();
@@ -237,7 +239,7 @@ impl Catlas {
                 self.open_bluemap_menu(position, block, hit, window, cx);
             }
             BlueMapEvent::Click(_, hit) => {
-                if self.busy || self.drafts.picker {
+                if self.shared.busy || self.drafts.picker {
                     return;
                 }
                 let selected = hit
@@ -245,9 +247,9 @@ impl Catlas {
                     .map(|t| match *t {
                         Target::Item(id) | Target::Midpoint(id, _) => id,
                     });
-                self.editor.selected = selected;
+                self.shared.editor.selected = selected;
                 if selected.is_some() {
-                    self.panel = Panel::Inspect;
+                    self.shared.panel = Panel::Inspect;
                     self.show_sidebar = Some(true);
                 }
                 self.sync_bluemap_overlay(cx);
@@ -260,7 +262,7 @@ impl Catlas {
         }
     }
     fn placement(&self, p: Point, target: Option<Target>, snap: catlas_core::Snap) -> Placement {
-        let editor = &self.editor;
+        let editor = &self.shared.editor;
         let start = editor
             .draft
             .first()
@@ -268,7 +270,7 @@ impl Catlas {
             .and_then(|&v| editor.vertex_point(v, snap))
             .map(position);
         if let Some(start) = start
-            && (p - start).length() * self.camera.scale() <= 10.
+            && (p - start).length() * self.shared.camera.scale() <= 10.
         {
             return if editor.draft.len() >= 3 {
                 Placement::Close(start)
@@ -298,30 +300,34 @@ impl Catlas {
 
     fn overlay(&self, cx: &mut Context<Self>) {
         let mut items = LayerGroup::default();
-        let cursor = self.cursor.map(|pixel| self.camera.world(pixel));
+        let cursor = self
+            .shared
+            .cursor
+            .map(|pixel| self.shared.camera.world(pixel));
         let mut coords = cursor;
-        if let Some(snap) = self.editor.draw_snap() {
+        if let Some(snap) = self.shared.editor.draw_snap() {
             let mut pts: Vec<_> = self
+                .shared
                 .editor
                 .draft
                 .iter()
-                .filter_map(|&v| self.editor.vertex_point(v, snap).map(position))
+                .filter_map(|&v| self.shared.editor.vertex_point(v, snap).map(position))
                 .collect();
             for &p in &pts {
                 items.add(Marker::layer(0, p).color(GOLD));
             }
-            if let Some(pixel) = self.cursor {
-                let map = self.map.read(cx);
+            if let Some(pixel) = self.shared.cursor {
+                let map = self.shared.map.read(cx);
                 let target = map
                     .scene
-                    .hit(self.camera, pixel)
+                    .hit(self.shared.camera, pixel)
                     .and_then(|g| self.targets.get(g.id as usize))
                     .copied();
-                let preview = match self.placement(self.camera.world(pixel), target, snap) {
+                let preview = match self.placement(self.shared.camera.world(pixel), target, snap) {
                     Placement::Add(_, p) => Some((p, 5.)),
                     Placement::Close(p) => Some((p, 9.)),
                     Placement::Select(id @ Id::Node(_)) => {
-                        Some((position(self.editor.graph().0[&id].geom), 7.))
+                        Some((position(self.shared.editor.graph().0[&id].geom), 7.))
                     }
                     _ => None,
                 };
@@ -344,7 +350,7 @@ impl Catlas {
                 cx.notify()
             });
         }
-        self.map.update(cx, |m, cx| {
+        self.shared.map.update(cx, |m, cx| {
             m.overlay = items;
             cx.notify()
         })
@@ -356,7 +362,10 @@ impl Catlas {
             _ => return,
         };
         // Finding every parent of a shared vertex only needs to happen once per drag.
-        let Some(snap) = self.drag_snap.or_else(|| self.editor.drag_snap(owner)) else {
+        let Some(snap) = self
+            .drag_snap
+            .or_else(|| self.shared.editor.drag_snap(owner))
+        else {
             return;
         };
         self.drag_snap = Some(snap);
@@ -366,7 +375,7 @@ impl Catlas {
             c.y = None;
             cx.notify()
         });
-        let graph = self.editor.graph();
+        let graph = self.shared.editor.graph();
         let point = |n: i64| {
             if moving == Some(n) {
                 Some(p)
@@ -374,7 +383,7 @@ impl Catlas {
                 graph.0.get(&Id::Node(n)).map(|node| position(node.geom))
             }
         };
-        self.map.update(cx, |map, cx| {
+        self.shared.map.update(cx, |map, cx| {
             map.preview_drag(
                 |g| {
                     if g.id == key {
@@ -423,13 +432,13 @@ impl Catlas {
         });
     }
     fn place(&mut self, target: Option<Target>, p: Point, drag: bool) {
-        if let Some(snap) = self.editor.draw_snap() {
+        if let Some(snap) = self.shared.editor.draw_snap() {
             match self.placement(p, target, snap) {
-                Placement::Add(v, _) => self.editor.vertex(v),
-                Placement::Close(_) => self.editor.finish(),
+                Placement::Add(v, _) => self.shared.editor.vertex(v),
+                Placement::Close(_) => self.shared.editor.finish(),
                 Placement::Select(id) => {
-                    self.editor.set_mode(None);
-                    self.editor.selected = Some(id);
+                    self.shared.editor.set_mode(None);
+                    self.shared.editor.selected = Some(id);
                 }
                 Placement::Blocked => {}
             }
@@ -437,52 +446,52 @@ impl Catlas {
         }
         match target {
             Some(Target::Midpoint(id, i)) => {
-                let refs = &self.editor.graph().0[&id].node_refs;
+                let refs = &self.shared.editor.graph().0[&id].node_refs;
                 if refs
                     .iter()
-                    .any(|n| !self.editor.graph().0.contains_key(&Id::Node(*n)))
+                    .any(|n| !self.shared.editor.graph().0.contains_key(&Id::Node(*n)))
                 {
                     return;
                 }
                 let y = refs[i - 1..=i]
                     .iter()
-                    .map(|n| self.editor.graph().0[&Id::Node(*n)].geom.y)
+                    .map(|n| self.shared.editor.graph().0[&Id::Node(*n)].geom.y)
                     .sum::<f64>()
                     / 2.;
-                self.editor.insert(id, i, world(p, y));
+                self.shared.editor.insert(id, i, world(p, y));
             }
             Some(Target::Item(id)) => {
-                self.editor.selected = Some(id);
+                self.shared.editor.selected = Some(id);
                 if drag && let Id::Node(n) = id {
-                    let y = self.editor.graph().0[&id].geom.y;
-                    self.editor.move_node(n, world(p, y))
+                    let y = self.shared.editor.graph().0[&id].geom.y;
+                    self.shared.editor.move_node(n, world(p, y))
                 }
             }
-            None => self.editor.selected = None,
+            None => self.shared.editor.selected = None,
         }
     }
     pub fn handle_map(&mut self, event: MapEvent, cx: &mut Context<Self>) {
         if let MapEvent::ViewChanged(c) = event {
-            self.camera = c;
+            self.shared.camera = c;
             self.sync_view_url(cx);
             if self.drafts.saved {
                 self.schedule_draft(cx);
             }
-            if self.panel == Panel::History && self.history.detail.is_some() {
+            if self.shared.panel == Panel::History && self.history.detail.is_some() {
                 cx.notify();
                 return;
             }
-            if self.panel != Panel::History && self.editor.mode.is_some() {
+            if self.shared.panel != Panel::History && self.shared.editor.mode.is_some() {
                 self.overlay(cx);
             }
             self.viewport(cx);
             cx.notify();
             return;
         }
-        if self.busy || self.drafts.picker {
+        if self.shared.busy || self.drafts.picker {
             return;
         }
-        if self.panel == Panel::History {
+        if self.shared.panel == Panel::History {
             match event {
                 MapEvent::Click(_, Some(i)) if self.history.detail.is_some() => {
                     self.select_history(Some(i as usize), cx)
@@ -500,8 +509,8 @@ impl Catlas {
         match event {
             MapEvent::ViewChanged(_) => {}
             MapEvent::Cursor(p) => {
-                self.cursor = Some(self.camera.screen(p));
-                if self.editor.mode.is_some() {
+                self.shared.cursor = Some(self.shared.camera.screen(p));
+                if self.shared.editor.mode.is_some() {
                     self.overlay(cx);
                 } else if self.drag_snap.is_none() {
                     self.coords.update(cx, |c, cx| {
@@ -513,13 +522,13 @@ impl Catlas {
                 return;
             }
             MapEvent::CursorLeft => {
-                self.cursor = None;
-                if self.editor.mode.is_some() {
+                self.shared.cursor = None;
+                if self.shared.editor.mode.is_some() {
                     self.overlay(cx);
                 }
                 return;
             }
-            _ if self.user.is_none() => return,
+            _ if self.shared.user.is_none() => return,
             MapEvent::Drag(i, p) => {
                 self.preview_drag(i, p, cx);
                 return;
@@ -532,14 +541,14 @@ impl Catlas {
             }
             MapEvent::Context(..) => return,
             MapEvent::Click(p, hit) => {
-                self.cursor = Some(self.camera.screen(p));
+                self.shared.cursor = Some(self.shared.camera.screen(p));
                 let resolved = hit.and_then(target);
                 self.flush_inspector_drafts(cx);
                 self.place(resolved, p, false);
                 self.changed(cx)
             }
             MapEvent::Drop(i, p) => {
-                self.cursor = Some(self.camera.screen(p));
+                self.shared.cursor = Some(self.shared.camera.screen(p));
                 let resolved = target(i);
                 self.flush_inspector_drafts(cx);
                 self.place(resolved, p, true);
@@ -550,9 +559,9 @@ impl Catlas {
     }
     pub fn changed(&mut self, cx: &mut Context<Self>) {
         self.schedule_draft(cx);
-        self.panel = Panel::Inspect;
+        self.shared.panel = Panel::Inspect;
         self.review.publish_error = None;
-        self.status.clear();
+        self.shared.status.clear();
         self.layers(cx);
         cx.notify()
     }

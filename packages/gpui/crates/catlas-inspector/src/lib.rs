@@ -1,12 +1,12 @@
-use super::{
-    Catlas,
-    ui::{Theme, button, col, label, row},
-};
-use crate::icons::IconName as I;
+#![cfg(target_arch = "wasm32")]
 use catlas_core::{
     CATEGORIES, Category, Entity as FeatureEntity, FEATURES, Feature, Field, FieldKind, Id, Kind,
     Tags, parse_hex_color,
 };
+use catlas_ui::{
+    col, feature_icon, icon_badge, icons::IconName as I, kind_icon, kind_name, label, row,
+};
+use catlas_workspace::{ViewMode, WorkspaceHost, button};
 use gpui::{
     Anchor, AppContext as _, Context, Div, Focusable as _, FontWeight, InteractiveElement,
     MouseButton, ParentElement, SharedString, Styled, Subscription, Window, div,
@@ -19,6 +19,17 @@ use gpui_kit::component::{
     menu::{DropdownMenu, PopupMenuItem},
 };
 use std::collections::BTreeMap;
+
+#[derive(Default, serde::Serialize, serde::Deserialize, PartialEq)]
+pub struct PendingInputs {
+    fields: Tags,
+    tags: Tags,
+    height: Option<String>,
+    key: String,
+    value: String,
+    generic: bool,
+    open: bool,
+}
 
 #[derive(Clone, Copy, PartialEq, Eq, Default)]
 enum InspectorTarget {
@@ -33,7 +44,7 @@ struct BoundInput {
     _sub: Subscription,
 }
 
-pub(super) struct InspectorState {
+pub struct InspectorState {
     target: InspectorTarget,
     synced_feature_id: Option<String>,
     synced_tags: Tags,
@@ -51,7 +62,7 @@ pub(super) struct InspectorState {
 }
 
 impl InspectorState {
-    pub(super) fn new(window: &mut Window, cx: &mut Context<Catlas>) -> Self {
+    pub fn new<T: InspectorHost>(window: &mut Window, cx: &mut Context<T>) -> Self {
         let search = cx.new(|cx| InputState::new(window, cx).placeholder("Search features…"));
         let new_tag_key = cx.new(|cx| InputState::new(window, cx).placeholder("key"));
         let new_tag_value = cx.new(|cx| InputState::new(window, cx).placeholder("value"));
@@ -66,9 +77,9 @@ impl InspectorState {
                 s.schedule_draft(cx);
             }
             if matches!(ev, InputEvent::PressEnter { .. }) {
-                let value_empty = s.inspector.new_tag_value.read(cx).value().is_empty();
+                let value_empty = s.inspector().new_tag_value.read(cx).value().is_empty();
                 if value_empty {
-                    s.inspector
+                    s.inspector()
                         .new_tag_value
                         .update(cx, |input, cx| input.focus(w, cx));
                 } else {
@@ -104,106 +115,56 @@ impl InspectorState {
     }
 }
 
-pub(super) fn kind_name(kind: Kind) -> &'static str {
-    match kind {
-        Kind::Node => "Point",
-        Kind::Line => "Line",
-        Kind::Area => "Area",
-    }
-}
-
-pub(super) fn kind_icon(kind: Kind) -> I {
-    match kind {
-        Kind::Node => I::MapPin,
-        Kind::Line => I::Route,
-        Kind::Area => I::Pentagon,
-    }
-}
-
-pub(super) fn feature_icon(feature: &Feature) -> I {
-    match feature.id.as_str() {
-        "portal.nether" => I::Sparkles,
-        "building.generic" => I::Building2,
-        "facility.automatic_storage" => I::Cpu,
-        "facility.storage" => I::Warehouse,
-        "facility.farm" => I::Wheat,
-        "facility.tree_farm" => I::Trees,
-        "place.base" => I::House,
-        "transport.station" => I::TrainFront,
-        "transport.subway_station" | "transport.subway" => I::TrainFrontTunnel,
-        "transport.rail" => I::TrainTrack,
-        _ => match feature.category.as_str() {
-            "portal" => I::Sparkles,
-            "building" => I::Building2,
-            "facility" => I::Warehouse,
-            "place" => I::House,
-            "transport" => I::TrainFront,
-            _ => feature
-                .applies_to
-                .first()
-                .copied()
-                .map_or(I::MapPin, kind_icon),
-        },
-    }
-}
-
-pub(super) fn icon_badge(t: &'static Theme, icon: I, size: f32) -> Div {
-    div()
-        .w(px(size))
-        .h(px(size))
-        .flex_none()
-        .flex()
-        .items_center()
-        .justify_center()
-        .rounded_lg()
-        .bg(rgb(t.panel))
-        .border_1()
-        .border_color(rgb(t.line))
-        .text_color(rgb(t.accent))
-        .child(icon)
-}
-
 fn category_for(feature: &Feature) -> Option<&'static Category> {
     CATEGORIES.iter().find(|c| c.id == feature.category)
 }
 
-pub(super) fn format_y(y: f64) -> String {
+fn format_y(y: f64) -> String {
     if y == 0.0 { "0".into() } else { y.to_string() }
 }
 
-impl Catlas {
-    pub(super) fn sync_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+pub trait InspectorHost: WorkspaceHost {
+    fn inspector(&self) -> &InspectorState;
+    fn inspector_mut(&mut self) -> &mut InspectorState;
+    fn changed(&mut self, cx: &mut Context<Self>);
+    fn tag(&mut self, id: Id, k: String, v: String, cx: &mut Context<Self>);
+    fn command(&mut self, key: &str, cx: &mut Context<Self>);
+    fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>);
+    fn sync_bluemap_overlay(&self, cx: &mut Context<Self>);
+
+    fn sync_inspector(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let selected_entity = self
+            .shared()
             .editor
             .selected
-            .and_then(|id| self.editor.graph().0.get(&id).cloned());
+            .and_then(|id| self.shared().editor.graph().0.get(&id).cloned());
         let current_target = if let Some(e) = &selected_entity {
             InspectorTarget::Entity(e.key())
-        } else if let Some(kind) = self.editor.mode {
+        } else if let Some(kind) = self.shared().editor.mode {
             InspectorTarget::Draw(kind)
         } else {
             InspectorTarget::Idle
         };
 
-        let target_changed = current_target != self.inspector.target;
+        let target_changed = current_target != self.inspector().target;
         if target_changed {
-            self.inspector.target = current_target;
-            self.inspector.picking_feature = false;
-            self.inspector.editing_generic = false;
-            self.inspector.tags_open = false;
-            self.inspector.synced_feature_id = None;
-            self.inspector.synced_tags.clear();
-            self.inspector.synced_y = None;
-            self.inspector.field_inputs.clear();
-            self.inspector.height_input = None;
-            self.inspector.tag_inputs.clear();
-            self.inspector
+            self.inspector_mut().target = current_target;
+            self.inspector_mut().picking_feature = false;
+            self.inspector_mut().editing_generic = false;
+            self.inspector_mut().tags_open = false;
+            self.inspector_mut().synced_feature_id = None;
+            self.inspector_mut().synced_tags.clear();
+            self.inspector_mut().synced_y = None;
+            self.inspector_mut().field_inputs.clear();
+            self.inspector_mut().height_input = None;
+            self.inspector_mut().tag_inputs.clear();
+            self.inspector()
                 .search
                 .update(cx, |input, cx| input.set_value("", window, cx));
-            self.inspector
+            self.inspector()
                 .new_tag_key
                 .update(cx, |input, cx| input.set_value("", window, cx));
-            self.inspector
+            self.inspector()
                 .new_tag_value
                 .update(cx, |input, cx| input.set_value("", window, cx));
         }
@@ -214,10 +175,10 @@ impl Catlas {
         let id = entity.key();
         let feature = entity.feature();
         let feature_id = feature.map(|f| f.id.clone());
-        let feature_changed = target_changed || feature_id != self.inspector.synced_feature_id;
-        let tags_changed = target_changed || entity.tags != self.inspector.synced_tags;
+        let feature_changed = target_changed || feature_id != self.inspector().synced_feature_id;
+        let tags_changed = target_changed || entity.tags != self.inspector().synced_tags;
         let current_y = (entity.geometry_kind == Kind::Node).then_some(entity.geom.y);
-        let y_changed = target_changed || current_y != self.inspector.synced_y;
+        let y_changed = target_changed || current_y != self.inspector().synced_y;
 
         if !feature_changed && !tags_changed && !y_changed {
             return;
@@ -233,13 +194,13 @@ impl Catlas {
                 }
                 let val = entity.tags.get(&field.tag).cloned().unwrap_or_default();
                 let prev = self
-                    .inspector
+                    .inspector()
                     .synced_tags
                     .get(&field.tag)
                     .cloned()
                     .unwrap_or_default();
                 if val != prev
-                    && let Some(bound) = self.inspector.field_inputs.get(&field.tag)
+                    && let Some(bound) = self.inspector().field_inputs.get(&field.tag)
                     && !bound.state.read(cx).focus_handle(cx).is_focused(window)
                 {
                     bound.state.update(cx, |s, cx| s.set_value(val, window, cx));
@@ -250,10 +211,10 @@ impl Catlas {
         // 2. Sync Node Height Y input
         if target_changed {
             if let Some(y) = current_y {
-                self.inspector.height_input = Some(self.bind_height_input(id, y, window, cx));
+                self.inspector_mut().height_input = Some(self.bind_height_input(id, y, window, cx));
             }
         } else if y_changed
-            && let (Some(y), Some(bound)) = (current_y, &self.inspector.height_input)
+            && let (Some(y), Some(bound)) = (current_y, &self.inspector().height_input)
             && !bound.state.read(cx).focus_handle(cx).is_focused(window)
         {
             bound
@@ -263,12 +224,12 @@ impl Catlas {
 
         // 3. Incrementally sync All tags inputs (never recreate unchanged rows)
         if tags_changed {
-            self.inspector
+            self.inspector_mut()
                 .tag_inputs
                 .retain(|k, _| entity.tags.contains_key(k));
             for (k, v) in &entity.tags {
-                if let Some(bound) = self.inspector.tag_inputs.get(k) {
-                    let prev = self.inspector.synced_tags.get(k);
+                if let Some(bound) = self.inspector().tag_inputs.get(k) {
+                    let prev = self.inspector().synced_tags.get(k);
                     if prev != Some(v) && !bound.state.read(cx).focus_handle(cx).is_focused(window)
                     {
                         bound
@@ -277,27 +238,168 @@ impl Catlas {
                     }
                 } else {
                     let bound = self.bind_tag_input(id, k.clone(), v.clone(), window, cx);
-                    self.inspector.tag_inputs.insert(k.clone(), bound);
+                    self.inspector_mut().tag_inputs.insert(k.clone(), bound);
                 }
             }
         }
 
         // If user edited/deleted tags so the entity lost its feature while editing,
         // keep them in generic editor rather than abruptly jumping back to picker.
-        if !target_changed && self.inspector.synced_feature_id.is_some() && feature_id.is_none() {
-            self.inspector.editing_generic = true;
-            self.inspector.tags_open = true;
+        if !target_changed && self.inspector().synced_feature_id.is_some() && feature_id.is_none() {
+            self.inspector_mut().editing_generic = true;
+            self.inspector_mut().tags_open = true;
         }
         // If a feature is assigned, leave generic-only mode.
         if feature_id.is_some() {
-            self.inspector.editing_generic = false;
+            self.inspector_mut().editing_generic = false;
         }
 
-        self.inspector.synced_feature_id = feature_id;
-        self.inspector.synced_tags = entity.tags;
-        self.inspector.synced_y = current_y;
+        self.inspector_mut().synced_feature_id = feature_id;
+        self.inspector_mut().synced_tags = entity.tags;
+        self.inspector_mut().synced_y = current_y;
     }
 
+    fn flush_inspector_drafts(&mut self, cx: &mut Context<Self>) {
+        let InspectorTarget::Entity(id) = self.inspector().target else {
+            return;
+        };
+        if !self.shared().editor.graph().0.contains_key(&id) {
+            return;
+        }
+        let field_drafts: Vec<(String, String)> = self
+            .inspector()
+            .field_inputs
+            .iter()
+            .map(|(k, bound)| (k.clone(), bound.state.read(cx).value().to_string()))
+            .collect();
+        for (k, v) in field_drafts {
+            let synced = self
+                .inspector()
+                .synced_tags
+                .get(&k)
+                .map(String::as_str)
+                .unwrap_or("");
+            if v != synced {
+                self.commit_tag_if_changed(id, &k, v, cx);
+            }
+        }
+        let tag_drafts: Vec<(String, String)> = self
+            .inspector()
+            .tag_inputs
+            .iter()
+            .map(|(k, bound)| (k.clone(), bound.state.read(cx).value().to_string()))
+            .collect();
+        for (k, v) in tag_drafts {
+            let synced = self
+                .inspector()
+                .synced_tags
+                .get(&k)
+                .map(String::as_str)
+                .unwrap_or("");
+            if v != synced {
+                self.commit_tag_if_changed(id, &k, v, cx);
+            }
+        }
+        if let Some(bound) = &self.inspector().height_input {
+            let raw = bound.state.read(cx).value().to_string();
+            if let Some(synced) = self.inspector().synced_y
+                && raw.trim() != format_y(synced)
+            {
+                self.commit_height(id, &raw, None, cx);
+            }
+        }
+    }
+
+    fn render_inspector(&self, cx: &mut Context<Self>) -> Div {
+        if self.shared().view_mode.is_bluemap() || self.shared().user.is_none() {
+            return self.render_readonly_inspector(cx);
+        }
+        let item = self
+            .shared()
+            .editor
+            .selected
+            .and_then(|id| self.shared().editor.graph().0.get(&id));
+        if let Some(e) = item {
+            let feature = e.feature();
+            let show_picker = self.inspector().picking_feature
+                || (feature.is_none() && !self.inspector().editing_generic);
+            if show_picker {
+                self.render_feature_picker(e, feature, cx)
+            } else {
+                self.render_feature_editor(e, feature, cx)
+            }
+        } else if let Some(kind) = self.shared().editor.mode {
+            self.render_draw_mode(kind, cx)
+        } else {
+            self.render_idle_inspector(cx)
+        }
+    }
+
+    fn pending_inputs(&self, cx: &gpui::App) -> PendingInputs {
+        let i = self.inspector();
+        if !matches!(i.target, InspectorTarget::Entity(id) if Some(id)==self.shared().editor.selected)
+        {
+            return PendingInputs::default();
+        }
+        let changed = |inputs: &BTreeMap<String, BoundInput>| {
+            inputs
+                .iter()
+                .filter_map(|(k, b)| {
+                    let v = b.state.read(cx).value().to_string();
+                    (v != i.synced_tags.get(k).map(String::as_str).unwrap_or(""))
+                        .then(|| (k.clone(), v))
+                })
+                .collect()
+        };
+        let mut values = PendingInputs {
+            fields: changed(&i.field_inputs),
+            tags: changed(&i.tag_inputs),
+            height: i
+                .height_input
+                .as_ref()
+                .map(|b| b.state.read(cx).value().to_string())
+                .filter(|v| Some(v.clone()) != i.synced_y.map(format_y)),
+            key: i.new_tag_key.read(cx).value().to_string(),
+            value: i.new_tag_value.read(cx).value().to_string(),
+            ..Default::default()
+        };
+        if values != PendingInputs::default() {
+            values.generic = i.editing_generic;
+            values.open = i.tags_open;
+        }
+        values
+    }
+    fn restore_inputs(
+        &mut self,
+        values: PendingInputs,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let i = self.inspector_mut();
+        i.editing_generic = values.generic;
+        i.tags_open = values.open;
+        for (inputs, saved) in [
+            (&i.field_inputs, values.fields),
+            (&i.tag_inputs, values.tags),
+        ] {
+            for (k, v) in saved {
+                if let Some(b) = inputs.get(&k) {
+                    b.state.update(cx, |s, cx| s.set_value(v, window, cx));
+                }
+            }
+        }
+        if let (Some(b), Some(v)) = (&i.height_input, values.height) {
+            b.state.update(cx, |s, cx| s.set_value(v, window, cx));
+        }
+        i.new_tag_key
+            .update(cx, |s, cx| s.set_value(values.key, window, cx));
+        i.new_tag_value
+            .update(cx, |s, cx| s.set_value(values.value, window, cx));
+    }
+}
+
+impl<T: InspectorHost> PanelExt for T {}
+trait PanelExt: InspectorHost {
     fn rebuild_field_inputs(
         &mut self,
         id: Id,
@@ -306,8 +408,8 @@ impl Catlas {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
-        let locale = self.locale.clone();
-        self.inspector.field_inputs.clear();
+        let locale = self.shared().locale.clone();
+        self.inspector_mut().field_inputs.clear();
         let Some(f) = feature else {
             return;
         };
@@ -345,12 +447,12 @@ impl Catlas {
                         InputEvent::PressEnter { .. } => {
                             let val = input.read(cx).value().to_string();
                             s.commit_tag_if_changed(id, &commit_tag, val, cx);
-                            s.focus.focus(w, cx);
+                            s.shared().focus.focus(w, cx);
                         }
                         _ => {}
                     },
                 );
-            self.inspector
+            self.inspector_mut()
                 .field_inputs
                 .insert(tag, BoundInput { state, _sub: sub });
         }
@@ -376,7 +478,7 @@ impl Catlas {
                 InputEvent::PressEnter { .. } => {
                     let raw = input.read(cx).value().to_string();
                     s.commit_height(id, &raw, Some((input.clone(), w)), cx);
-                    s.focus.focus(w, cx);
+                    s.shared().focus.focus(w, cx);
                 }
                 _ => {}
             },
@@ -405,7 +507,7 @@ impl Catlas {
                 InputEvent::PressEnter { .. } => {
                     let next = input.read(cx).value().to_string();
                     s.commit_tag_if_changed(id, &key, next, cx);
-                    s.focus.focus(w, cx);
+                    s.shared().focus.focus(w, cx);
                 }
                 _ => {}
             },
@@ -414,7 +516,7 @@ impl Catlas {
     }
 
     fn commit_tag_if_changed(&mut self, id: Id, key: &str, value: String, cx: &mut Context<Self>) {
-        let Some(entity) = self.editor.graph().0.get(&id) else {
+        let Some(entity) = self.shared().editor.graph().0.get(&id) else {
             return;
         };
         let current = entity.tags.get(key).map(String::as_str).unwrap_or("");
@@ -431,14 +533,14 @@ impl Catlas {
         reset: Option<(gpui::Entity<InputState>, &mut Window)>,
         cx: &mut Context<Self>,
     ) {
-        let Some(entity) = self.editor.graph().0.get(&id) else {
+        let Some(entity) = self.shared().editor.graph().0.get(&id) else {
             return;
         };
         let current = entity.geom.y;
         match raw.trim().parse::<f64>() {
             Ok(y) if y.is_finite() => {
                 if (y - current).abs() > f64::EPSILON {
-                    self.editor.edit(|g| {
+                    self.shared_mut().editor.edit(|g| {
                         if let Some(e) = g.0.get_mut(&id) {
                             e.geom.y = y;
                         }
@@ -447,7 +549,7 @@ impl Catlas {
                 }
             }
             _ => {
-                self.status = "Height must be a number.".into();
+                self.shared_mut().status = "Height must be a number.".into();
                 if let Some((input, window)) = reset {
                     input.update(cx, |s, cx| s.set_value(format_y(current), window, cx));
                 }
@@ -457,112 +559,38 @@ impl Catlas {
     }
 
     fn commit_new_tag(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(id) = self.editor.selected else {
+        let Some(id) = self.shared().editor.selected else {
             return;
         };
         let key = self
-            .inspector
+            .inspector()
             .new_tag_key
             .read(cx)
             .value()
             .trim()
             .to_owned();
-        let val = self.inspector.new_tag_value.read(cx).value().to_string();
+        let val = self.inspector().new_tag_value.read(cx).value().to_string();
         if key.is_empty() || val.is_empty() {
             return;
         }
         self.tag(id, key, val, cx);
-        self.inspector
+        self.inspector()
             .new_tag_key
             .update(cx, |s, cx| s.set_value("", window, cx));
-        self.inspector
+        self.inspector()
             .new_tag_value
             .update(cx, |s, cx| s.set_value("", window, cx));
-        self.focus.focus(window, cx);
+        self.shared().focus.focus(window, cx);
     }
 
     /// Commit any uncommitted inline input edits before switching panels, selection, or undo/redo.
-    pub(super) fn flush_inspector_drafts(&mut self, cx: &mut Context<Self>) {
-        let InspectorTarget::Entity(id) = self.inspector.target else {
-            return;
-        };
-        if !self.editor.graph().0.contains_key(&id) {
-            return;
-        }
-        let field_drafts: Vec<(String, String)> = self
-            .inspector
-            .field_inputs
-            .iter()
-            .map(|(k, bound)| (k.clone(), bound.state.read(cx).value().to_string()))
-            .collect();
-        for (k, v) in field_drafts {
-            let synced = self
-                .inspector
-                .synced_tags
-                .get(&k)
-                .map(String::as_str)
-                .unwrap_or("");
-            if v != synced {
-                self.commit_tag_if_changed(id, &k, v, cx);
-            }
-        }
-        let tag_drafts: Vec<(String, String)> = self
-            .inspector
-            .tag_inputs
-            .iter()
-            .map(|(k, bound)| (k.clone(), bound.state.read(cx).value().to_string()))
-            .collect();
-        for (k, v) in tag_drafts {
-            let synced = self
-                .inspector
-                .synced_tags
-                .get(&k)
-                .map(String::as_str)
-                .unwrap_or("");
-            if v != synced {
-                self.commit_tag_if_changed(id, &k, v, cx);
-            }
-        }
-        if let Some(bound) = &self.inspector.height_input {
-            let raw = bound.state.read(cx).value().to_string();
-            if let Some(synced) = self.inspector.synced_y
-                && raw.trim() != format_y(synced)
-            {
-                self.commit_height(id, &raw, None, cx);
-            }
-        }
-    }
-
-    pub(super) fn render_inspector(&self, cx: &mut Context<Self>) -> Div {
-        if self.view_mode.is_bluemap() || self.user.is_none() {
-            return self.render_readonly_inspector(cx);
-        }
-        let item = self
-            .editor
-            .selected
-            .and_then(|id| self.editor.graph().0.get(&id));
-        if let Some(e) = item {
-            let feature = e.feature();
-            let show_picker = self.inspector.picking_feature
-                || (feature.is_none() && !self.inspector.editing_generic);
-            if show_picker {
-                self.render_feature_picker(e, feature, cx)
-            } else {
-                self.render_feature_editor(e, feature, cx)
-            }
-        } else if let Some(kind) = self.editor.mode {
-            self.render_draw_mode(kind, cx)
-        } else {
-            self.render_idle_inspector(cx)
-        }
-    }
-
     fn render_readonly_inspector(&self, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let Some(e) = self
+            .shared()
             .editor
             .selected
-            .and_then(|id| self.editor.graph().0.get(&id))
+            .and_then(|id| self.shared().editor.graph().0.get(&id))
         else {
             return col()
                 .gap_3()
@@ -601,7 +629,7 @@ impl Catlas {
                 feature
                     .and_then(|f| {
                         f.display_name
-                            .get(&self.locale)
+                            .get(&self.shared().locale)
                             .or_else(|| f.display_name.values().next())
                     })
                     .cloned()
@@ -642,7 +670,7 @@ impl Catlas {
                             .ghost()
                             .tooltip("Close")
                             .on_click(cx.listener(|s, _, _, cx| {
-                                s.editor.selected = None;
+                                s.shared_mut().editor.selected = None;
                                 s.sync_bluemap_overlay(cx);
                                 cx.notify();
                             })),
@@ -698,7 +726,7 @@ impl Catlas {
             panel = panel.child(tags_box);
         }
 
-        if self.user.is_some() && self.view_mode.is_bluemap() {
+        if self.shared().user.is_some() && self.shared().view_mode.is_bluemap() {
             panel = panel.child(
                 Button::new("switch-to-2d-edit")
                     .icon(I::Pencil)
@@ -706,8 +734,8 @@ impl Catlas {
                     .h(px(34.))
                     .primary()
                     .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
-                            s.set_view_mode(super::ViewMode::Tiles2D, cx);
+                        if !s.shared().busy {
+                            s.set_view_mode(ViewMode::Tiles2D, cx);
                         }
                     })),
             );
@@ -812,13 +840,13 @@ impl Catlas {
 
     fn render_draw_mode(&self, kind: Kind, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let locale = &self.locale;
+        let locale = &self.shared().locale;
         let min_vertices = match kind {
             Kind::Node => 1,
             Kind::Line => 2,
             Kind::Area => 3,
         };
-        let can_finish = self.editor.draft.len() >= min_vertices;
+        let can_finish = self.shared().editor.draft.len() >= min_vertices;
         let hint = match kind {
             Kind::Node => "Click on the map to place a point.",
             Kind::Line => "Click vertices on the map. Press Enter to finish.",
@@ -857,13 +885,14 @@ impl Catlas {
         panel = panel.child(actions).child(div().h(px(1.)).bg(rgb(t.line)));
 
         let chosen = self
+            .shared()
             .editor
             .preset
             .and_then(|i| FEATURES.get(i))
             .filter(|f| f.applies_to.contains(&kind));
 
         if let Some(f) = chosen
-            && !self.inspector.picking_feature
+            && !self.inspector().picking_feature
         {
             let cat = category_for(f).map(|c| c.label(locale)).unwrap_or_default();
             let sub = if cat.is_empty() {
@@ -905,8 +934,8 @@ impl Catlas {
                                     .tooltip("Clear feature type")
                                     .accessibility_label("Clear feature type")
                                     .on_click(cx.listener(|s, _, _, cx| {
-                                        s.editor.preset = None;
-                                        s.inspector.picking_feature = false;
+                                        s.shared_mut().editor.preset = None;
+                                        s.inspector_mut().picking_feature = false;
                                         s.changed(cx);
                                     })),
                             ),
@@ -921,7 +950,7 @@ impl Catlas {
                             .w_full()
                             .h(px(30.))
                             .on_click(cx.listener(|s, _, _, cx| {
-                                s.inspector.picking_feature = true;
+                                s.inspector_mut().picking_feature = true;
                                 cx.notify();
                             })),
                     ),
@@ -939,7 +968,7 @@ impl Catlas {
                                     .ghost()
                                     .compact()
                                     .on_click(cx.listener(|s, _, _, cx| {
-                                        s.inspector.picking_feature = false;
+                                        s.inspector_mut().picking_feature = false;
                                         cx.notify();
                                     })),
                             )
@@ -959,7 +988,7 @@ impl Catlas {
     ) -> Div {
         let t = self.theme();
         let kind = e.geometry_kind;
-        let can_go_back = current.is_some() || self.inspector.editing_generic;
+        let can_go_back = current.is_some() || self.inspector().editing_generic;
 
         let mut header = row().gap_2();
         if can_go_back {
@@ -973,7 +1002,7 @@ impl Catlas {
                     .tooltip("Back")
                     .accessibility_label("Back")
                     .on_click(cx.listener(|s, _, _, cx| {
-                        s.inspector.picking_feature = false;
+                        s.inspector_mut().picking_feature = false;
                         cx.notify();
                     })),
             );
@@ -1020,9 +1049,9 @@ impl Catlas {
                         .on_mouse_down(
                             MouseButton::Left,
                             cx.listener(|s, _, _, cx| {
-                                s.inspector.picking_feature = false;
-                                s.inspector.editing_generic = true;
-                                s.inspector.tags_open = true;
+                                s.inspector_mut().picking_feature = false;
+                                s.inspector_mut().editing_generic = true;
+                                s.inspector_mut().tags_open = true;
                                 cx.notify();
                             }),
                         )
@@ -1061,8 +1090,8 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let locale = &self.locale;
-        let query = self.inspector.search.read(cx).value().to_string();
+        let locale = &self.shared().locale;
+        let query = self.inspector().search.read(cx).value().to_string();
 
         let applicable: Vec<(usize, &'static Feature)> = FEATURES
             .iter()
@@ -1073,7 +1102,7 @@ impl Catlas {
         let mut container = col().gap_2p5();
         if applicable.len() > 1 {
             container = container.child(
-                Input::new(&self.inspector.search)
+                Input::new(&self.inspector().search)
                     .small()
                     .cleanable(true)
                     .prefix(div().text_color(rgb(t.muted)).child(I::Search)),
@@ -1149,7 +1178,7 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let locale = &self.locale;
+        let locale = &self.shared().locale;
         let mut list = col()
             .gap_0()
             .rounded_lg()
@@ -1177,24 +1206,24 @@ impl Catlas {
                     .on_mouse_down(
                         MouseButton::Left,
                         cx.listener(move |s, _, w, cx| {
-                            if s.busy {
+                            if s.shared().busy {
                                 return;
                             }
-                            if let Some(id) = s.editor.selected {
-                                s.editor.edit(|g| {
+                            if let Some(id) = s.shared().editor.selected {
+                                s.shared_mut().editor.edit(|g| {
                                     if let Some(entity) = g.0.get_mut(&id) {
                                         entity.assign(f);
                                     }
                                 });
-                                s.inspector.picking_feature = false;
-                                s.inspector.editing_generic = false;
+                                s.inspector_mut().picking_feature = false;
+                                s.inspector_mut().editing_generic = false;
                                 s.changed(cx);
                             } else {
-                                s.editor.preset = Some(idx);
-                                s.inspector.picking_feature = false;
+                                s.shared_mut().editor.preset = Some(idx);
+                                s.inspector_mut().picking_feature = false;
                                 s.changed(cx);
                             }
-                            s.focus.focus(w, cx);
+                            s.shared().focus.focus(w, cx);
                         }),
                     )
                     .child(icon_badge(t, feature_icon(f), 28.))
@@ -1242,7 +1271,7 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let locale = &self.locale;
+        let locale = &self.shared().locale;
         let id = e.key();
 
         let type_name = feature
@@ -1292,8 +1321,8 @@ impl Catlas {
                     .compact()
                     .on_click(cx.listener(|s, _, w, cx| {
                         s.flush_inspector_drafts(cx);
-                        s.inspector.picking_feature = true;
-                        s.inspector
+                        s.inspector_mut().picking_feature = true;
+                        s.inspector()
                             .search
                             .update(cx, |input, cx| input.set_value("", w, cx));
                         cx.notify();
@@ -1339,11 +1368,15 @@ impl Catlas {
         cx: &mut Context<Self>,
     ) -> Div {
         let t = self.theme();
-        let locale = &self.locale;
+        let locale = &self.shared().locale;
         let id = e.key();
         let current = e.tags.get(&field.tag).cloned().unwrap_or_default();
         let missing = field.required && current.is_empty();
-        let danger = rgb(if self.light { 0xad2537 } else { 0xff968b });
+        let danger = rgb(if self.shared().light {
+            0xad2537
+        } else {
+            0xff968b
+        });
 
         let field_label = row()
             .justify_between()
@@ -1367,8 +1400,10 @@ impl Catlas {
 
         let control = match field.kind {
             FieldKind::Text => {
-                if let Some(bound) = self.inspector.field_inputs.get(&field.tag) {
-                    let mut input = Input::new(&bound.state).small().disabled(self.busy);
+                if let Some(bound) = self.inspector().field_inputs.get(&field.tag) {
+                    let mut input = Input::new(&bound.state)
+                        .small()
+                        .disabled(self.shared().busy);
                     if field.tag == "colour" {
                         let draft = bound.state.read(cx).value().to_string();
                         let parsed = parse_hex_color(&draft);
@@ -1390,7 +1425,7 @@ impl Catlas {
             FieldKind::Select => {
                 let entity = cx.entity().downgrade();
                 let tag = field.tag.clone();
-                let locale_owned = self.locale.clone();
+                let locale_owned = self.shared().locale.clone();
                 let current_val = current.clone();
                 let display = if current.is_empty() {
                     SharedString::from("Not set")
@@ -1412,7 +1447,7 @@ impl Catlas {
                         .text_color(rgb(if is_unset { t.muted } else { t.text }))
                         .label(display)
                         .dropdown_caret(true)
-                        .disabled(self.busy)
+                        .disabled(self.shared().busy)
                         .dropdown_menu_with_anchor(Anchor::BottomLeft, move |mut menu, _, _| {
                             menu = menu.min_w(px(220.)).max_h(px(260.)).scrollable(true);
                             if field.allow_unset {
@@ -1424,7 +1459,7 @@ impl Catlas {
                                             .checked(current_val.is_empty())
                                             .on_click(move |_, _, cx| {
                                                 let _ = entity.update(cx, |s, cx| {
-                                                    if !s.busy {
+                                                    if !s.shared().busy {
                                                         s.tag(id, tag.clone(), String::new(), cx);
                                                     }
                                                 });
@@ -1450,7 +1485,7 @@ impl Catlas {
                                         .checked(checked)
                                         .on_click(move |_, _, cx| {
                                             let _ = entity.update(cx, |s, cx| {
-                                                if !s.busy {
+                                                if !s.shared().busy {
                                                     s.tag(id, tag.clone(), val.clone(), cx);
                                                 }
                                             });
@@ -1496,7 +1531,7 @@ impl Catlas {
                             .child(div().text_xs().child(format!("{}", e.geom.z))),
                     );
                 section = section.child(coords);
-                if let Some(bound) = &self.inspector.height_input {
+                if let Some(bound) = &self.inspector().height_input {
                     section = section.child(
                         row()
                             .gap_2()
@@ -1509,10 +1544,11 @@ impl Catlas {
                                     .child("Height Y"),
                             )
                             .child(
-                                div()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .child(Input::new(&bound.state).small().disabled(self.busy)),
+                                div().flex_1().min_w_0().child(
+                                    Input::new(&bound.state)
+                                        .small()
+                                        .disabled(self.shared().busy),
+                                ),
                             ),
                     );
                 }
@@ -1535,7 +1571,7 @@ impl Catlas {
     fn render_all_tags_section(&self, e: &FeatureEntity, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
         let id = e.key();
-        let open = self.inspector.tags_open || self.inspector.editing_generic;
+        let open = self.inspector().tags_open || self.inspector().editing_generic;
         let count = e.tags.len();
 
         let toggle = div()
@@ -1549,8 +1585,8 @@ impl Catlas {
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|s, _, _, cx| {
-                    if !s.inspector.editing_generic {
-                        s.inspector.tags_open = !s.inspector.tags_open;
+                    if !s.inspector().editing_generic {
+                        s.inspector_mut().tags_open = !s.inspector().tags_open;
                         cx.notify();
                     }
                 }),
@@ -1601,11 +1637,11 @@ impl Catlas {
         } else {
             for (idx, k) in e.tags.keys().enumerate() {
                 let delete_key = k.clone();
-                let val_el = self.inspector.tag_inputs.get(k).map(|bound| {
+                let val_el = self.inspector().tag_inputs.get(k).map(|bound| {
                     Input::new(&bound.state)
                         .small()
                         .appearance(false)
-                        .disabled(self.busy)
+                        .disabled(self.shared().busy)
                 });
                 table = table.child(
                     row()
@@ -1646,7 +1682,7 @@ impl Catlas {
                                 .tooltip(format!("Remove {k}"))
                                 .accessibility_label(format!("Remove {k}"))
                                 .on_click(cx.listener(move |s, _, _, cx| {
-                                    if !s.busy {
+                                    if !s.shared().busy {
                                         s.tag(id, delete_key.clone(), String::new(), cx);
                                     }
                                 })),
@@ -1669,18 +1705,18 @@ impl Catlas {
                     .border_r_1()
                     .border_color(rgb(t.line))
                     .child(
-                        Input::new(&self.inspector.new_tag_key)
+                        Input::new(&self.inspector().new_tag_key)
                             .small()
                             .appearance(false)
-                            .disabled(self.busy),
+                            .disabled(self.shared().busy),
                     ),
             )
             .child(
                 div().flex_1().min_w_0().px_1p5().child(
-                    Input::new(&self.inspector.new_tag_value)
+                    Input::new(&self.inspector().new_tag_value)
                         .small()
                         .appearance(false)
-                        .disabled(self.busy),
+                        .disabled(self.shared().busy),
                 ),
             )
             .child(
@@ -1692,7 +1728,7 @@ impl Catlas {
                     .tooltip("Add tag")
                     .accessibility_label("Add tag")
                     .on_click(cx.listener(|s, _, w, cx| {
-                        if !s.busy {
+                        if !s.shared().busy {
                             s.commit_new_tag(w, cx);
                         }
                     })),
@@ -1701,78 +1737,5 @@ impl Catlas {
         table = table.child(add_row);
         section = section.child(table);
         section
-    }
-}
-
-#[derive(Default, serde::Serialize, serde::Deserialize, PartialEq)]
-pub(super) struct PendingInputs {
-    fields: Tags,
-    tags: Tags,
-    height: Option<String>,
-    key: String,
-    value: String,
-    generic: bool,
-    open: bool,
-}
-impl Catlas {
-    pub(super) fn pending_inputs(&self, cx: &gpui::App) -> PendingInputs {
-        let i = &self.inspector;
-        if !matches!(i.target, InspectorTarget::Entity(id) if Some(id)==self.editor.selected) {
-            return PendingInputs::default();
-        }
-        let changed = |inputs: &BTreeMap<String, BoundInput>| {
-            inputs
-                .iter()
-                .filter_map(|(k, b)| {
-                    let v = b.state.read(cx).value().to_string();
-                    (v != i.synced_tags.get(k).map(String::as_str).unwrap_or(""))
-                        .then(|| (k.clone(), v))
-                })
-                .collect()
-        };
-        let mut values = PendingInputs {
-            fields: changed(&i.field_inputs),
-            tags: changed(&i.tag_inputs),
-            height: i
-                .height_input
-                .as_ref()
-                .map(|b| b.state.read(cx).value().to_string())
-                .filter(|v| Some(v.clone()) != i.synced_y.map(format_y)),
-            key: i.new_tag_key.read(cx).value().to_string(),
-            value: i.new_tag_value.read(cx).value().to_string(),
-            ..Default::default()
-        };
-        if values != PendingInputs::default() {
-            values.generic = i.editing_generic;
-            values.open = i.tags_open;
-        }
-        values
-    }
-    pub(super) fn restore_inputs(
-        &mut self,
-        values: PendingInputs,
-        window: &mut Window,
-        cx: &mut Context<Self>,
-    ) {
-        let i = &mut self.inspector;
-        i.editing_generic = values.generic;
-        i.tags_open = values.open;
-        for (inputs, saved) in [
-            (&i.field_inputs, values.fields),
-            (&i.tag_inputs, values.tags),
-        ] {
-            for (k, v) in saved {
-                if let Some(b) = inputs.get(&k) {
-                    b.state.update(cx, |s, cx| s.set_value(v, window, cx));
-                }
-            }
-        }
-        if let (Some(b), Some(v)) = (&i.height_input, values.height) {
-            b.state.update(cx, |s, cx| s.set_value(v, window, cx));
-        }
-        i.new_tag_key
-            .update(cx, |s, cx| s.set_value(values.key, window, cx));
-        i.new_tag_value
-            .update(cx, |s, cx| s.set_value(values.value, window, cx));
     }
 }

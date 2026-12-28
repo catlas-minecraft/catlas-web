@@ -1,7 +1,5 @@
-#[path = "../src/history_graph.rs"]
-mod history_graph;
 use catlas_api_client::HistoryEntity;
-use history_graph::changes;
+use catlas_history::history_graph::changes;
 use serde_json::json;
 
 fn graph() -> Vec<HistoryEntity> {

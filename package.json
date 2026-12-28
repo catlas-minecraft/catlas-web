@@ -6,7 +6,7 @@
     "gpui:debug": "bash packages/gpui/scripts/build.sh dev && vp dev --config packages/gpui/vite.config.ts",
     "gpui:build": "bash packages/gpui/scripts/build.sh production --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.ts",
     "gpui:build:standalone": "bash packages/gpui/scripts/build.sh production --remove-name-section && tsc -p packages/gpui && vp build --config packages/gpui/vite.config.ts --mode standalone",
-    "gpui:test": "cargo test -p catlas-app -p catlas-bluemap -p catlas-core -p catlas-map --locked",
+    "gpui:test": "cargo test -p catlas-app -p catlas-history -p catlas-home -p catlas-inspector -p catlas-review -p catlas-settings -p catlas-ui -p catlas-workspace -p catlas-bluemap -p catlas-core -p catlas-map --locked",
     "gpui:e2e:standalone": "node packages/gpui/e2e/standalone.cjs",
     "gpui:e2e": "node --import tsx packages/gpui/e2e/editor.cjs",
     "db:down": "docker compose down",

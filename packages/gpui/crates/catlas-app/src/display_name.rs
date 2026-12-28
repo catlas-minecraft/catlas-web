@@ -1,8 +1,7 @@
-use super::{
-    Catlas, api,
-    ui::{col, floating_shadow, label, row},
-};
+use super::{Catlas, api};
 use catlas_api_client::UpdateUsername;
+use catlas_ui::{col, floating_shadow, label, row};
+use catlas_workspace::WorkspaceHost;
 use gpui::{
     Context, Div, Entity, FontWeight, Subscription, Window, div, prelude::*, px, rgb, rgba,
 };
@@ -21,8 +20,10 @@ pub(super) struct NameDialog {
 
 impl Catlas {
     pub(super) fn open_name_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        let Some(user) = &self.user else { return };
-        if self.busy || self.name_dialog.is_some() {
+        let Some(user) = &self.shared.user else {
+            return;
+        };
+        if self.shared.busy || self.name_dialog.is_some() {
             return;
         }
         let input = cx.new(|cx| InputState::new(window, cx));
@@ -53,7 +54,7 @@ impl Catlas {
         }
         if !save && !self.username_setup_pending {
             self.name_dialog = None;
-            self.focus.focus(window, cx);
+            self.shared.focus.focus(window, cx);
             cx.notify();
             return;
         }
@@ -70,7 +71,7 @@ impl Catlas {
         dialog.saving = true;
         dialog.error = None;
         let input_id = dialog.input.entity_id();
-        self.focus.focus(window, cx);
+        self.shared.focus.focus(window, cx);
         cx.notify();
         cx.spawn(async move |this, cx| {
             let result = api::client()
@@ -91,13 +92,13 @@ impl Catlas {
                         let Some(user) = info
                             .user
                             .into_inner()
-                            .filter(|u| s.user.as_ref().is_some_and(|old| old.id == u.id))
+                            .filter(|u| s.shared.user.as_ref().is_some_and(|old| old.id == u.id))
                         else {
                             dialog.error = Some("Account changed. Reload to continue.");
                             cx.notify();
                             return;
                         };
-                        for world in &mut s.worlds {
+                        for world in &mut s.shared.worlds {
                             if world.creator_id == Some(user.id) {
                                 world.created_by = Some(user.username.clone());
                             }
@@ -107,7 +108,7 @@ impl Catlas {
                                 change.editor = user.username.clone();
                             }
                         }
-                        s.user = Some(user);
+                        s.shared.user = Some(user);
                         s.username_setup_pending = false;
                         s.name_dialog = None;
                     }
@@ -147,7 +148,7 @@ impl Catlas {
                     .bg(rgb(t.panel))
                     .border_1()
                     .border_color(rgb(t.line))
-                    .shadow(floating_shadow(self.light))
+                    .shadow(floating_shadow(self.shared.light))
                     .child(
                         col()
                             .child(div().text_lg().font_weight(FontWeight::SEMIBOLD).child(
@@ -171,7 +172,7 @@ impl Catlas {
                             .when_some(dialog.error, |d, e| {
                                 d.child(
                                     div()
-                                        .text_color(rgb(if self.light {
+                                        .text_color(rgb(if self.shared.light {
                                             0x991b2c
                                         } else {
                                             0xffa69c
