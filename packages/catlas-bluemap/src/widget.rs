@@ -1,4 +1,4 @@
-use crate::camera::BlueMapCamera;
+use crate::camera::{BlueMapCamera, BlueMapProjection};
 use crate::config::{BlueMapEndpoints, BlueMapSource, MapSettings, TileCoord};
 use crate::format::{HeightGrid, TextureAtlas};
 use crate::gl::WebGl2Renderer;
@@ -186,12 +186,21 @@ impl BlueMapView {
         cx.notify();
     }
 
+    pub fn set_projection(&mut self, projection: BlueMapProjection, cx: &mut Context<Self>) {
+        self.camera.projection = projection;
+        self.dirty = true;
+        cx.notify();
+    }
+
     pub fn sync_from_2d(&mut self, cam2d: Camera2D, cx: &mut Context<Self>) {
         let terrain_y = self
             .heights
             .height_at(cam2d.center.x, cam2d.center.y)
             .unwrap_or(self.camera.target.y);
-        self.camera = BlueMapCamera::from_2d(cam2d, terrain_y, self.camera.yaw, self.camera.pitch);
+        self.camera = BlueMapCamera {
+            projection: self.camera.projection,
+            ..BlueMapCamera::from_2d(cam2d, terrain_y, self.camera.yaw, self.camera.pitch)
+        };
         self.initialized_target_y = self
             .heights
             .height_at(cam2d.center.x, cam2d.center.y)
@@ -481,7 +490,9 @@ impl BlueMapView {
             while d_angle < -std::f64::consts::PI {
                 d_angle += std::f64::consts::TAU;
             }
-            self.camera.yaw -= d_angle;
+            if self.camera.projection == BlueMapProjection::Perspective {
+                self.camera.yaw -= d_angle;
+            }
             self.camera.pan_screen(prev_center, center);
             self.emit_camera_changed(cx);
         }

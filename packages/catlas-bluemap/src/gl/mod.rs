@@ -5,7 +5,7 @@ use crate::config::{MapSettings, TileCoord};
 use crate::format::{
     DecodedHiresMesh, DecodedLowresTile, HIRES_VERTEX_FLOATS, LOWRES_VERTEX_FLOATS, TextureAtlas,
 };
-use crate::math::{Mat4, Vec3};
+use crate::math::Vec3;
 use crate::scene::{BlueMapOverlay, HeightLookup, OVERLAY_VERTEX_FLOATS, build_overlay_meshes};
 use lru::LruCache;
 use std::num::NonZeroUsize;
@@ -522,9 +522,12 @@ impl WebGl2Renderer {
         gl.clear(Gl::COLOR_BUFFER_BIT | Gl::DEPTH_BUFFER_BIT);
 
         // Floating-origin camera matrix centered at `camera.target` for jitter-free coordinates.
-        let eye_rel = camera.eye() - camera.target;
-        let view_rel = Mat4::look_at(eye_rel, Vec3::ZERO, Vec3::UP);
-        let vp_rel = camera.projection_matrix().multiply(view_rel).to_f32();
+        let vp_rel = BlueMapCamera {
+            target: Vec3::ZERO,
+            ..*camera
+        }
+        .view_projection_matrix()
+        .to_f32();
         let fog_start = (camera.distance * 2.2).clamp(350.0, 2_500.0) as f32;
         let fog_end = (camera.distance * 6.5).clamp(1_200.0, 7_500.0) as f32;
 

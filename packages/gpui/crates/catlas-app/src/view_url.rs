@@ -21,7 +21,7 @@ pub fn listen(cx: &mut Context<Catlas>) {
         let _ = entity.update(&mut app, |this, cx| {
             this.map
                 .update(cx, |map, cx| map.set_view(center, zoom, cx));
-            if this.view_mode == ViewMode::BlueMap3D {
+            if this.view_mode.is_bluemap() {
                 let cam2d = this.map.read(cx).camera;
                 this.bluemap.update(cx, |v, cx| v.sync_from_2d(cam2d, cx));
             }

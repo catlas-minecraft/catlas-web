@@ -534,7 +534,7 @@ impl Catlas {
     }
 
     pub(super) fn render_inspector(&self, cx: &mut Context<Self>) -> Div {
-        if self.view_mode == super::ViewMode::BlueMap3D || self.user.is_none() {
+        if self.view_mode.is_bluemap() || self.user.is_none() {
             return self.render_readonly_inspector(cx);
         }
         let item = self
@@ -698,7 +698,7 @@ impl Catlas {
             panel = panel.child(tags_box);
         }
 
-        if self.user.is_some() && self.view_mode == super::ViewMode::BlueMap3D {
+        if self.user.is_some() && self.view_mode.is_bluemap() {
             panel = panel.child(
                 Button::new("switch-to-2d-edit")
                     .icon(I::Pencil)

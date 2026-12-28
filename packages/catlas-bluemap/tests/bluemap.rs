@@ -1,8 +1,8 @@
 use base64::Engine as _;
 use catlas_bluemap::{
-    Area3D, BlueMapCamera, BlueMapEndpoints, BlueMapOverlay, BlueMapSource, HIRES_VERTEX_FLOATS,
-    HeightLookup, HiresSettings, LOWRES_VERTEX_FLOATS, Line3D, LowresSettings, MapSettings,
-    Marker3D, RootSettings, TileCoord, TileFormat, Vec3, build_overlay_meshes,
+    Area3D, BlueMapCamera, BlueMapEndpoints, BlueMapOverlay, BlueMapProjection, BlueMapSource,
+    HIRES_VERTEX_FLOATS, HeightLookup, HiresSettings, LOWRES_VERTEX_FLOATS, Line3D, LowresSettings,
+    MapSettings, Marker3D, RootSettings, TileCoord, TileFormat, Vec3, build_overlay_meshes,
     format::{
         decode_hires_tile, lowres_png::decode_lowres_png, v3_json::decode_textures_json,
         v5_prbm::inspect_prbm_header,
@@ -219,6 +219,67 @@ fn decodes_lowres_png_heights_including_negative_elevation() {
         tile.vertices.len(),
         tile.vertex_count() * LOWRES_VERTEX_FLOATS
     );
+}
+
+#[test]
+fn orthographic_scale_matches_target_and_stays_constant_with_depth() {
+    let perspective = BlueMapCamera::default();
+    let ortho = BlueMapCamera {
+        projection: BlueMapProjection::Orthographic,
+        ..perspective
+    };
+    let width = |camera: BlueMapCamera, z: f64| {
+        let start = camera.target + Vec3::new(0.0, 0.0, z);
+        let end = start + Vec3::new(10.0, 0.0, 0.0);
+        camera.project(end).unwrap().0 - camera.project(start).unwrap().0
+    };
+    assert!((width(ortho, 0.0) - width(perspective, 0.0)).abs() < 1e-8);
+    assert!((width(ortho, 40.0) - width(ortho, -40.0)).abs() < 1e-8);
+    assert!(width(perspective, 40.0) > width(perspective, -40.0));
+}
+
+#[test]
+fn orthographic_view_matches_2d_at_every_height_and_preserves_perspective_angles() {
+    let mut tiles = Camera2D::new(Projection::cartesian(17.0));
+    tiles.size = Point::new(1200.0, 700.0);
+    tiles.center = Point::new(-250.0, 100.0);
+    tiles.zoom = 19.0;
+    let perspective = BlueMapCamera::from_2d(tiles, 70.0, 1.2, 0.6);
+    let mut camera = BlueMapCamera {
+        projection: BlueMapProjection::Orthographic,
+        ..perspective
+    };
+    camera.orbit(100.0, -25.0);
+    let point = Point::new(-226.0, 90.0);
+    let screen = tiles.screen(point);
+    let mut depth = 1.0;
+    for y in [-60.0, 70.0, 320.0] {
+        let (x, z, d) = camera.project(Vec3::new(point.x, y, point.y)).unwrap();
+        assert!((x - screen.x).abs() < 1e-8);
+        assert!((z - screen.y).abs() < 1e-8);
+        assert!(d < depth);
+        depth = d;
+    }
+    camera.projection = BlueMapProjection::Perspective;
+    assert_eq!(camera, perspective);
+}
+
+#[test]
+fn orthographic_picking_pan_and_zoom_follow_the_cursor() {
+    let mut camera = BlueMapCamera {
+        projection: BlueMapProjection::Orthographic,
+        yaw: 0.7,
+        pitch: catlas_bluemap::camera::MIN_PITCH,
+        distance: 12.0,
+        ..Default::default()
+    };
+    let point = camera.ground_point(630.0, 700.0).unwrap();
+    camera.zoom_at(630.0, 700.0, 0.8);
+    assert!((camera.ground_point(630.0, 700.0).unwrap() - point).length() < 1e-8);
+    camera.pan_screen((630.0, 700.0), (580.0, 650.0));
+    let (x, y, _) = camera.project(point).unwrap();
+    assert!((x - 580.0).abs() < 1e-8);
+    assert!((y - 650.0).abs() < 1e-8);
 }
 
 #[test]

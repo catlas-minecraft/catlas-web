@@ -206,7 +206,7 @@ impl Catlas {
     pub(crate) fn handle_bluemap(&mut self, event: BlueMapEvent, cx: &mut Context<Self>) {
         match event {
             BlueMapEvent::ViewChanged(cam3d) => {
-                if self.view_mode != ViewMode::BlueMap3D {
+                if !self.view_mode.is_bluemap() {
                     return;
                 }
                 let (center, zoom) =

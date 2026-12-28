@@ -389,7 +389,7 @@ impl Catlas {
         controls
     }
     pub(super) fn command(&mut self, key: &str, cx: &mut Context<Self>) {
-        if self.view_mode == ViewMode::BlueMap3D {
+        if self.view_mode.is_bluemap() {
             if key == "escape" && self.editor.selected.is_some() {
                 self.editor.selected = None;
                 self.sync_bluemap_overlay(cx);
@@ -529,56 +529,61 @@ impl Catlas {
 
     fn floating_view_switcher(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme();
-        let in_3d = self.view_mode == ViewMode::BlueMap3D;
-        let btn_2d = Button::new("view-mode-2d")
-            .icon(I::Layers)
-            .label("2D")
-            .h(px(30.))
-            .px_2p5()
-            .rounded_lg()
-            .toggled(!in_3d)
-            .tooltip("2D Tiles view")
-            .accessibility_label("Switch to 2D tiles")
-            .on_click(cx.listener(|s, _, _, cx| {
-                if !s.busy {
-                    s.set_view_mode(ViewMode::Tiles2D, cx);
-                }
-            }));
-        let btn_3d = Button::new("view-mode-3d")
-            .icon(I::Box)
-            .label("3D")
-            .h(px(30.))
-            .px_2p5()
-            .rounded_lg()
-            .toggled(in_3d)
-            .tooltip("BlueMap 3D view (read-only)")
-            .accessibility_label("Switch to BlueMap 3D")
-            .on_click(cx.listener(|s, _, _, cx| {
-                if !s.busy {
-                    s.set_view_mode(ViewMode::BlueMap3D, cx);
-                }
-            }));
-        floating_surface("view-mode-switcher", t, self.light)
+        let mut switcher = floating_surface("view-mode-switcher", t, self.light)
             .p_1()
             .rounded_xl()
             .flex()
             .items_center()
-            .gap_1()
-            .child(if !in_3d {
-                btn_2d.primary()
+            .gap_1();
+        for (id, mode, icon, label, description) in [
+            (
+                "view-mode-2d",
+                ViewMode::Tiles2D,
+                I::Layers,
+                "2D",
+                "2D tiles",
+            ),
+            (
+                "view-mode-3d",
+                ViewMode::BlueMap(BlueMapProjection::Perspective),
+                I::Box,
+                "3D",
+                "BlueMap perspective (read-only)",
+            ),
+            (
+                "view-mode-ortho",
+                ViewMode::BlueMap(BlueMapProjection::Orthographic),
+                I::Grid3x3,
+                "Flat",
+                "BlueMap Flat (top-down, read-only)",
+            ),
+        ] {
+            let active = self.view_mode == mode;
+            let button = Button::new(id)
+                .icon(icon)
+                .label(label)
+                .h(px(30.))
+                .px_2p5()
+                .rounded_lg()
+                .toggled(active)
+                .tooltip(description)
+                .accessibility_label(description)
+                .on_click(cx.listener(move |s, _, _, cx| {
+                    if !s.busy {
+                        s.set_view_mode(mode, cx);
+                    }
+                }));
+            switcher = switcher.child(if active {
+                button.primary()
             } else {
-                btn_2d.ghost()
-            })
-            .child(if in_3d {
-                btn_3d.primary()
-            } else {
-                btn_3d.ghost()
-            })
+                button.ghost()
+            });
+        }
+        switcher
     }
 
     fn floating_map_controls(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme();
-        let in_3d = self.view_mode == ViewMode::BlueMap3D;
         let make_btn = |name: &'static str, delta: f64, icon: I, cx: &mut Context<Self>| {
             Button::new(name)
                 .icon(icon)
@@ -592,7 +597,7 @@ impl Catlas {
                     if s.busy {
                         return;
                     }
-                    if s.view_mode == ViewMode::BlueMap3D {
+                    if s.view_mode.is_bluemap() {
                         if delta == 0. {
                             s.status.clear();
                             s.bluemap.update(cx, |v, cx| v.reload(cx));
@@ -624,7 +629,7 @@ impl Catlas {
             .child(make_btn("Zoom in", 1., I::Plus, cx))
             .child(make_btn("Zoom out", -1., I::Minus, cx))
             .child(div().w(px(22.)).h(px(1.)).bg(rgb(t.line)));
-        if in_3d {
+        if self.view_mode == ViewMode::BlueMap(BlueMapProjection::Perspective) {
             box_div = box_div.child(
                 Button::new("reset-north")
                     .icon(I::Compass)
@@ -646,7 +651,7 @@ impl Catlas {
 
     fn floating_telemetry(&self, cx: &Context<Self>) -> Stateful<Div> {
         let t = self.theme();
-        let metric = if self.view_mode == ViewMode::BlueMap3D {
+        let metric = if self.view_mode.is_bluemap() {
             format!("Dist {:.0}", self.bluemap.read(cx).camera().distance)
         } else {
             format!("Zoom {:.2}", self.camera.zoom)
@@ -732,7 +737,7 @@ impl Catlas {
         let show_history_label = width >= 900.;
         let show_header_draft = width >= 860.;
         let editing = self.user.is_some();
-        let in_3d = self.view_mode == ViewMode::BlueMap3D;
+        let in_3d = self.view_mode.is_bluemap();
         let has_bluemap = self.resolved_bluemap().is_some();
         let browsing = self.panel == Panel::History;
         let visible = browsing
@@ -1191,7 +1196,7 @@ impl Render for Catlas {
             self.workspace(window.viewport_size().width.into(), cx)
         };
         let in_3d_stage = !self.slug.is_empty()
-            && self.view_mode == ViewMode::BlueMap3D
+            && self.view_mode.is_bluemap()
             && self.input.is_none()
             && self.world_form.is_none()
             && !self.drafts.picker;

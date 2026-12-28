@@ -8,8 +8,16 @@ pub const MIN_DISTANCE: f64 = 8.0;
 pub const MAX_DISTANCE: f64 = 8_000.0;
 pub const DEFAULT_FOV_Y: f64 = 50.0_f64 * std::f64::consts::PI / 180.0;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum BlueMapProjection {
+    Perspective,
+    /// North-up top view. Keep the perspective angles for switching back.
+    Orthographic,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BlueMapCamera {
+    pub projection: BlueMapProjection,
     /// Ground/world point the camera orbits around.
     pub target: Vec3,
     /// Azimuth in radians (`0` = north is up on screen, camera is to the south `+Z`).
@@ -31,6 +39,7 @@ impl Default for BlueMapCamera {
             yaw: 0.0,
             pitch: DEFAULT_PITCH,
             distance: 160.0,
+            projection: BlueMapProjection::Perspective,
             fov_y: DEFAULT_FOV_Y,
             size: (1280.0, 720.0),
         }
@@ -39,6 +48,9 @@ impl Default for BlueMapCamera {
 
 impl BlueMapCamera {
     pub fn eye(&self) -> Vec3 {
+        if self.projection == BlueMapProjection::Orthographic {
+            return self.target + Vec3::UP * self.distance;
+        }
         let cos_p = self.pitch.cos();
         let offset = Vec3::new(
             self.yaw.sin() * cos_p,
@@ -51,7 +63,11 @@ impl BlueMapCamera {
     pub fn near_far(&self) -> (f64, f64) {
         let near = (self.distance * 0.01).clamp(0.5, 50.0);
         let far = (self.distance * 25.0).clamp(1_500.0, 40_000.0);
-        (near, far)
+        match self.projection {
+            BlueMapProjection::Perspective => (near, far),
+            // Tall buildings can extend above the nominal eye at close zoom.
+            BlueMapProjection::Orthographic => (-far, far),
+        }
     }
 
     pub fn aspect(&self) -> f64 {
@@ -63,12 +79,25 @@ impl BlueMapCamera {
     }
 
     pub fn view_matrix(&self) -> Mat4 {
-        Mat4::look_at(self.eye(), self.target, Vec3::UP)
+        let up = match self.projection {
+            BlueMapProjection::Perspective => Vec3::UP,
+            BlueMapProjection::Orthographic => Vec3::new(0.0, 0.0, -1.0),
+        };
+        Mat4::look_at(self.eye(), self.target, up)
     }
 
     pub fn projection_matrix(&self) -> Mat4 {
         let (near, far) = self.near_far();
-        Mat4::perspective(self.fov_y, self.aspect(), near, far)
+        match self.projection {
+            BlueMapProjection::Perspective => {
+                Mat4::perspective(self.fov_y, self.aspect(), near, far)
+            }
+            BlueMapProjection::Orthographic => {
+                // Match the perspective scale at the target.
+                let half_height = self.distance * (self.fov_y * 0.5).tan();
+                Mat4::orthographic(half_height * self.aspect(), half_height, near, far)
+            }
+        }
     }
 
     pub fn view_projection_matrix(&self) -> Mat4 {
@@ -133,7 +162,9 @@ impl BlueMapCamera {
         ) {
             let delta = a - b;
             let max_step = self.distance * 2.0;
-            if delta.x.hypot(delta.z) <= max_step {
+            if self.projection == BlueMapProjection::Orthographic
+                || delta.x.hypot(delta.z) <= max_step
+            {
                 self.target.x += delta.x;
                 self.target.z += delta.z;
                 return;
@@ -152,6 +183,9 @@ impl BlueMapCamera {
 
     /// Orbits the camera by screen pixel delta `(dx, dy)`.
     pub fn orbit(&mut self, dx: f64, dy: f64) {
+        if self.projection == BlueMapProjection::Orthographic {
+            return;
+        }
         self.yaw -= dx * 0.006;
         self.pitch = (self.pitch + dy * 0.006).clamp(MIN_PITCH, MAX_PITCH);
     }
@@ -169,7 +203,9 @@ impl BlueMapCamera {
         if let (Some(before), Some(after)) = (before, self.ground_point(sx, sy)) {
             let delta = before - after;
             let max_shift = self.distance * 2.0;
-            if delta.x.hypot(delta.z) <= max_shift {
+            if self.projection == BlueMapProjection::Orthographic
+                || delta.x.hypot(delta.z) <= max_shift
+            {
                 self.target.x += delta.x;
                 self.target.z += delta.z;
             }
@@ -188,6 +224,7 @@ impl BlueMapCamera {
             yaw,
             pitch: pitch.clamp(MIN_PITCH, MAX_PITCH),
             distance,
+            projection: BlueMapProjection::Perspective,
             fov_y: DEFAULT_FOV_Y,
             size: (w, h),
         }

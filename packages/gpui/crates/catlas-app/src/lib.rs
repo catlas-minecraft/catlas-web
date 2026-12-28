@@ -16,7 +16,7 @@ mod standalone;
 mod ui;
 mod view_url;
 use catlas_api_client::{User, World};
-use catlas_bluemap::{BlueMapEvent, BlueMapSource, BlueMapView};
+use catlas_bluemap::{BlueMapEvent, BlueMapProjection, BlueMapSource, BlueMapView};
 use catlas_core::{Editor, Id, Kind, Point3D, Vertex};
 use catlas_map::{
     Camera, CircleMarker, LayerGroup, Map, MapEvent, Marker, Point, Polygon, Polyline, Projection,
@@ -57,7 +57,12 @@ enum Panel {
 pub(crate) enum ViewMode {
     #[default]
     Tiles2D,
-    BlueMap3D,
+    BlueMap(BlueMapProjection),
+}
+impl ViewMode {
+    fn is_bluemap(self) -> bool {
+        matches!(self, Self::BlueMap(_))
+    }
 }
 struct Coordinates {
     pos: Point,
@@ -168,7 +173,7 @@ impl Catlas {
 
     pub(crate) fn sync_bluemap_source(&mut self, cx: &mut Context<Self>) {
         let source = self.resolved_bluemap();
-        if source.is_none() && self.view_mode == ViewMode::BlueMap3D {
+        if source.is_none() && self.view_mode.is_bluemap() {
             self.view_mode = ViewMode::Tiles2D;
         }
         self.bluemap
@@ -179,12 +184,12 @@ impl Catlas {
         if self.view_mode == mode {
             return;
         }
-        if mode == ViewMode::BlueMap3D && self.resolved_bluemap().is_none() {
+        if mode.is_bluemap() && self.resolved_bluemap().is_none() {
             return;
         }
         self.flush_inspector_drafts(cx);
         match mode {
-            ViewMode::BlueMap3D => {
+            ViewMode::BlueMap(projection) => {
                 if self.panel == Panel::History {
                     self.leave_history(cx);
                 }
@@ -192,9 +197,14 @@ impl Catlas {
                     self.editor.set_mode(None);
                 }
                 self.panel = Panel::Inspect;
-                let cam2d = self.map.read(cx).camera;
-                self.bluemap.update(cx, |v, cx| v.sync_from_2d(cam2d, cx));
-                self.view_mode = ViewMode::BlueMap3D;
+                let cam2d = (!self.view_mode.is_bluemap()).then(|| self.map.read(cx).camera);
+                self.bluemap.update(cx, |v, cx| {
+                    if let Some(camera) = cam2d {
+                        v.sync_from_2d(camera, cx);
+                    }
+                    v.set_projection(projection, cx);
+                });
+                self.view_mode = mode;
                 self.sync_bluemap_overlay(cx);
                 self.viewport(cx);
             }
@@ -244,7 +254,7 @@ impl Catlas {
         }
         let Some(url) = self.worlds.first().and_then(|w| w.config_url.clone()) else {
             if !reload && self.resolved_bluemap().is_some() {
-                self.set_view_mode(ViewMode::BlueMap3D, cx);
+                self.set_view_mode(ViewMode::BlueMap(BlueMapProjection::Perspective), cx);
             }
             return;
         };
@@ -262,7 +272,7 @@ impl Catlas {
                         if let Some(layer) = loaded.tiles {
                             s.apply_layer(layer, reload, cx);
                         } else if s.resolved_bluemap().is_some() {
-                            s.set_view_mode(ViewMode::BlueMap3D, cx);
+                            s.set_view_mode(ViewMode::BlueMap(BlueMapProjection::Perspective), cx);
                         }
                         s.resuming = false;
                         s.remember_view(cx);

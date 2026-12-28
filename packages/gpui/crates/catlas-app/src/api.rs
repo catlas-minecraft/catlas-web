@@ -191,7 +191,7 @@ impl Catlas {
         self.request_id += 1;
         self.pending_viewport = None;
         let id = self.request_id;
-        let bbox = if self.view_mode == ViewMode::BlueMap3D {
+        let bbox = if self.view_mode.is_bluemap() {
             self.bluemap.read(cx).camera().visible_xz_bbox()
         } else {
             self.camera.bbox()

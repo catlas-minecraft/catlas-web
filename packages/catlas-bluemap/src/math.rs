@@ -117,6 +117,16 @@ impl Mat4 {
         ])
     }
 
+    /// Centered orthographic projection mapping depth to OpenGL NDC `[-1, 1]`.
+    pub fn orthographic(half_width: f64, half_height: f64, near: f64, far: f64) -> Self {
+        let mut matrix = Self::IDENTITY;
+        matrix.0[0] = 1.0 / half_width;
+        matrix.0[5] = 1.0 / half_height;
+        matrix.0[10] = 2.0 / (near - far);
+        matrix.0[14] = (far + near) / (near - far);
+        matrix
+    }
+
     /// Right-handed look-at view matrix.
     pub fn look_at(eye: Vec3, target: Vec3, up: Vec3) -> Self {
         let f = (target - eye).normalize();

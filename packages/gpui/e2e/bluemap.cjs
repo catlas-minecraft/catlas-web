@@ -194,8 +194,32 @@ module.exports = async function testBlueMap(browser, origin) {
     await wait(() => worldLoaded);
     await page.waitForTimeout(300);
 
-    // Click the "3D" button in the top-right floating view switcher (x~1112, y~84).
-    await page.mouse.click(1112, 84);
+    // The view switcher is drawn by GPUI, so check the actual WebGL projection.
+    const switchView = async (x, orthographic) => {
+      await page.mouse.click(x, 84);
+      await page.waitForFunction((expected) => {
+        const canvas = document.getElementById("catlas-bluemap-canvas");
+        if (canvas?.style.display !== "block") return false;
+        const gl = canvas.getContext("webgl2");
+        const program = gl.getParameter(gl.CURRENT_PROGRAM);
+        if (!program) return false;
+        const vp = gl.getUniform(program, gl.getUniformLocation(program, "u_vp"));
+        // Orthographic clip W is constant regardless of the vertex position.
+        if (!expected) return vp[15] > 1;
+        return (
+          vp[3] === 0 &&
+          vp[7] === 0 &&
+          vp[11] === 0 &&
+          vp[15] === 1 &&
+          // East points right, south points down, and height affects only depth.
+          vp[0] > 0 &&
+          vp[9] < 0 &&
+          vp[4] === 0 &&
+          vp[5] === 0
+        );
+      }, orthographic);
+    };
+    await switchView(1038, false);
 
     await wait(
       () =>
@@ -241,7 +265,8 @@ module.exports = async function testBlueMap(browser, origin) {
       }, shot.toString("base64"));
     }, "Expected the yellow torch cap to be visible in the 3D viewport");
 
-    // Drag to pan in 3D and ensure hash updates cleanly.
+    await switchView(1105, true);
+    // Pan in Flat and ensure the same URL synchronization as perspective.
     const hashBefore = await page.evaluate(() => location.hash);
     await page.mouse.move(580, 380);
     await page.mouse.down();
@@ -249,8 +274,8 @@ module.exports = async function testBlueMap(browser, origin) {
     await page.mouse.up();
     await wait(async () => (await page.evaluate(() => location.hash)) !== hashBefore);
 
-    // Switch back to 2D (x~1050, y~84) and verify WebGL2 canvas hides cleanly.
-    await page.mouse.click(1050, 84);
+    await switchView(1038, false);
+    await page.mouse.click(976, 84); // 2D
     await wait(async () => {
       return page.evaluate(
         () => document.getElementById("catlas-bluemap-canvas")?.style.display === "none",

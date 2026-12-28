@@ -14,7 +14,7 @@ mod loader;
 #[cfg(target_arch = "wasm32")]
 mod widget;
 
-pub use camera::BlueMapCamera;
+pub use camera::{BlueMapCamera, BlueMapProjection};
 pub use config::{
     BlueMapEndpoints, BlueMapSource, HiresSettings, LowresSettings, MapSettings, RootSettings,
     TileCoord, TileFormat, format_tile_coord,
