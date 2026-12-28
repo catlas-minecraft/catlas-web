@@ -1,0 +1,5 @@
+packages/gpui/crates/catlas-app/src/offline.rs は何？
+
+---
+
+シンプルに、Service Workerのcacheを読み込むとかじゃだめなん？
