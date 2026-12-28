@@ -1,6 +1,9 @@
 use crate::camera::BlueMapCamera;
 use crate::config::{MapSettings, TileCoord};
 
+/// The entire active detail set must fit on the GPU, even with small tiles.
+pub(crate) const HIRES_TILE_CAPACITY: usize = 160;
+
 /// Optional per-browser overrides in blocks. Missing values follow the current world.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
 #[serde(default)]
@@ -67,7 +70,11 @@ pub fn plan_visible_tiles(
             }
         }
         scored.sort_by(|a, b| a.0.total_cmp(&b.0));
-        plan.hires = scored.into_iter().map(|(_, t)| t).collect();
+        plan.hires = scored
+            .into_iter()
+            .take(HIRES_TILE_CAPACITY)
+            .map(|(_, t)| t)
+            .collect();
     }
 
     // Choose the appropriate lowres LOD based on camera distance so distant views stay fast.

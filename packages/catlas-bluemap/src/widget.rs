@@ -80,6 +80,7 @@ pub struct BlueMapView {
     renderer: Option<WebGl2Renderer>,
     renderer_error: Option<String>,
     heights: HeightCache,
+    active: TilePlan,
     pending_hires: HashSet<(i32, i32)>,
     failed_hires: HashSet<(i32, i32)>,
     pending_lowres: HashSet<TileCoord>,
@@ -124,6 +125,7 @@ impl BlueMapView {
             renderer: None,
             renderer_error: None,
             heights: HeightCache::new(),
+            active: TilePlan::default(),
             pending_hires: HashSet::new(),
             failed_hires: HashSet::new(),
             pending_lowres: HashSet::new(),
@@ -255,6 +257,7 @@ impl BlueMapView {
         self.generation += 1;
         self.endpoints = None;
         self.atlas = None;
+        self.active = TilePlan::default();
         self.pending_hires.clear();
         self.failed_hires.clear();
         self.pending_lowres.clear();
@@ -335,14 +338,14 @@ impl BlueMapView {
         cx.notify();
     }
 
-    fn schedule_tiles(&mut self, plan: &TilePlan, cx: &mut Context<Self>) {
+    fn schedule_tiles(&mut self, cx: &mut Context<Self>) {
         let (Some(endpoints), Some(atlas)) = (self.endpoints.clone(), self.atlas.clone()) else {
             return;
         };
         let generation = self.generation;
 
         // Lowres tiles (up to 4 concurrent)
-        for &coord in &plan.lowres {
+        for &coord in &self.active.lowres {
             if self.pending_lowres.len() >= 4 {
                 break;
             }
@@ -367,6 +370,12 @@ impl BlueMapView {
                         return;
                     }
                     view.pending_lowres.remove(&coord);
+                    // A late response from the previous view must not evict a visible tile.
+                    // Schedule another paint now that a request slot is available.
+                    cx.notify();
+                    if !view.active.lowres.contains(&coord) {
+                        return;
+                    }
                     match res {
                         Ok(Some(tile)) => {
                             if let Some(r) = &mut view.renderer {
@@ -382,7 +391,6 @@ impl BlueMapView {
                                 view.initialized_target_y = true;
                             }
                             view.dirty = true;
-                            cx.notify();
                         }
                         Ok(None) | Err(_) => {
                             view.failed_lowres.insert(coord);
@@ -394,7 +402,7 @@ impl BlueMapView {
         }
 
         // Hires tiles (up to 6 concurrent)
-        for &(tx, tz) in &plan.hires {
+        for &(tx, tz) in &self.active.hires {
             if self.pending_hires.len() >= 6 {
                 break;
             }
@@ -418,6 +426,12 @@ impl BlueMapView {
                         return;
                     }
                     view.pending_hires.remove(&(tx, tz));
+                    // A late response from the previous view must not evict a visible tile.
+                    // Schedule another paint now that a request slot is available.
+                    cx.notify();
+                    if !view.active.hires.contains(&(tx, tz)) {
+                        return;
+                    }
                     match res {
                         Ok(Some(mesh)) => {
                             if !view.initialized_target_y
@@ -430,7 +444,6 @@ impl BlueMapView {
                                 let _ = r.upload_hires_tile(&mesh);
                             }
                             view.dirty = true;
-                            cx.notify();
                         }
                         Ok(None) | Err(_) => {
                             view.failed_hires.insert((tx, tz));
@@ -587,15 +600,19 @@ impl BlueMapView {
         let (detail, terrain) = self
             .distances
             .resolve(self.hires_radius, self.lowres_radius);
-        let plan = plan_visible_tiles(&self.camera, &self.settings, detail, terrain);
-        self.schedule_tiles(&plan, cx);
+        self.active = plan_visible_tiles(&self.camera, &self.settings, detail, terrain);
+        self.schedule_tiles(cx);
 
         if self.dirty {
+            // Keep the height samples used by overlays resident with their terrain.
+            for coord in &self.active.lowres {
+                self.heights.0.promote(coord);
+            }
             if let Some(renderer) = &mut self.renderer {
                 renderer.render(
                     &self.camera,
                     &self.settings,
-                    &plan,
+                    &self.active,
                     self.tile_grid,
                     &self.overlay,
                     &self.heights,

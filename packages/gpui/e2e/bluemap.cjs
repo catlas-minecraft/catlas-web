@@ -295,13 +295,30 @@ module.exports = async function testBlueMap(browser, origin) {
     await expectGrid();
     await switchView(1105, true);
     await expectGrid();
-    // Pan in 3D Flat and ensure the same URL synchronization as perspective.
+    // Fill the initial view, then pan far enough to exceed the 160-tile cache
+    // across both views. The original center stays inside the detail radius.
+    const hiresRequests = () => bluemapRequests.filter((path) => path.includes("/tiles/0/"));
+    const centerTile = "/bluemap/maps/world/tiles/0/x0/z0.json";
+    await wait(() => hiresRequests().length >= 135, "Initial detail tiles did not load");
+    assert.ok(hiresRequests().includes(centerTile));
     const hashBefore = await page.evaluate(() => location.hash);
     await page.mouse.move(580, 380);
     await page.mouse.down();
-    await page.mouse.move(480, 340, { steps: 6 });
+    await page.mouse.move(430, 340, { steps: 6 });
     await page.mouse.up();
     await wait(async () => (await page.evaluate(() => location.hash)) !== hashBefore);
+
+    await wait(() => new Set(hiresRequests()).size > 165, "Pan did not fill the tile cache");
+    await wait(async () => {
+      const lastCount = hiresRequests().length;
+      await page.waitForTimeout(350);
+      return hiresRequests().length === lastCount;
+    }, "Detail tiles kept reloading after panning");
+    assert.equal(
+      hiresRequests().filter((path) => path === centerTile).length,
+      1,
+      "A visible detail tile was evicted and fetched again while panning",
+    );
 
     await switchView(1020, false);
     await page.mouse.click(954, 84); // 2D

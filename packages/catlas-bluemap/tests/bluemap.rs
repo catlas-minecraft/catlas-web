@@ -308,6 +308,26 @@ fn render_distances_follow_each_world_unless_overridden() {
 }
 
 #[test]
+fn small_detail_tiles_fit_the_gpu_cache_and_keep_the_nearest_tiles() {
+    let mut settings = MapSettings::default();
+    settings.hires.tile_size = [16, 16];
+    let camera = BlueMapCamera {
+        target: Vec3::new(-38.0, 64.0, 26.0),
+        ..Default::default()
+    };
+    let plan = plan_visible_tiles(&camera, &settings, 192.0, 800.0);
+    assert_eq!(plan.hires.len(), 160);
+    let (x, z) = settings.world_to_hires_tile(camera.target.x, camera.target.z);
+    assert_eq!(plan.hires[0], (x, z));
+    for dx in -4..=4 {
+        for dz in -4..=4 {
+            assert!(plan.hires.contains(&(x + dx, z + dz)));
+        }
+    }
+    assert!(!plan.hires.contains(&(x + 11, z)));
+}
+
+#[test]
 fn syncs_2d_and_3d_cameras_and_plans_tiles() {
     let mut cam2d = Camera2D::new(Projection::cartesian(17.0));
     cam2d.size = Point::new(1280.0, 720.0);

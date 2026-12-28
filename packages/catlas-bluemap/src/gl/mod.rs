@@ -7,7 +7,7 @@ use crate::format::{
 };
 use crate::math::Vec3;
 use crate::scene::{BlueMapOverlay, HeightLookup, OVERLAY_VERTEX_FLOATS, build_overlay_meshes};
-use crate::tiles::TilePlan;
+use crate::tiles::{HIRES_TILE_CAPACITY, TilePlan};
 use lru::LruCache;
 use std::num::NonZeroUsize;
 use wasm_bindgen::JsCast;
@@ -344,7 +344,7 @@ impl WebGl2Renderer {
             overlay_tri_vbo,
             overlay_line_vao,
             overlay_line_vbo,
-            hires_tiles: LruCache::new(NonZeroUsize::new(160).unwrap()),
+            hires_tiles: LruCache::new(NonZeroUsize::new(HIRES_TILE_CAPACITY).unwrap()),
             lowres_tiles: LruCache::new(NonZeroUsize::new(48).unwrap()),
             last_rect: None,
             visible: false,
@@ -552,8 +552,10 @@ impl WebGl2Renderer {
         let mask_min_z = center_hz - HIRES_MASK_DIM / 2;
         let mut mask_bytes = [0u8; (HIRES_MASK_DIM * HIRES_MASK_DIM) as usize];
         let mut loaded_hires_any = false;
-        for &(tx, tz) in &plan.hires {
-            if self.hires_tiles.contains(&(tx, tz)) {
+        // Refresh every resident tile, even when the fetch queue is full.
+        // Visit nearest last so the center stays most recently used.
+        for &(tx, tz) in plan.hires.iter().rev() {
+            if self.hires_tiles.promote(&(tx, tz)) {
                 loaded_hires_any = true;
                 let mx = tx - mask_min_x;
                 let mz = tz - mask_min_z;
@@ -620,7 +622,7 @@ impl WebGl2Renderer {
             gl.enable(Gl::POLYGON_OFFSET_FILL);
             gl.polygon_offset(2.0, 4.0);
             for coord in &plan.lowres {
-                if let Some(tile) = self.lowres_tiles.peek(coord) {
+                if let Some(tile) = self.lowres_tiles.get(coord) {
                     gl.uniform3f(
                         self.lowres_prog.u_origin.as_ref(),
                         (tile.origin_x - camera.target.x) as f32,
