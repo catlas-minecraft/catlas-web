@@ -5,7 +5,7 @@ use crate::gl::WebGl2Renderer;
 use crate::loader;
 use crate::math::Vec3;
 use crate::scene::{BlueMapOverlay, HeightLookup, hit_test, project_markers};
-use crate::tiles::{TilePlan, plan_visible_tiles};
+use crate::tiles::{RenderDistances, TilePlan, plan_visible_tiles};
 use catlas_map::Camera as Camera2D;
 use gpui::{
     BorderStyle, Bounds, ContentMask, Context, DispatchPhase, EventEmitter, MouseButton,
@@ -72,6 +72,7 @@ pub struct BlueMapView {
     endpoints: Option<BlueMapEndpoints>,
     settings: MapSettings,
     atlas: Option<Rc<TextureAtlas>>,
+    distances: RenderDistances,
     hires_radius: f64,
     lowres_radius: f64,
     overlay: BlueMapOverlay,
@@ -114,6 +115,7 @@ impl BlueMapView {
             endpoints: None,
             settings: MapSettings::default(),
             atlas: None,
+            distances: RenderDistances::default(),
             hires_radius: 112.0,
             lowres_radius: 1_800.0,
             overlay: BlueMapOverlay::default(),
@@ -134,6 +136,16 @@ impl BlueMapView {
             listening_pinch: false,
             pinch: None,
         }
+    }
+
+    pub fn render_distances(&self) -> RenderDistances {
+        self.distances
+    }
+
+    pub fn set_render_distances(&mut self, distances: RenderDistances, cx: &mut Context<Self>) {
+        self.distances = distances;
+        self.dirty = true;
+        cx.notify();
     }
 
     pub fn camera(&self) -> BlueMapCamera {
@@ -277,9 +289,8 @@ impl BlueMapView {
                 }
                 match result {
                     Ok(bundle) => {
-                        view.hires_radius = bundle.root.hires_slider_default.clamp(64.0, 200.0);
-                        view.lowres_radius =
-                            bundle.root.lowres_slider_default.clamp(800.0, 4_000.0);
+                        view.hires_radius = bundle.root.hires_slider_default;
+                        view.lowres_radius = bundle.root.lowres_slider_default;
                         view.endpoints = Some(bundle.endpoints);
                         view.settings = bundle.settings;
                         let atlas = Rc::new(bundle.atlas);
@@ -561,12 +572,10 @@ impl BlueMapView {
             return;
         }
 
-        let plan = plan_visible_tiles(
-            &self.camera,
-            &self.settings,
-            self.hires_radius,
-            self.lowres_radius,
-        );
+        let (detail, terrain) = self
+            .distances
+            .resolve(self.hires_radius, self.lowres_radius);
+        let plan = plan_visible_tiles(&self.camera, &self.settings, detail, terrain);
         self.schedule_tiles(&plan, cx);
 
         if self.dirty {

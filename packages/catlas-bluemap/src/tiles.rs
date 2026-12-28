@@ -1,6 +1,25 @@
 use crate::camera::BlueMapCamera;
 use crate::config::{MapSettings, TileCoord};
 
+/// Optional per-browser overrides in blocks. Missing values follow the current world.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Deserialize, serde::Serialize)]
+#[serde(default)]
+pub struct RenderDistances {
+    pub detail: Option<u16>,
+    pub terrain: Option<u16>,
+}
+
+impl RenderDistances {
+    pub fn resolve(self, detail: f64, terrain: f64) -> (f64, f64) {
+        (
+            self.detail.map_or(detail, f64::from).clamp(64.0, 200.0),
+            self.terrain
+                .map_or(terrain, f64::from)
+                .clamp(800.0, 4_000.0),
+        )
+    }
+}
+
 /// Prioritized list of tiles to ensure loaded for the current camera view.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct TilePlan {

@@ -28,7 +28,7 @@ pub use scene::{
     Area3D, BlueMapOverlay, HeightLookup, Line3D, Marker3D, OverlayMeshData, ProjectedMarker,
     build_overlay_meshes, hit_test, project_markers, resolve_y,
 };
-pub use tiles::{TilePlan, plan_visible_tiles};
+pub use tiles::{RenderDistances, TilePlan, plan_visible_tiles};
 
 #[cfg(target_arch = "wasm32")]
 pub use widget::{BlueMapEvent, BlueMapView};

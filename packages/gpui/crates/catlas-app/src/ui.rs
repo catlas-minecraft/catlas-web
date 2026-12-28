@@ -554,8 +554,8 @@ impl Catlas {
                 "view-mode-ortho",
                 ViewMode::BlueMap(BlueMapProjection::Orthographic),
                 I::Grid3x3,
-                "Flat",
-                "BlueMap Flat (top-down, read-only)",
+                "3D Flat",
+                "BlueMap 3D Flat (top-down, read-only)",
             ),
         ] {
             let active = self.view_mode == mode;

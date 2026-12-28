@@ -2,7 +2,8 @@ use base64::Engine as _;
 use catlas_bluemap::{
     Area3D, BlueMapCamera, BlueMapEndpoints, BlueMapOverlay, BlueMapProjection, BlueMapSource,
     HIRES_VERTEX_FLOATS, HeightLookup, HiresSettings, LOWRES_VERTEX_FLOATS, Line3D, LowresSettings,
-    MapSettings, Marker3D, RootSettings, TileCoord, TileFormat, Vec3, build_overlay_meshes,
+    MapSettings, Marker3D, RenderDistances, RootSettings, TileCoord, TileFormat, Vec3,
+    build_overlay_meshes,
     format::{
         decode_hires_tile, lowres_png::decode_lowres_png, v3_json::decode_textures_json,
         v5_prbm::inspect_prbm_header,
@@ -280,6 +281,30 @@ fn orthographic_picking_pan_and_zoom_follow_the_cursor() {
     let (x, y, _) = camera.project(point).unwrap();
     assert!((x - 580.0).abs() < 1e-8);
     assert!((y - 650.0).abs() < 1e-8);
+}
+
+#[test]
+fn render_distances_follow_each_world_unless_overridden() {
+    let auto = RenderDistances::default();
+    assert_eq!(auto.resolve(100.0, 2000.0), (100.0, 2000.0));
+    assert_eq!(auto.resolve(24.0, 8000.0), (64.0, 4000.0));
+    let custom = RenderDistances {
+        detail: Some(192),
+        terrain: None,
+    };
+    assert_eq!(custom.resolve(100.0, 1600.0), (192.0, 1600.0));
+    let camera = BlueMapCamera::default();
+    let settings = MapSettings::default();
+    let plan = |distances: RenderDistances| {
+        let (detail, terrain) = distances.resolve(100.0, 2000.0);
+        plan_visible_tiles(&camera, &settings, detail, terrain)
+    };
+    let near = plan(RenderDistances {
+        terrain: Some(800),
+        ..custom
+    });
+    assert!(near.hires.len() > plan(auto).hires.len());
+    assert!(near.lowres.len() < plan(custom).lowres.len());
 }
 
 #[test]

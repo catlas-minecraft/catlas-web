@@ -551,16 +551,18 @@ async function exercise(browser, backend, origin) {
     await capture("settings-general-dark");
     await click(813, 310);
     await capture("settings-general-light");
-    await click(304, 189);
+    await click(304, 229);
     await page.waitForTimeout(200);
     await frame();
     await capture("settings-cache-light");
-    await click(304, 229);
+    await click(304, 269);
     await capture("settings-build-light");
     await require("./build-info.cjs")(page, "Standard");
-    await click(304, 149);
-    // Toggle debug tile grid on from Settings, verify it paints on the map, then toggle off.
-    await click(904, 525);
+    // Rendering > catlas controls the persistent 2D grid.
+    await click(304, 189);
+    await capture("settings-rendering");
+    await click(577, 195);
+    await click(904, 268);
     await capture("settings-grid-on");
     await page.keyboard.press("Escape");
     await frame();
@@ -572,15 +574,17 @@ async function exercise(browser, backend, origin) {
     await expectMap([5, 5, "light"], [580, 500, "grid"]);
     await click(1060, 26);
     await click(555, 310);
-    await click(904, 525);
     await click(304, 189);
+    await click(577, 195);
+    await click(904, 268);
+    await click(304, 229);
     await page.waitForTimeout(200);
     await frame();
     await capture("settings-cache-dark");
     await page.setViewportSize({ width: 390, height: 760 });
     await frame();
     await capture("settings-mobile");
-    await click(300, 98);
+    await click(327, 98);
     await capture("settings-build-mobile");
     await page.setViewportSize({ width: 1160, height: 730 });
     await page.waitForTimeout(250);

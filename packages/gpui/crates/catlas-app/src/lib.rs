@@ -318,7 +318,11 @@ impl Catlas {
                 drafts::listen(cx);
             }
         }
-        let bluemap = cx.new(|_| BlueMapView::new());
+        let bluemap = cx.new(|cx| {
+            let mut view = BlueMapView::new();
+            view.set_render_distances(preferences.bluemap, cx);
+            view
+        });
         map.update(cx, |m, cx| m.set_debug_grid(preferences.debug_grid, cx));
         map.update(cx, |m, cx| m.clear_tile_layer(cx));
         cx.subscribe(&map, |this, _, ev, cx| this.handle_map(*ev, cx))

@@ -194,6 +194,24 @@ module.exports = async function testBlueMap(browser, origin) {
     await wait(() => worldLoaded);
     await page.waitForTimeout(300);
 
+    // Rendering > BlueMap. Check both choices survive a reload and affect tile loading.
+    const preferences = () =>
+      page.evaluate(() => JSON.parse(localStorage.getItem("catlas:preferences:v1"))?.bluemap);
+    const settingsClick = async (x, y) => {
+      await page.mouse.click(x, y);
+      await page.waitForTimeout(150);
+    };
+    await settingsClick(1132, 26);
+    await settingsClick(304, 189);
+    await settingsClick(870, 305);
+    await settingsClick(618, 415);
+    assert.deepEqual(await preferences(), { detail: 192, terrain: 800 });
+    await page.keyboard.press("Escape");
+    worldLoaded = false;
+    await page.reload();
+    await wait(() => worldLoaded);
+    await page.waitForTimeout(300);
+
     // The view switcher is drawn by GPUI, so check the actual WebGL projection.
     const switchView = async (x, orthographic) => {
       await page.mouse.click(x, 84);
@@ -219,7 +237,7 @@ module.exports = async function testBlueMap(browser, origin) {
         );
       }, orthographic);
     };
-    await switchView(1038, false);
+    await switchView(1020, false);
 
     await wait(
       () =>
@@ -227,6 +245,9 @@ module.exports = async function testBlueMap(browser, origin) {
         bluemapRequests.includes("/bluemap/maps/world/textures.json") &&
         bluemapRequests.some((p) => p.includes("/tiles/0/")),
     );
+
+    // A tile five 32-block columns away is outside the default 100-block radius.
+    await wait(() => bluemapRequests.some((p) => p.includes("/tiles/0/x5/")));
 
     // Verify dedicated WebGL2 canvas is mounted behind GPUI and visible.
     const canvasInfo = await page.evaluate(() => {
@@ -266,7 +287,7 @@ module.exports = async function testBlueMap(browser, origin) {
     }, "Expected the yellow torch cap to be visible in the 3D viewport");
 
     await switchView(1105, true);
-    // Pan in Flat and ensure the same URL synchronization as perspective.
+    // Pan in 3D Flat and ensure the same URL synchronization as perspective.
     const hashBefore = await page.evaluate(() => location.hash);
     await page.mouse.move(580, 380);
     await page.mouse.down();
@@ -274,8 +295,8 @@ module.exports = async function testBlueMap(browser, origin) {
     await page.mouse.up();
     await wait(async () => (await page.evaluate(() => location.hash)) !== hashBefore);
 
-    await switchView(1038, false);
-    await page.mouse.click(976, 84); // 2D
+    await switchView(1020, false);
+    await page.mouse.click(954, 84); // 2D
     await wait(async () => {
       return page.evaluate(
         () => document.getElementById("catlas-bluemap-canvas")?.style.display === "none",
