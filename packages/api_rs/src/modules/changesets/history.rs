@@ -8,12 +8,8 @@ use diesel::{
     sql_types::{BigInt, Jsonb},
 };
 
-#[allow(clippy::redundant_field_names)]
 #[derive(diesel::QueryableByName)]
-struct Row {
-    #[diesel(sql_type=Jsonb)]
-    data: serde_json::Value,
-}
+struct Row(#[diesel(column_name = data, sql_type = Jsonb)] serde_json::Value);
 
 fn query<T: serde::de::DeserializeOwned>(
     c: &mut DatabaseConnection,
@@ -26,7 +22,7 @@ fn query<T: serde::de::DeserializeOwned>(
         .bind::<BigInt, _>(key)
         .load::<Row>(c)?
         .into_iter()
-        .map(|r| Ok(serde_json::from_value(r.data)?))
+        .map(|r| Ok(serde_json::from_value(r.0)?))
         .collect()
 }
 
