@@ -623,81 +623,6 @@ impl Catlas {
             )
     }
 
-    fn render_history_sidebar(&self, sidebar_w: f32, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let subtitle = "Published changesets";
-        let header = row()
-            .flex_none()
-            .gap_2p5()
-            .px_4()
-            .pt_4()
-            .pb_3()
-            .border_b_1()
-            .border_color(rgb(t.line))
-            .child(
-                Button::new("history-back")
-                    .icon(I::ArrowLeft)
-                    .ghost()
-                    .bg(rgb(t.control))
-                    .border_1()
-                    .border_color(rgb(t.line))
-                    .w(px(30.))
-                    .h(px(30.))
-                    .tooltip("Close history")
-                    .accessibility_label("Close history")
-                    .on_click(cx.listener(|s, _, w, cx| {
-                        s.leave_history(cx);
-                        s.focus.focus(w, cx);
-                        cx.notify();
-                    })),
-            )
-            .child(
-                col()
-                    .gap_0()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_base()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child("History"),
-                    )
-                    .child(label(t, subtitle).truncate()),
-            )
-            .child(
-                Button::new("refresh-history")
-                    .icon(I::RefreshCw)
-                    .ghost()
-                    .w(px(30.))
-                    .h(px(30.))
-                    .disabled(self.busy)
-                    .tooltip("Refresh history")
-                    .accessibility_label("Refresh history")
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
-                            s.changesets(cx);
-                        }
-                    })),
-            );
-
-        let body = self.history_panel(cx).p_4();
-        col()
-            .gap_0()
-            .w(px(sidebar_w))
-            .flex_none()
-            .bg(rgb(t.panel))
-            .child(header)
-            .child(
-                div()
-                    .id(self.history.scroll_id())
-                    .overflow_y_scroll()
-                    .flex_1()
-                    .min_h_0()
-                    .child(body),
-            )
-    }
-
     pub(super) fn tag(&mut self, id: Id, k: String, v: String, cx: &mut Context<Self>) {
         self.editor.edit(|g| {
             let tags = &mut g.0.get_mut(&id).unwrap().tags;
@@ -1042,7 +967,13 @@ impl Catlas {
                     );
 
                 if compact && browsing {
-                    d.child(sidebar.w_full().h(gpui::relative(0.48)))
+                    d.child(
+                        sidebar
+                            .w_full()
+                            .h(gpui::relative(0.48))
+                            .border_t_1()
+                            .border_color(rgb(t.line)),
+                    )
                 } else if compact {
                     d.child(
                         sidebar
