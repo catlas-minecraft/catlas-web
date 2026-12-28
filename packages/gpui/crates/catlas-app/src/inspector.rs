@@ -534,6 +534,9 @@ impl Catlas {
     }
 
     pub(super) fn render_inspector(&self, cx: &mut Context<Self>) -> Div {
+        if self.view_mode.is_bluemap() || self.user.is_none() {
+            return self.render_readonly_inspector(cx);
+        }
         let item = self
             .editor
             .selected
@@ -552,6 +555,165 @@ impl Catlas {
         } else {
             self.render_idle_inspector(cx)
         }
+    }
+
+    fn render_readonly_inspector(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let Some(e) = self
+            .editor
+            .selected
+            .and_then(|id| self.editor.graph().0.get(&id))
+        else {
+            return col()
+                .gap_3()
+                .child(
+                    div()
+                        .text_lg()
+                        .font_weight(FontWeight::SEMIBOLD)
+                        .child("Inspector"),
+                )
+                .child(
+                    col()
+                        .gap_2()
+                        .p_3()
+                        .rounded_lg()
+                        .bg(rgb(t.control))
+                        .border_1()
+                        .border_color(rgb(t.line))
+                        .child(label(
+                            t,
+                            "Click a marker, line, or area on the 3D map to inspect its details.",
+                        )),
+                );
+        };
+
+        let feature = e.feature();
+        let icon = feature
+            .map(feature_icon)
+            .unwrap_or_else(|| kind_icon(e.geometry_kind));
+        let title = e
+            .tags
+            .get("name")
+            .map(|s| s.trim())
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+            .or_else(|| {
+                feature
+                    .and_then(|f| {
+                        f.display_name
+                            .get(&self.locale)
+                            .or_else(|| f.display_name.values().next())
+                    })
+                    .cloned()
+            })
+            .unwrap_or_else(|| kind_name(e.geometry_kind).to_owned());
+        let subtitle = format!("{} #{}", kind_name(e.geometry_kind), e.id);
+
+        let mut panel = col()
+            .gap_3()
+            .child(
+                row()
+                    .justify_between()
+                    .items_center()
+                    .child(
+                        row()
+                            .gap_2p5()
+                            .min_w_0()
+                            .child(icon_badge(t, icon, 32.))
+                            .child(
+                                col()
+                                    .gap_0p5()
+                                    .min_w_0()
+                                    .child(
+                                        div()
+                                            .truncate()
+                                            .text_base()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .child(title),
+                                    )
+                                    .child(label(t, subtitle)),
+                            ),
+                    )
+                    .child(
+                        Button::new("close-readonly-inspector")
+                            .icon(I::X)
+                            .w(px(28.))
+                            .h(px(28.))
+                            .ghost()
+                            .tooltip("Close")
+                            .on_click(cx.listener(|s, _, _, cx| {
+                                s.editor.selected = None;
+                                s.sync_bluemap_overlay(cx);
+                                cx.notify();
+                            })),
+                    ),
+            )
+            .child(
+                col()
+                    .gap_1()
+                    .p_3()
+                    .rounded_lg()
+                    .bg(rgb(t.control))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .child(label(t, "COORDINATES"))
+                    .child(div().text_xs().text_color(rgb(t.text)).child(
+                        if e.geometry_kind == Kind::Node {
+                            format!(
+                                "X {:.1}  Y {}  Z {:.1}",
+                                e.geom.x,
+                                format_y(e.geom.y),
+                                e.geom.z
+                            )
+                        } else {
+                            format!("{} vertices", e.node_refs.len())
+                        },
+                    )),
+            );
+
+        if !e.tags.is_empty() {
+            let mut tags_box = col()
+                .gap_1p5()
+                .p_3()
+                .rounded_lg()
+                .bg(rgb(t.control))
+                .border_1()
+                .border_color(rgb(t.line))
+                .child(label(t, "TAGS"));
+            for (k, v) in &e.tags {
+                tags_box = tags_box.child(
+                    row()
+                        .justify_between()
+                        .gap_2()
+                        .child(div().text_xs().text_color(rgb(t.muted)).child(k.clone()))
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(rgb(t.text))
+                                .child(v.clone()),
+                        ),
+                );
+            }
+            panel = panel.child(tags_box);
+        }
+
+        if self.user.is_some() && self.view_mode.is_bluemap() {
+            panel = panel.child(
+                Button::new("switch-to-2d-edit")
+                    .icon(I::Pencil)
+                    .label("Switch to 2D to edit")
+                    .h(px(34.))
+                    .primary()
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        if !s.busy {
+                            s.set_view_mode(super::ViewMode::Tiles2D, cx);
+                        }
+                    })),
+            );
+        }
+
+        panel
     }
 
     fn render_idle_inspector(&self, cx: &mut Context<Self>) -> Div {

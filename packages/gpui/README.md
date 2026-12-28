@@ -87,18 +87,30 @@ Service Worker は公開ワールドの一覧・詳細、`worlds.json` と公開
 CLI と Paper が出力する設定の例です。
 
 ```json
-{ "version": 1, "tiles": { "path": "{z}/{x}/{y}.gif", "size": 512, "minZoom": 8, "maxZoom": 17 } }
+{
+  "version": 1,
+  "tiles": { "path": "{z}/{x}/{y}.gif", "size": 512, "minZoom": 8, "maxZoom": 17 },
+  "bluemap": { "url": "/bluemap", "map": "world" }
+}
 ```
 
-画像パスは設定ファイルの URL を基準に解決します。配信元が異なる場合は JSON と画像の両方で CORS を許可してください。取得失敗時はマップの更新ボタンで再試行できます。
+`bluemap` は任意です。API のワールド設定に `bluemapUrl` / `bluemapMap` が登録されている場合は API 側の設定が優先されます。BlueMap が設定されているワールドでは、地図右上で `2D`（タイル）、`3D`（BlueMap の透視投影）、`3D Flat`（BlueMap の正投影）を選べます。BlueMap の両表示は閲覧専用で、地物のオーバーレイを表示します。`3D Flat` では 2D と同じく北を上にして真上から表示します。`3D` に戻ると元の向きと傾きに戻ります。
+
+Settings → Rendering で描画設定を変更できます。設定はブラウザに保存されます。
+
+- **Catlas** — Tile grid をオンにすると、2D 地図にタイルの境界、z/x/y、ワールドの X/Z 座標を表示します。
+- **BlueMap** — Tile grid をオンにすると、地形に沿って BlueMap のタイル境界を水色の線で表示します。`3D` と `3D Flat` で、ブロックの詳細を読み込む半径（Block detail）と遠景の地形を読み込む半径（Distant terrain）をブロック単位で指定します。Auto はワールドの設定に従います。実際の範囲はズームやタイル数の上限によって変わります。
+
+画像パスおよび BlueMap の相対 URL は設定ファイルの URL を基準に解決します。配信元が異なる場合は JSON と画像の両方で CORS を許可してください。取得失敗時はマップの更新ボタンで再試行できます。
 
 ## 配信と設定
 
 `vp run gpui:build` が出力する `packages/gpui/dist` を HTTPS で配信し、Wasm の MIME タイプを `application/wasm` にします。アプリの各ルートは index.html にフォールバックし、`/api` と `/tiles` は各サービスに転送します。ブラウザは WebGPU を優先し WebGL2 にフォールバックします。URL 末尾の `?webgl` で WebGL2 を指定できます。GPUI の WebPlatform をシングルスレッドで初期化し、ブラウザの日本語フォントを併用します。
 
-| 環境変数          | 既定値と用途                                      |
-| ----------------- | ------------------------------------------------- |
-| CATLAS_API_ORIGIN | 開発用の API 転送先。既定は http://127.0.0.1:3000 |
+| 環境変数              | 既定値と用途                                                      |
+| --------------------- | ----------------------------------------------------------------- |
+| CATLAS_API_ORIGIN     | 開発用の API 転送先。既定は http://127.0.0.1:3000                 |
+| CATLAS_BLUEMAP_ORIGIN | 開発用の `/bluemap` 転送先。既定は https://bluemap.freeserver.pro |
 
 ワールドの X が右、Z が下です。タイル URL の z はズーム、y はワールド Z 方向の符号付きインデックスです。各画像は 512px 四方で、z17 では 1 ブロックが 1 論理ピクセルです。z22 までの拡大は z17 の画像を使います。404 は透明として扱います。別オリジンから直接画像を読む場合はタイル側で CORS を許可してください。
 

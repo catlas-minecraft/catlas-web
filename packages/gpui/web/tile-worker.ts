@@ -203,7 +203,7 @@ function publicData(event: FetchEvent) {
               .catch(() => null);
             if (
               config
-                ? typeof data?.tiles?.path === "string"
+                ? typeof data?.tiles?.path === "string" || typeof data?.bluemap?.url === "string"
                 : detail
                   ? data?.slug === detail
                   : Array.isArray(data)
@@ -269,7 +269,8 @@ async function hasTiles({ slug, configUrl }: World, names: string[]) {
   const config = await caches.match(request, { cacheName: publicPrefix + slug });
   if (!config) return false;
   // Match catlas_map::template_id, including URL resolution against the final config URL.
-  const path = (await config.json()).tiles.path;
+  const path = (await config.json())?.tiles?.path;
+  if (typeof path !== "string") return false;
   const template = new URL(path, config.url).href.replaceAll("%7B", "{").replaceAll("%7D", "}");
   const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(template));
   const id = Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, "0")).join("");

@@ -6,6 +6,7 @@ publish.workspace = true
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
 catlas-api-client.workspace = true
+catlas-bluemap.workspace = true
 catlas-core = { path = "../catlas-core" }
 catlas-map = { path = "../catlas-map" }
 serde.workspace = true

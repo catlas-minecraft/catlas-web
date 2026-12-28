@@ -1,6 +1,7 @@
 use super::*;
 use crate::icons::IconName as I;
 use crate::ui::{DARK, LIGHT, Theme, apply_theme, col, label, row};
+use catlas_bluemap::RenderDistances;
 use gpui::{BoxShadow, Div, FontWeight, MouseButton, div, hsla, point, px, rgb};
 use gpui_kit::component::{
     Disableable as _,
@@ -14,6 +15,8 @@ use serde_json::{Value, json};
 pub(super) struct Preferences {
     pub(super) light: bool,
     pub(super) debug_grid: bool,
+    pub(super) bluemap: RenderDistances,
+    pub(super) bluemap_grid: bool,
 }
 
 impl Preferences {
@@ -41,16 +44,18 @@ impl Preferences {
 pub(super) enum SettingsPage {
     #[default]
     General,
+    Rendering,
     Cache,
     Build,
 }
 
 impl SettingsPage {
-    const ALL: [Self; 3] = [Self::General, Self::Cache, Self::Build];
+    const ALL: [Self; 4] = [Self::General, Self::Rendering, Self::Cache, Self::Build];
 
     fn id(self) -> &'static str {
         match self {
             Self::General => "settings-nav-general",
+            Self::Rendering => "settings-nav-rendering",
             Self::Cache => "settings-nav-cache",
             Self::Build => "settings-nav-build",
         }
@@ -59,6 +64,7 @@ impl SettingsPage {
     fn title(self) -> &'static str {
         match self {
             Self::General => "General",
+            Self::Rendering => "Rendering",
             Self::Cache => "Cache",
             Self::Build => "Build",
         }
@@ -67,6 +73,7 @@ impl SettingsPage {
     fn description(self) -> &'static str {
         match self {
             Self::General => "Customize how Catlas looks and behaves.",
+            Self::Rendering => "Choose how maps are drawn in this browser.",
             Self::Cache => "Tiles follow the server’s cache policy. Clear stored tiles here.",
             Self::Build => "Identify the version of Catlas running in this window.",
         }
@@ -75,6 +82,7 @@ impl SettingsPage {
     fn icon(self) -> I {
         match self {
             Self::General => I::SlidersHorizontal,
+            Self::Rendering => I::Layers,
             Self::Cache => I::Database,
             Self::Build => I::Info,
         }
@@ -388,6 +396,8 @@ impl Catlas {
         Preferences {
             light: self.light,
             debug_grid: self.map.read(cx).debug_grid(),
+            bluemap: self.bluemap.read(cx).render_distances(),
+            bluemap_grid: self.bluemap.read(cx).tile_grid(),
         }
         .save();
     }
@@ -398,6 +408,11 @@ impl Catlas {
         }
         self.light = light;
         apply_theme(self.light, cx);
+        if self.window_transparent {
+            gpui_kit::component::Theme::update(cx, |kit| {
+                kit.colors.background = gpui::transparent_black();
+            });
+        }
         self.save_preferences(cx);
         cx.notify();
     }
@@ -498,7 +513,11 @@ impl Catlas {
                     s.select_settings_page(page, w, cx);
                 }
             }));
-        let btn = if compact { btn.flex_1() } else { btn.w_full() };
+        let btn = if compact {
+            btn.flex_1().px_0()
+        } else {
+            btn.w_full()
+        };
         let btn = if active {
             btn.ghost()
                 .bg(rgb(t.control))
@@ -624,8 +643,6 @@ impl Catlas {
                 )
         };
 
-        let debug_grid = self.map.read(cx).debug_grid();
-
         col()
             .gap_6()
             .child(
@@ -675,82 +692,187 @@ impl Catlas {
                             )),
                     ),
             )
+            .when(self.show_licenses, |d| {
+                d.child(row().child(self.licenses_button()))
+            })
+    }
+
+    fn render_rendering_page(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let heading = |icon: I, title: &'static str| {
+            row()
+                .text_base()
+                .font_weight(FontWeight::SEMIBOLD)
+                .child(div().text_color(rgb(t.accent)).child(icon))
+                .child(title)
+        };
+        let catlas_grid = self.grid_setting(
+            "settings-debug-tile-grid",
+            "Catlas tile grid",
+            "Show tile boundaries with z/x/y and world X/Z coordinates.",
+            self.map.read(cx).debug_grid(),
+            Self::set_debug_grid,
+            cx,
+        );
+        let bluemap_grid = self.grid_setting(
+            "settings-bluemap-tile-grid",
+            "BlueMap tile grid",
+            "Trace tile boundaries on the terrain in 3D and 3D Flat.",
+            self.bluemap.read(cx).tile_grid(),
+            |s, enabled, cx| {
+                s.bluemap
+                    .update(cx, |view, cx| view.set_tile_grid(enabled, cx));
+                s.save_preferences(cx);
+                cx.notify();
+            },
+            cx,
+        );
+        col()
+            .gap_4()
+            .child(
+                col()
+                    .gap_2()
+                    .child(heading(I::Layers, "Catlas"))
+                    .child(catlas_grid),
+            )
             .child(div().h(px(1.)).bg(rgb(t.line)))
             .child(
                 col()
+                    .gap_2()
+                    .child(heading(I::Box, "BlueMap"))
+                    .child(bluemap_grid),
+            )
+            .child(self.bluemap_settings(cx))
+    }
+
+    fn bluemap_settings(&self, cx: &mut Context<Self>) -> Div {
+        let t = self.theme();
+        let distances = self.bluemap.read(cx).render_distances();
+        let mut content = col().gap_5();
+        for (id, title, description, current, options) in [
+            (
+                "detail",
+                "Block detail",
+                "Radius in blocks for individual blocks and textures.",
+                distances.detail,
+                [64, 128, 192],
+            ),
+            (
+                "terrain",
+                "Distant terrain",
+                "Minimum radius in blocks for simplified terrain.",
+                distances.terrain,
+                [800, 1600, 3200],
+            ),
+        ] {
+            let mut choices = row().gap_1();
+            for (index, value) in std::iter::once(None).chain(options.map(Some)).enumerate() {
+                let text = value.map_or_else(|| "Auto".to_owned(), |n| n.to_string());
+                let active = value == current;
+                let button = Button::new((id, index))
+                    .flex_1()
+                    .px_1()
+                    .toggled(active)
+                    .disabled(self.busy)
+                    .accessibility_label(format!("{title} {text}"))
+                    .label(text)
+                    .on_click(cx.listener(move |s, _, _, cx| {
+                        let mut distances = s.bluemap.read(cx).render_distances();
+                        if id == "detail" {
+                            distances.detail = value;
+                        } else {
+                            distances.terrain = value;
+                        }
+                        s.bluemap
+                            .update(cx, |v, cx| v.set_render_distances(distances, cx));
+                        s.save_preferences(cx);
+                        cx.notify();
+                    }));
+                choices = choices.child(if active {
+                    button.primary()
+                } else {
+                    button.outline()
+                });
+            }
+            content = content.child(
+                col()
+                    .gap_2()
+                    .child(div().font_weight(FontWeight::SEMIBOLD).child(title))
+                    .child(label(t, description))
+                    .child(choices),
+            );
+        }
+        content.child(label(
+            t,
+            "Auto uses the world’s settings for 3D and 3D Flat. Larger distances load more tiles.",
+        ))
+    }
+
+    fn grid_setting(
+        &self,
+        id: &'static str,
+        name: &'static str,
+        description: &'static str,
+        debug_grid: bool,
+        on_change: fn(&mut Self, bool, &mut Context<Self>),
+        cx: &mut Context<Self>,
+    ) -> Div {
+        let t = self.theme();
+        row()
+            .justify_between()
+            .gap_4()
+            .p_3p5()
+            .rounded_xl()
+            .bg(rgb(t.bg))
+            .border_1()
+            .border_color(rgb(t.line))
+            .child(
+                row()
+                    .flex_1()
+                    .min_w_0()
                     .gap_3()
                     .child(
                         div()
-                            .text_xs()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .text_color(rgb(t.muted))
-                            .child("DEBUG"),
-                    )
-                    .child(
-                        row()
-                            .justify_between()
-                            .gap_4()
-                            .p_3p5()
-                            .rounded_xl()
-                            .bg(rgb(t.bg))
+                            .w(px(32.))
+                            .h(px(32.))
+                            .flex_none()
+                            .rounded_lg()
+                            .bg(rgb(t.panel))
                             .border_1()
                             .border_color(rgb(t.line))
+                            .flex()
+                            .items_center()
+                            .justify_center()
+                            .text_color(rgb(if debug_grid { t.accent } else { t.muted }))
+                            .child(I::Grid3x3),
+                    )
+                    .child(
+                        col()
+                            .gap_0p5()
+                            .flex_1()
+                            .min_w_0()
                             .child(
-                                row()
-                                    .flex_1()
-                                    .min_w_0()
-                                    .gap_3()
-                                    .child(
-                                        div()
-                                            .w(px(32.))
-                                            .h(px(32.))
-                                            .flex_none()
-                                            .rounded_lg()
-                                            .bg(rgb(t.panel))
-                                            .border_1()
-                                            .border_color(rgb(t.line))
-                                            .flex()
-                                            .items_center()
-                                            .justify_center()
-                                            .text_color(rgb(if debug_grid {
-                                                t.accent
-                                            } else {
-                                                t.muted
-                                            }))
-                                            .child(I::Grid3x3),
-                                    )
-                                    .child(
-                                        col()
-                                            .gap_0p5()
-                                            .flex_1()
-                                            .min_w_0()
-                                            .child(
-                                                div()
-                                                    .font_weight(FontWeight::SEMIBOLD)
-                                                    .text_color(rgb(t.text))
-                                                    .child("Tile grid"),
-                                            )
-                                            .child(label(
-                                                t,
-                                                "Show tile boundaries with z/x/y and world X/Z coordinates.",
-                                            )),
-                                    ),
+                                div()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(rgb(t.text))
+                                    .child("Tile grid"),
                             )
-                            .child(
-                                Switch::new("settings-debug-tile-grid")
-                                    .checked(debug_grid)
-                                    .color(rgb(t.accent))
-                                    .disabled(self.busy)
-                                    .accessibility_label("Tile grid")
-                                    .on_change(cx.listener(|s, checked: &bool, _, cx| {
-                                        if !s.busy {
-                                            s.set_debug_grid(*checked, cx);
-                                        }
-                                    })),
-                            ),
+                            .child(label(t, description)),
                     ),
             )
-            .when(self.show_licenses, |d| d.child(row().child(self.licenses_button())))
+            .child(
+                Switch::new(id)
+                    .checked(debug_grid)
+                    .color(rgb(t.accent))
+                    .disabled(self.busy)
+                    .accessibility_label(name)
+                    .on_change(cx.listener(move |s, checked: &bool, _, cx| {
+                        if s.busy {
+                            return;
+                        }
+                        on_change(s, *checked, cx);
+                    })),
+            )
     }
 
     fn render_build_page(&self, compact: bool, cx: &mut Context<Self>) -> Div {
@@ -1156,14 +1278,15 @@ impl Catlas {
 
         let page_content = match page {
             SettingsPage::General => self.render_general_page(cx),
+            SettingsPage::Rendering => self.render_rendering_page(cx),
             SettingsPage::Cache => self.render_cache_page(cx),
             SettingsPage::Build => self.render_build_page(compact, cx),
         };
 
         let dialog_inner = if compact {
             let mut tabs = row()
-                .gap_2()
-                .px_4()
+                .gap_1()
+                .px_2()
                 .py_2p5()
                 .bg(rgb(t.bg))
                 .border_b_1()

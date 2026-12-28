@@ -93,6 +93,171 @@ impl Catlas {
         } else {
             self.overlay(cx)
         }
+        self.sync_bluemap_overlay(cx);
+    }
+
+    pub(crate) fn sync_bluemap_overlay(&self, cx: &mut Context<Self>) {
+        use catlas_bluemap::{Area3D, BlueMapOverlay, Line3D, Marker3D, Vec3};
+        let graph = self.editor.graph();
+        let mut overlay = BlueMapOverlay::default();
+        for (idx, target) in self.targets.iter().enumerate() {
+            let Target::Item(id) = *target else {
+                continue;
+            };
+            let Some(e) = graph.0.get(&id) else {
+                continue;
+            };
+            let selected = Some(id) == self.editor.selected;
+            let label = e
+                .tags
+                .get("name")
+                .map(|s| s.trim())
+                .filter(|s| !s.is_empty())
+                .map(str::to_owned)
+                .or_else(|| {
+                    e.feature()
+                        .and_then(|f| {
+                            f.display_name
+                                .get(&self.locale)
+                                .or_else(|| f.display_name.values().next())
+                        })
+                        .cloned()
+                });
+            let custom_color = e
+                .tags
+                .get("colour")
+                .and_then(|c| catlas_core::parse_hex_color(c));
+            match e.geometry_kind {
+                Kind::Node => {
+                    let color = if selected {
+                        GOLD
+                    } else if let Some(c) = custom_color {
+                        c
+                    } else {
+                        match e.feature().map(|f| f.category.as_str()) {
+                            Some("transport") => 0x67c4ff,
+                            Some("portal") => 0xc084fc,
+                            Some("place") => 0x6ee5ba,
+                            Some("facility") => 0xfbbf24,
+                            _ => 0xf3f8ff,
+                        }
+                    };
+                    overlay.markers.push(Marker3D {
+                        id: idx as u64,
+                        pos: Vec3::new(e.geom.x, e.geom.y, e.geom.z),
+                        snap_when_zero: true,
+                        color,
+                        label,
+                        category: e.feature().map(|f| f.category.clone()),
+                        selected,
+                    });
+                }
+                Kind::Line => {
+                    let points: Vec<Vec3> = e
+                        .node_refs
+                        .iter()
+                        .filter_map(|n| graph.0.get(&Id::Node(*n)))
+                        .map(|n| Vec3::new(n.geom.x, n.geom.y, n.geom.z))
+                        .collect();
+                    if points.len() >= 2 {
+                        overlay.lines.push(Line3D {
+                            id: idx as u64,
+                            points,
+                            snap_when_zero: true,
+                            color: if selected {
+                                GOLD
+                            } else {
+                                custom_color.unwrap_or(0x67c4ff)
+                            },
+                            width: if selected { 5.0 } else { 3.5 },
+                            label,
+                            selected,
+                        });
+                    }
+                }
+                Kind::Area => {
+                    let ring: Vec<Vec3> = e
+                        .node_refs
+                        .iter()
+                        .filter_map(|n| graph.0.get(&Id::Node(*n)))
+                        .map(|n| Vec3::new(n.geom.x, n.geom.y, n.geom.z))
+                        .collect();
+                    if ring.len() >= 3 {
+                        overlay.areas.push(Area3D {
+                            id: idx as u64,
+                            ring,
+                            snap_when_zero: true,
+                            color: if selected {
+                                GOLD
+                            } else {
+                                custom_color.unwrap_or(0x66d8ae)
+                            },
+                            label,
+                            selected,
+                        });
+                    }
+                }
+            }
+        }
+        self.bluemap
+            .update(cx, |view, cx| view.set_overlay(overlay, cx));
+    }
+
+    pub(crate) fn handle_bluemap(
+        &mut self,
+        event: BlueMapEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        match event {
+            BlueMapEvent::ViewChanged(cam3d) => {
+                if !self.view_mode.is_bluemap() {
+                    return;
+                }
+                let (center, zoom) =
+                    cam3d.to_2d_center_and_zoom(self.camera.projection.reference_zoom);
+                self.camera.center = center;
+                self.camera.zoom = zoom.clamp(0.0, 22.0);
+                self.camera.size = Point::new(cam3d.size.0, cam3d.size.1);
+                self.sync_view_url(cx);
+                self.viewport(cx);
+                cx.notify();
+            }
+            BlueMapEvent::Cursor(pos) => {
+                if let Some(p) = pos {
+                    self.coords.update(cx, |c, cx| {
+                        c.pos = Point::new(p.x, p.z);
+                        c.y = Some(p.y);
+                        cx.notify();
+                    });
+                }
+            }
+            BlueMapEvent::CursorLeft => {}
+            BlueMapEvent::ContextMenu(position, block, hit) => {
+                self.open_bluemap_menu(position, block, hit, window, cx);
+            }
+            BlueMapEvent::Click(_, hit) => {
+                if self.busy || self.drafts.picker {
+                    return;
+                }
+                let selected = hit
+                    .and_then(|i| self.targets.get(i as usize))
+                    .map(|t| match *t {
+                        Target::Item(id) | Target::Midpoint(id, _) => id,
+                    });
+                self.editor.selected = selected;
+                if selected.is_some() {
+                    self.panel = Panel::Inspect;
+                    self.show_sidebar = Some(true);
+                }
+                self.sync_bluemap_overlay(cx);
+                cx.notify();
+            }
+            BlueMapEvent::Status(msg) => {
+                self.bluemap_status = msg;
+                cx.notify();
+            }
+        }
     }
     fn placement(&self, p: Point, target: Option<Target>, snap: catlas_core::Snap) -> Placement {
         let editor = &self.editor;
@@ -174,7 +339,8 @@ impl Catlas {
         }
         if let Some(p) = coords {
             self.coords.update(cx, |c, cx| {
-                c.0 = p;
+                c.pos = p;
+                c.y = None;
                 cx.notify()
             });
         }
@@ -196,7 +362,8 @@ impl Catlas {
         self.drag_snap = Some(snap);
         let p = position(snap.point(world(p, 0.)));
         self.coords.update(cx, |c, cx| {
-            c.0 = p;
+            c.pos = p;
+            c.y = None;
             cx.notify()
         });
         let graph = self.editor.graph();
@@ -321,7 +488,8 @@ impl Catlas {
                     self.select_history(Some(i as usize), cx)
                 }
                 MapEvent::Cursor(p) => self.coords.update(cx, |c, cx| {
-                    c.0 = p;
+                    c.pos = p;
+                    c.y = None;
                     cx.notify()
                 }),
                 _ => {}
@@ -337,7 +505,8 @@ impl Catlas {
                     self.overlay(cx);
                 } else if self.drag_snap.is_none() {
                     self.coords.update(cx, |c, cx| {
-                        c.0 = p;
+                        c.pos = p;
+                        c.y = None;
                         cx.notify()
                     });
                 }

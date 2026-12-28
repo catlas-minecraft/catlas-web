@@ -75,7 +75,7 @@ jobs:
         with:
           targets: wasm32-unknown-unknown
           components: rustfmt, clippy
-      - run: cargo clippy -p catlas-app -p catlas-map -p catlas-core -p catlas-api-types -p catlas-api-client --locked --target wasm32-unknown-unknown -- -D warnings
+      - run: cargo clippy -p catlas-app -p catlas-bluemap -p catlas-map -p catlas-core -p catlas-api-types -p catlas-api-client --locked --target wasm32-unknown-unknown -- -D warnings
       - run: vp run gpui:test
       - run: cargo install wasm-bindgen-cli --version 0.2.130 --locked
       - run: cargo install cargo-about --version 0.9.0 --locked --features cli

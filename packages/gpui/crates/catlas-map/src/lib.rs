@@ -468,10 +468,21 @@ pub enum MapEvent {
     Drop(LayerId, Point),
 }
 
+#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct BlueMapConfig {
+    pub url: String,
+    #[serde(default)]
+    pub map: Option<String>,
+}
+
 #[derive(serde::Deserialize)]
 pub struct WorldConfig {
     pub version: u32,
-    pub tiles: TileConfig,
+    #[serde(default)]
+    pub tiles: Option<TileConfig>,
+    #[serde(default)]
+    pub bluemap: Option<BlueMapConfig>,
 }
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -483,25 +494,72 @@ pub struct TileConfig {
 }
 impl WorldConfig {
     pub fn into_layer(self) -> Result<TileLayer, &'static str> {
-        let t = self.tiles;
-        if self.version != 1 || t.size != 512 || t.max_zoom != 17 || t.min_zoom > t.max_zoom {
+        let (tiles, _) = self.into_sources()?;
+        tiles.ok_or("Missing tile configuration")
+    }
+
+    pub fn into_sources(self) -> Result<(Option<TileLayer>, Option<BlueMapConfig>), &'static str> {
+        if self.version != 1 {
             return Err("Unsupported world configuration");
         }
-        let mut path = t.path.clone();
-        for key in ["{z}", "{x}", "{y}"] {
-            if !path.contains(key) {
-                return Err("Incomplete tile template");
+        let tiles = match self.tiles {
+            Some(t) => {
+                if t.size != 512 || t.max_zoom != 17 || t.min_zoom > t.max_zoom {
+                    return Err("Unsupported world configuration");
+                }
+                let mut path = t.path.clone();
+                for key in ["{z}", "{x}", "{y}"] {
+                    if !path.contains(key) {
+                        return Err("Incomplete tile template");
+                    }
+                    path = path.replace(key, "0");
+                }
+                if path.contains(['{', '}', '\\'])
+                    || path.starts_with("//")
+                    || path.contains(char::is_whitespace)
+                {
+                    return Err("Invalid tile template");
+                }
+                Some(
+                    TileLayer::new(t.path)
+                        .tile_size(t.size)
+                        .native_zoom_range(t.min_zoom..=t.max_zoom),
+                )
             }
-            path = path.replace(key, "0");
+            None => None,
+        };
+        let bluemap = match self.bluemap {
+            Some(mut bm) => {
+                let url = bm.url.trim();
+                if url.is_empty()
+                    || url.len() > 2048
+                    || url.starts_with("//")
+                    || url.contains(['{', '}', '\\'])
+                    || url.contains(char::is_whitespace)
+                {
+                    return Err("Invalid BlueMap URL");
+                }
+                bm.url = url.to_owned();
+                if let Some(map) = bm.map.take() {
+                    let trimmed = map.trim();
+                    if !trimmed.is_empty() {
+                        if trimmed.len() > 128
+                            || trimmed.contains(['/', '\\'])
+                            || trimmed.contains("..")
+                            || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+                        {
+                            return Err("Invalid BlueMap map ID");
+                        }
+                        bm.map = Some(trimmed.to_owned());
+                    }
+                }
+                Some(bm)
+            }
+            None => None,
+        };
+        if tiles.is_none() && bluemap.is_none() {
+            return Err("World configuration requires tiles or bluemap");
         }
-        if path.contains(['{', '}', '\\'])
-            || path.starts_with("//")
-            || path.contains(char::is_whitespace)
-        {
-            return Err("Invalid tile template");
-        }
-        Ok(TileLayer::new(t.path)
-            .tile_size(t.size)
-            .native_zoom_range(t.min_zoom..=t.max_zoom))
+        Ok((tiles, bluemap))
     }
 }

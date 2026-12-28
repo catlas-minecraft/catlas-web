@@ -43,6 +43,9 @@ pub(super) struct WorldForm {
     name: gpui::Entity<InputState>,
     slug: gpui::Entity<InputState>,
     tiles: gpui::Entity<InputState>,
+    bluemap_open: bool,
+    bluemap_url: gpui::Entity<InputState>,
+    bluemap_map: gpui::Entity<InputState>,
     _subs: Vec<Subscription>,
 }
 
@@ -271,6 +274,8 @@ impl Catlas {
         let name = field("My world");
         let slug = field("my-world");
         let tiles = field("/tiles/my-world/world.json");
+        let bluemap_url = field("/bluemap");
+        let bluemap_map = field("world");
         let subs = vec![
             cx.subscribe_in(&name, window, |_, _, ev: &InputEvent, _, cx| {
                 if matches!(ev, InputEvent::Change) {
@@ -288,6 +293,9 @@ impl Catlas {
             name,
             slug,
             tiles,
+            bluemap_open: false,
+            bluemap_url,
+            bluemap_map,
             _subs: subs,
         });
         cx.notify();
@@ -467,6 +475,20 @@ impl Catlas {
                                         &form.tiles,
                                         "Required HTTP(S) URL or root-relative path to world.json.".into(),
                                     ))
+                                    .when(form.bluemap_open, |d| {
+                                        d.child(field(
+                                            "BlueMap URL (optional)",
+                                            &form.bluemap_url,
+                                            "HTTP(S) URL or root-relative path such as /bluemap."
+                                                .into(),
+                                        ))
+                                        .child(field(
+                                            "BlueMap map ID (optional)",
+                                            &form.bluemap_map,
+                                            "BlueMap map name (defaults to the first map in settings.json)."
+                                                .into(),
+                                        ))
+                                    })
                                     .when(!self.status.is_empty(), |d| {
                                         d.child(
                                             div()
@@ -485,7 +507,7 @@ impl Catlas {
                             .child(
                                 row()
                                     .flex_wrap()
-                                    .justify_end()
+                                    .justify_between()
                                     .gap_2p5()
                                     .px_6()
                                     .py_4()
@@ -493,51 +515,83 @@ impl Catlas {
                                     .border_t_1()
                                     .border_color(rgb(t.line))
                                     .child(
-                                        Button::new("Cancel")
-                                            .label("Cancel")
+                                        Button::new("toggle-world-bluemap")
+                                            .icon(I::Box)
+                                            .label(if form.bluemap_open {
+                                                "Hide BlueMap"
+                                            } else {
+                                                "BlueMap 3D"
+                                            })
                                             .h(px(36.))
-                                            .px_3p5()
+                                            .px_3()
                                             .ghost()
-                                            .bg(rgb(t.panel))
-                                            .border_1()
-                                            .border_color(rgb(t.line))
                                             .disabled(self.busy)
                                             .on_click(cx.listener(|s, _, _, cx| {
-                                                if !s.busy {
-                                                    s.world_form = None;
-                                                    s.status.clear();
+                                                if let Some(f) = &mut s.world_form {
+                                                    f.bluemap_open = !f.bluemap_open;
                                                     cx.notify();
                                                 }
                                             })),
                                     )
                                     .child(
-                                        Button::new("submit-world")
-                                            .primary()
-                                            .icon(I::Plus)
-                                            .label(if self.busy {
-                                                "Creating…"
-                                            } else {
-                                                "Create world"
-                                            })
-                                            .h(px(36.))
-                                            .px_4()
-                                            .disabled(self.busy)
-                                            .on_click(cx.listener(|s, _, _, cx| {
-                                                if s.busy {
-                                                    return;
-                                                }
-                                                let Some(f) = &s.world_form else { return };
-                                                let value = |field: &gpui::Entity<InputState>| {
-                                                    field.read(cx).value().trim().to_owned()
-                                                };
-                                                let name = value(&f.name);
-                                                let mut slug = value(&f.slug);
-                                                if slug.is_empty() {
-                                                    slug = slugify(&name);
-                                                }
-                                                s.create(name, slug, value(&f.tiles), cx);
-                                                cx.notify();
-                                            })),
+                                        row()
+                                            .gap_2p5()
+                                            .child(
+                                                Button::new("Cancel")
+                                                    .label("Cancel")
+                                                    .h(px(36.))
+                                                    .px_3p5()
+                                                    .ghost()
+                                                    .bg(rgb(t.panel))
+                                                    .border_1()
+                                                    .border_color(rgb(t.line))
+                                                    .disabled(self.busy)
+                                                    .on_click(cx.listener(|s, _, _, cx| {
+                                                        if !s.busy {
+                                                            s.world_form = None;
+                                                            s.status.clear();
+                                                            cx.notify();
+                                                        }
+                                                    })),
+                                            )
+                                            .child(
+                                                Button::new("submit-world")
+                                                    .primary()
+                                                    .icon(I::Plus)
+                                                    .label(if self.busy {
+                                                        "Creating…"
+                                                    } else {
+                                                        "Create world"
+                                                    })
+                                                    .h(px(36.))
+                                                    .px_4()
+                                                    .disabled(self.busy)
+                                                    .on_click(cx.listener(|s, _, _, cx| {
+                                                        if s.busy {
+                                                            return;
+                                                        }
+                                                        let Some(f) = &s.world_form else { return };
+                                                        let value = |field: &gpui::Entity<InputState>| {
+                                                            field.read(cx).value().trim().to_owned()
+                                                        };
+                                                        let name = value(&f.name);
+                                                        let mut slug = value(&f.slug);
+                                                        if slug.is_empty() {
+                                                            slug = slugify(&name);
+                                                        }
+                                                        let bm_url = value(&f.bluemap_url);
+                                                        let bm_map = value(&f.bluemap_map);
+                                                        s.create(
+                                                            name,
+                                                            slug,
+                                                            value(&f.tiles),
+                                                            bm_url,
+                                                            bm_map,
+                                                            cx,
+                                                        );
+                                                        cx.notify();
+                                                    })),
+                                            ),
                                     ),
                             ),
                     ),
@@ -561,6 +615,10 @@ impl Catlas {
             .config_url
             .as_deref()
             .is_some_and(|u| !u.trim().is_empty());
+        let has_bluemap = w
+            .bluemap_url
+            .as_deref()
+            .is_some_and(|u| !u.trim().is_empty());
         let creator = w.created_by.clone();
         let created_date = w.created_date.clone();
 
@@ -571,17 +629,38 @@ impl Catlas {
 
         let status_pill = row()
             .gap_1()
-            .px_2()
-            .py_0p5()
-            .rounded_full()
-            .bg(rgba(pill_bg))
-            .border_1()
-            .border_color(rgb(t.line))
-            .text_xs()
-            .font_weight(FontWeight::MEDIUM)
-            .text_color(rgb(if has_tiles { t.accent } else { t.muted }))
-            .when(has_tiles, |r| r.child(I::Layers))
-            .child(if has_tiles { "Tiles" } else { "Vector only" });
+            .child(
+                row()
+                    .gap_1()
+                    .px_2()
+                    .py_0p5()
+                    .rounded_full()
+                    .bg(rgba(pill_bg))
+                    .border_1()
+                    .border_color(rgb(t.line))
+                    .text_xs()
+                    .font_weight(FontWeight::MEDIUM)
+                    .text_color(rgb(if has_tiles { t.accent } else { t.muted }))
+                    .when(has_tiles, |r| r.child(I::Layers))
+                    .child(if has_tiles { "Tiles" } else { "Vector only" }),
+            )
+            .when(has_bluemap, |r| {
+                r.child(
+                    row()
+                        .gap_1()
+                        .px_2()
+                        .py_0p5()
+                        .rounded_full()
+                        .bg(rgba(pill_bg))
+                        .border_1()
+                        .border_color(rgb(t.line))
+                        .text_xs()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(rgb(t.accent))
+                        .child(I::Box)
+                        .child("3D"),
+                )
+            });
 
         let preview = div()
             .relative()

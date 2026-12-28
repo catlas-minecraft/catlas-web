@@ -1,6 +1,6 @@
 use super::*;
-use gpui::{Div, px};
-use gpui_kit::component::menu::{ContextMenuExt, PopupMenuItem};
+use gpui::{Div, Focusable, px};
+use gpui_kit::component::menu::{ContextMenuExt, PopupMenu, PopupMenuItem};
 use std::time::Duration;
 use wasm_bindgen_futures::JsFuture;
 
@@ -151,6 +151,99 @@ impl Catlas {
             });
         });
         self.copy_notice = Some(("Copying…", task));
+        cx.notify();
+    }
+}
+
+pub(super) struct BlueMapMenu {
+    position: gpui::Point<gpui::Pixels>,
+    menu: gpui::Entity<PopupMenu>,
+    _dismiss: gpui::Subscription,
+}
+
+impl BlueMapMenu {
+    pub(super) fn render(&self) -> impl IntoElement + use<> {
+        gpui::deferred(
+            gpui::anchored()
+                .position(self.position + gpui::point(px(16.), px(0.)))
+                .snap_to_window_with_margin(px(8.))
+                .child(self.menu.clone()),
+        )
+        .with_priority(2)
+    }
+}
+
+impl Catlas {
+    pub(super) fn close_bluemap_menu(&mut self, cx: &mut Context<Self>) {
+        if self.bluemap_menu.take().is_some() {
+            self.bluemap.update(cx, |v, cx| v.highlight_block(None, cx));
+            cx.notify();
+        }
+    }
+
+    pub(super) fn open_bluemap_menu(
+        &mut self,
+        position: gpui::Point<gpui::Pixels>,
+        block: Option<catlas_bluemap::Vec3>,
+        hit: Option<u64>,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.close_bluemap_menu(cx);
+        let target = hit
+            .and_then(|i| self.targets.get(i as usize))
+            .map(|t| match *t {
+                Target::Item(id) | Target::Midpoint(id, _) => id,
+            });
+        if !self.view_mode.is_bluemap() || (block.is_none() && target.is_none()) {
+            return;
+        }
+        let app = cx.entity();
+        let view = self.bluemap.clone();
+        let menu = PopupMenu::build(window, cx, |menu, _, _| {
+            let mut menu = menu
+                .min_w(px(235.))
+                .accessibility_label("BlueMap actions")
+                .action_context(self.focus.clone());
+            if let Some(id) = target {
+                let kind = match id {
+                    Id::Node(_) => "node",
+                    Id::Way(_) => "way",
+                };
+                menu = menu.item(copy_item(
+                    &app,
+                    "Copy feature ID",
+                    format!("{kind}/{}", id.raw()),
+                ));
+                if block.is_some() {
+                    menu = menu.separator();
+                }
+            }
+            if let Some(b) = block {
+                menu = menu
+                    .label(format!("X {}    Y {}    Z {}", b.x, b.y, b.z))
+                    .item(copy_item(
+                        &app,
+                        "Copy coordinates",
+                        format!("{} {} {}", b.x, b.y, b.z),
+                    ))
+                    .item(PopupMenuItem::new("Center here").on_click(move |_, _, cx| {
+                        view.update(cx, |v, cx| v.center_block(b, cx));
+                    }));
+            }
+            menu
+        });
+        let dismiss = cx.subscribe(&menu, |s, _, _: &gpui::DismissEvent, cx| {
+            s.close_bluemap_menu(cx)
+        });
+        menu.focus_handle(cx).focus(window, cx);
+        self.bluemap
+            .update(cx, |v, cx| v.highlight_block(block, cx));
+        self.bluemap_menu = Some(BlueMapMenu {
+            position,
+            menu,
+            _dismiss: dismiss,
+        });
         cx.notify();
     }
 }
