@@ -5,7 +5,7 @@ use crate::config::{MapSettings, TileCoord};
 use crate::format::{
     DecodedHiresMesh, DecodedLowresTile, HIRES_VERTEX_FLOATS, LOWRES_VERTEX_FLOATS, TextureAtlas,
 };
-use crate::math::Vec3;
+use crate::math::{PickMesh, Ray, Vec3};
 use crate::scene::{BlueMapOverlay, HeightLookup, OVERLAY_VERTEX_FLOATS, build_overlay_meshes};
 use crate::tiles::{HIRES_TILE_CAPACITY, TilePlan};
 use lru::LruCache;
@@ -19,6 +19,7 @@ use web_sys::{
 const HIRES_MASK_DIM: i32 = 32;
 
 struct HiresGpuTile {
+    pick: PickMesh,
     origin_x: f64,
     origin_z: f64,
     opaque_vao: Option<WebGlVertexArrayObject>,
@@ -47,6 +48,7 @@ impl HiresGpuTile {
 }
 
 struct LowresGpuTile {
+    pick: PickMesh,
     origin_x: f64,
     origin_z: f64,
     vao: WebGlVertexArrayObject,
@@ -62,6 +64,7 @@ impl LowresGpuTile {
 }
 
 struct HiresProgram {
+    u_block: Option<WebGlUniformLocation>,
     program: WebGlProgram,
     u_vp: Option<WebGlUniformLocation>,
     u_origin: Option<WebGlUniformLocation>,
@@ -75,6 +78,7 @@ struct HiresProgram {
 }
 
 struct LowresProgram {
+    u_block: Option<WebGlUniformLocation>,
     program: WebGlProgram,
     u_vp: Option<WebGlUniformLocation>,
     u_origin: Option<WebGlUniformLocation>,
@@ -110,6 +114,7 @@ pub struct WebGl2Renderer {
     overlay_line_vbo: WebGlBuffer,
     hires_tiles: LruCache<(i32, i32), HiresGpuTile>,
     lowres_tiles: LruCache<TileCoord, LowresGpuTile>,
+    pub highlight: Option<Vec3>,
     last_rect: Option<[f64; 5]>,
     visible: bool,
 }
@@ -272,6 +277,7 @@ impl WebGl2Renderer {
 
         let hp = link_program(&gl, shaders::HIRES_VERT, shaders::HIRES_FRAG)?;
         let hires_prog = HiresProgram {
+            u_block: gl.get_uniform_location(&hp, "u_block"),
             u_vp: gl.get_uniform_location(&hp, "u_vp"),
             u_origin: gl.get_uniform_location(&hp, "u_origin"),
             u_atlas: gl.get_uniform_location(&hp, "u_atlas"),
@@ -286,6 +292,7 @@ impl WebGl2Renderer {
 
         let lp = link_program(&gl, shaders::LOWRES_VERT, shaders::LOWRES_FRAG)?;
         let lowres_prog = LowresProgram {
+            u_block: gl.get_uniform_location(&lp, "u_block"),
             u_vp: gl.get_uniform_location(&lp, "u_vp"),
             u_origin: gl.get_uniform_location(&lp, "u_origin"),
             u_world_origin_xz: gl.get_uniform_location(&lp, "u_world_origin_xz"),
@@ -347,6 +354,7 @@ impl WebGl2Renderer {
             hires_tiles: LruCache::new(NonZeroUsize::new(HIRES_TILE_CAPACITY).unwrap()),
             lowres_tiles: LruCache::new(NonZeroUsize::new(48).unwrap()),
             last_rect: None,
+            highlight: None,
             visible: false,
         })
     }
@@ -445,6 +453,7 @@ impl WebGl2Renderer {
             None => (None, None, 0),
         };
         let gpu = HiresGpuTile {
+            pick: PickMesh::new(&[&mesh.opaque, &mesh.transparent], HIRES_VERTEX_FLOATS),
             origin_x: mesh.origin_x,
             origin_z: mesh.origin_z,
             opaque_vao,
@@ -485,6 +494,7 @@ impl WebGl2Renderer {
         self.gl.bind_vertex_array(None);
 
         let gpu = LowresGpuTile {
+            pick: PickMesh::new(&[&tile.vertices], LOWRES_VERTEX_FLOATS),
             origin_x: tile.origin_x,
             origin_z: tile.origin_z,
             vao,
@@ -496,6 +506,41 @@ impl WebGl2Renderer {
             evicted.destroy(&self.gl);
         }
         Ok(())
+    }
+
+    pub fn pick(&self, ray: Ray, plan: &TilePlan, settings: &MapSettings) -> Option<Vec3> {
+        let mut nearest = f64::INFINITY;
+        let mut block = None;
+        for key in &plan.hires {
+            if let Some(tile) = self.hires_tiles.peek(key)
+                && let Some((t, b)) = tile.pick.hit(
+                    &ray,
+                    Vec3::new(tile.origin_x, 0., tile.origin_z),
+                    nearest,
+                    |_| true,
+                )
+            {
+                nearest = t;
+                block = Some(b);
+            }
+        }
+        for key in &plan.lowres {
+            if let Some(tile) = self.lowres_tiles.peek(key)
+                && let Some((t, b)) = tile.pick.hit(
+                    &ray,
+                    Vec3::new(tile.origin_x, 0., tile.origin_z),
+                    nearest,
+                    |p| {
+                        let key = settings.world_to_hires_tile(p.x, p.z);
+                        !(self.hires_tiles.contains(&key) && plan.hires.contains(&key))
+                    },
+                )
+            {
+                nearest = t;
+                block = Some(b);
+            }
+        }
+        block
     }
 
     pub fn render(
@@ -517,6 +562,10 @@ impl WebGl2Renderer {
             return;
         }
 
+        let highlight = self.highlight.map_or([0.; 4], |b| {
+            let [x, y, z] = (b - camera.target).to_f32();
+            [x, y, z, 1.]
+        });
         // Pass the tile span and line width in physical pixels. Each pass uses one LOD.
         let set_grid = |uniform: &Option<WebGlUniformLocation>, (x, z): (f64, f64)| {
             let width = if tile_grid {
@@ -586,6 +635,7 @@ impl WebGl2Renderer {
             let (mask_ox, mask_oz) = settings.hires_world_origin(mask_min_x, mask_min_z);
             let (hspan_x, hspan_z) = settings.hires_tile_span();
             gl.use_program(Some(&self.lowres_prog.program));
+            gl.uniform4fv_with_f32_array(self.lowres_prog.u_block.as_ref(), &highlight);
             set_grid(
                 &self.lowres_prog.u_grid,
                 settings.lowres_tile_span(first.lod),
@@ -646,6 +696,7 @@ impl WebGl2Renderer {
             && loaded_hires_any
         {
             gl.use_program(Some(&self.hires_prog.program));
+            gl.uniform4fv_with_f32_array(self.hires_prog.u_block.as_ref(), &highlight);
             set_grid(&self.hires_prog.u_grid, settings.hires_tile_span());
             gl.active_texture(Gl::TEXTURE0);
             gl.bind_texture(Gl::TEXTURE_2D, Some(atlas_tex));

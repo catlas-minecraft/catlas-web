@@ -8,6 +8,17 @@ precision highp float;
 
 in vec2 v_tile_xz;
 uniform vec3 u_grid;
+uniform vec4 u_block;
+in vec3 v_relative;
+
+vec3 highlightBlock(vec3 color, vec3 normal) {
+    if (u_block.w == 0.0) return color;
+    vec3 local = v_relative - u_block.xyz - normal * 0.001;
+    if (all(equal(floor(local), vec3(0.0)))) {
+        return mix(color, vec3(1.0, 0.74, 0.06), 0.8);
+    }
+    return color;
+}
 
 float tileBoundary() {
     if (u_grid.z <= 0.0) return 0.0;
@@ -46,6 +57,7 @@ out vec4 v_uv_rect;
 out vec3 v_light_ao;
 out float v_dist;
 out vec2 v_tile_xz;
+out vec3 v_relative;
 
 void main() {
     vec3 rel_pos = a_pos + u_origin;
@@ -57,6 +69,7 @@ void main() {
     v_light_ao = a_light_ao;
     v_dist = length(rel_pos);
     v_tile_xz = a_pos.xz;
+    v_relative = rel_pos;
 }
 "#;
 
@@ -96,7 +109,7 @@ void main() {
     vec3 shaded = tex.rgb * v_color * dir * light * ao;
 
     float fog = clamp((v_dist - u_fog_start) / max(u_fog_end - u_fog_start, 1.0), 0.0, 1.0);
-    o_color = vec4(mix(mix(shaded, vec3(0.16, 0.94, 1.0), grid), u_sky_color, fog * fog), tex.a);
+    o_color = vec4(mix(mix(highlightBlock(shaded, n), vec3(0.16, 0.94, 1.0), grid), u_sky_color, fog * fog), tex.a);
 }
 "#
 );
@@ -118,6 +131,7 @@ out vec3 v_color;
 out float v_blocklight;
 out float v_dist;
 out vec2 v_tile_xz;
+out vec3 v_relative;
 out vec2 v_world_xz;
 
 void main() {
@@ -128,6 +142,7 @@ void main() {
     v_blocklight = a_blocklight;
     v_dist = length(rel_pos);
     v_tile_xz = a_pos.xz;
+    v_relative = rel_pos;
     v_world_xz = a_pos.xz + u_world_origin_xz;
 }
 "#;
@@ -171,7 +186,7 @@ void main() {
     vec3 shaded = v_color * dir * light;
 
     float fog = clamp((v_dist - u_fog_start) / max(u_fog_end - u_fog_start, 1.0), 0.0, 1.0);
-    o_color = vec4(mix(mix(shaded, vec3(0.16, 0.94, 1.0), grid), u_sky_color, fog * fog), 1.0);
+    o_color = vec4(mix(mix(highlightBlock(shaded, n), vec3(0.16, 0.94, 1.0), grid), u_sky_color, fog * fog), 1.0);
 }
 "#
 );

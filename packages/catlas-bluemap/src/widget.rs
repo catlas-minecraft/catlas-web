@@ -25,6 +25,7 @@ pub enum BlueMapEvent {
     Cursor(Option<Vec3>),
     CursorLeft,
     Click(Option<Vec3>, Option<u64>),
+    ContextMenu(gpui::Point<Pixels>, Option<Vec3>, Option<u64>),
     Status(Option<String>),
 }
 
@@ -239,6 +240,20 @@ impl BlueMapView {
         self.overlay = overlay;
         self.dirty = true;
         cx.notify();
+    }
+
+    pub fn highlight_block(&mut self, block: Option<Vec3>, cx: &mut Context<Self>) {
+        if let Some(renderer) = &mut self.renderer {
+            renderer.highlight = block;
+            self.dirty = true;
+            cx.notify();
+        }
+    }
+
+    pub fn center_block(&mut self, block: Vec3, cx: &mut Context<Self>) {
+        self.camera.target = block + Vec3::new(0.5, 0.5, 0.5);
+        self.initialized_target_y = true;
+        self.emit_camera_changed(cx);
     }
 
     pub fn zoom_by(&mut self, factor: f64, cx: &mut Context<Self>) {
@@ -621,6 +636,30 @@ impl BlueMapView {
             self.dirty = false;
         }
 
+        // Keep a distant block visible even when its faces cover only a pixel.
+        if let Some(b) = self.renderer.as_ref().and_then(|r| r.highlight)
+            && let Some((x, y, _)) = self.camera.project(b + Vec3::new(0.5, 0.5, 0.5))
+            && let Some((x0, y0, _)) = self.camera.project(b)
+            && (x - x0).hypot(y - y0) < 8.
+        {
+            window.with_content_mask(Some(ContentMask { bounds }), |window| {
+                for (radius, color) in [(9., 0x101317), (8., 0xffc344), (6., 0x101317)] {
+                    let r = px(radius);
+                    window.paint_quad(quad(
+                        Bounds::new(
+                            point(px((origin.0 + x) as f32) - r, px((origin.1 + y) as f32) - r),
+                            size(r * 2., r * 2.),
+                        ),
+                        r,
+                        rgba(0),
+                        px(if radius == 8. { 2. } else { 1. }),
+                        rgb(color),
+                        BorderStyle::Solid,
+                    ));
+                }
+            });
+        }
+
         // Paint crisp GPUI projected 3D marker pins & labels over the transparent map viewport.
         let projected = project_markers(&self.camera, &self.overlay, &self.heights);
         if projected.is_empty() {
@@ -825,8 +864,20 @@ impl Render for BlueMapView {
             )
             .on_mouse_up(
                 MouseButton::Right,
-                cx.listener(|v, _, _, _| {
-                    v.press = None;
+                cx.listener(|v, e: &MouseUpEvent, _, cx| {
+                    let raw = coords(e.position);
+                    let p = (raw.0 - v.origin.0, raw.1 - v.origin.1);
+                    if let Some(press) = v.press.take()
+                        && !press.moved
+                        && (p.0 - press.start.0).hypot(p.1 - press.start.1) <= 3.0
+                    {
+                        let hit = hit_test(&v.camera, p.0, p.1, &v.overlay, &v.heights);
+                        let block = v
+                            .camera
+                            .screen_ray(p.0, p.1)
+                            .and_then(|ray| v.renderer.as_ref()?.pick(ray, &v.active, &v.settings));
+                        cx.emit(BlueMapEvent::ContextMenu(e.position, block, hit));
+                    }
                 }),
             )
             .on_mouse_up_out(

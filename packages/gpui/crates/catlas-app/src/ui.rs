@@ -992,6 +992,7 @@ impl Catlas {
             .child(if in_3d {
                 surface_wrapper
                     .child(self.bluemap.clone())
+                    .children(self.bluemap_menu.as_ref().map(|m| m.render()))
                     .into_any_element()
             } else {
                 self.map_surface(surface_wrapper, cx).into_any_element()

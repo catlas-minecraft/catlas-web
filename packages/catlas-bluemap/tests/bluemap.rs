@@ -438,3 +438,39 @@ fn triangulates_concave_polygon_and_picks_3d_overlays() {
         Some(101)
     );
 }
+
+#[test]
+fn pick_nearest_block_inside_translated_faces() {
+    use catlas_bluemap::{Ray, math::PickMesh};
+    let mesh = PickMesh::new(
+        &[&[
+            0., 60., 0., 0., 60., 4., 4., 60., 0., 0., 65., 0., 0., 65., 4., 4., 65., 0.,
+        ]],
+        3,
+    );
+    let offset = Vec3::new(-32., 0., 16.);
+    let ray = Ray {
+        origin: Vec3::new(-31.5, 70., 16.5),
+        dir: -Vec3::UP,
+    };
+    assert_eq!(
+        mesh.hit(&ray, offset, 100., |_| true),
+        Some((5., Vec3::new(-32., 64., 16.)))
+    );
+    assert_eq!(
+        mesh.hit(&ray, offset, 100., |p| p.y < 65.),
+        Some((10., Vec3::new(-32., 59., 16.)))
+    );
+    assert_eq!(mesh.hit(&ray, offset, 4., |_| true), None);
+    assert_eq!(mesh.hit(&ray, Vec3::ZERO, 100., |_| true), None);
+
+    let wall = PickMesh::new(&[&[0., 0., 0., 0., 3., 0., 0., 0., 3.]], 3);
+    let ray = Ray {
+        origin: Vec3::new(3., 0.5, 0.5),
+        dir: Vec3::new(-1., 0., 0.),
+    };
+    assert_eq!(
+        wall.hit(&ray, Vec3::ZERO, 10., |_| true),
+        Some((3., Vec3::new(-1., 0., 0.)))
+    );
+}

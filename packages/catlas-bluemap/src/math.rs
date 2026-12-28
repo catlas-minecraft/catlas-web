@@ -387,3 +387,96 @@ fn point_in_triangle_2d(p: (f64, f64), a: (f64, f64), b: (f64, f64), c: (f64, f6
     let has_pos = d1 > 1e-12 || d2 > 1e-12 || d3 > 1e-12;
     !(has_neg && has_pos)
 }
+
+/// Positions only, in tile-local coordinates. Drop with the GPU tile.
+pub struct PickMesh {
+    vertices: Vec<[f32; 3]>,
+    min: [f32; 3],
+    max: [f32; 3],
+}
+
+impl PickMesh {
+    pub fn new(buffers: &[&[f32]], stride: usize) -> Self {
+        let mut min = [f32::INFINITY; 3];
+        let mut max = [f32::NEG_INFINITY; 3];
+        let mut vertices = Vec::with_capacity(buffers.iter().map(|b| b.len() / stride).sum());
+        for v in buffers.iter().flat_map(|b| b.chunks_exact(stride)) {
+            for i in 0..3 {
+                min[i] = min[i].min(v[i]);
+                max[i] = max[i].max(v[i]);
+            }
+            vertices.push([v[0], v[1], v[2]]);
+        }
+        Self { vertices, min, max }
+    }
+
+    pub fn hit(
+        &self,
+        ray: &Ray,
+        offset: Vec3,
+        mut nearest: f64,
+        visible: impl Fn(Vec3) -> bool,
+    ) -> Option<(f64, Vec3)> {
+        let origin = ray.origin - offset;
+        let mut enter = 0.0_f64;
+        let mut exit = nearest;
+        for (i, (o, d)) in [
+            (origin.x, ray.dir.x),
+            (origin.y, ray.dir.y),
+            (origin.z, ray.dir.z),
+        ]
+        .into_iter()
+        .enumerate()
+        {
+            let lo = self.min[i] as f64 - o;
+            let hi = self.max[i] as f64 - o;
+            if d.abs() < 1e-12 {
+                if lo > 0. || hi < 0. {
+                    return None;
+                }
+                continue;
+            }
+            enter = enter.max((lo / d).min(hi / d));
+            exit = exit.min((lo / d).max(hi / d));
+            if enter > exit {
+                return None;
+            }
+        }
+        let mut block = None;
+        let vec = |v: [f32; 3]| Vec3::new(v[0] as f64, v[1] as f64, v[2] as f64);
+        for tri in self.vertices.as_chunks::<3>().0 {
+            // Möller–Trumbore, with both faces visible.
+            let a = vec(tri[0]);
+            let e = vec(tri[1]) - a;
+            let f = vec(tri[2]) - a;
+            let p = ray.dir.cross(f);
+            let det = e.dot(p);
+            if det.abs() < 1e-10 {
+                continue;
+            }
+            let s = origin - a;
+            let u = s.dot(p) / det;
+            if !(0.0..=1.0).contains(&u) {
+                continue;
+            }
+            let q = s.cross(e);
+            let v = ray.dir.dot(q) / det;
+            if v < 0. || u + v > 1. {
+                continue;
+            }
+            let t = f.dot(q) / det;
+            if t < 0. || t >= nearest {
+                continue;
+            }
+            let point = ray.origin + ray.dir * t;
+            if !visible(point) {
+                continue;
+            }
+            // Move just inside the face before flooring, including at negative coordinates.
+            let b = point - e.cross(f).normalize() * (det.signum() * 0.001);
+            nearest = t;
+            block = Some((t, Vec3::new(b.x.floor(), b.y.floor(), b.z.floor())));
+        }
+        block
+    }
+}

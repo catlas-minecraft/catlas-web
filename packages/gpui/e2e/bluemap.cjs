@@ -295,6 +295,45 @@ module.exports = async function testBlueMap(browser, origin) {
     await expectGrid();
     await switchView(1105, true);
     await expectGrid();
+    // Pick a block inside the translated triangle, away from the center marker.
+    const [bx, by] = await page.evaluate(() => {
+      Object.defineProperty(navigator, "clipboard", {
+        value: {
+          async writeText(value) {
+            window.copied = value;
+          },
+        },
+      });
+      const canvas = document.getElementById("catlas-bluemap-canvas");
+      const rect = canvas.getBoundingClientRect();
+      const gl = canvas.getContext("webgl2");
+      const program = gl.getParameter(gl.CURRENT_PROGRAM);
+      const vp = gl.getUniform(program, gl.getUniformLocation(program, "u_vp"));
+      return [
+        rect.x + (rect.width / 2) * (1 - 37.5 * vp[0]),
+        rect.y + (rect.height / 2) * (1 + 5.5 * vp[9]),
+      ].map(Math.round);
+    });
+    // The highlight must be visible outside the menu and clear on dismissal.
+    const blockImage = () =>
+      page.screenshot({ clip: { x: bx - 10, y: by - 10, width: 20, height: 20 } });
+    await page.mouse.move(bx, by);
+    const plain = await blockImage();
+    await page.mouse.down({ button: "right" });
+    await page.mouse.move(bx + 12, by);
+    await page.mouse.move(bx, by);
+    await page.mouse.up({ button: "right" });
+    await page.waitForTimeout(150);
+    assert.deepEqual(await blockImage(), plain, "Right drag opened the block menu");
+    await page.mouse.click(bx, by, { button: "right" });
+    await wait(async () => !(await blockImage()).equals(plain), "Missing block highlight");
+    if (process.env.CATLAS_TEST_ARTIFACTS) {
+      await page.screenshot({ path: process.env.CATLAS_TEST_ARTIFACTS + "/bluemap-menu.png" });
+    }
+    await page.mouse.click(bx + 85, by + 42);
+    await wait(() => page.evaluate(() => window.copied), "No coordinates copied");
+    assert.equal(await page.evaluate(() => window.copied), "-28 64 4");
+    await wait(async () => (await blockImage()).equals(plain), "Block stayed highlighted");
     // Fill the initial view, then pan far enough to exceed the 160-tile cache
     // across both views. The original center stays inside the detail radius.
     const hiresRequests = () => bluemapRequests.filter((path) => path.includes("/tiles/0/"));
@@ -318,6 +357,15 @@ module.exports = async function testBlueMap(browser, origin) {
       hiresRequests().filter((path) => path === centerTile).length,
       1,
       "A visible detail tile was evicted and fetched again while panning",
+    );
+
+    // The pan moved the same block 150 pixels left and 40 pixels up.
+    await page.mouse.click(bx - 150, by - 40, { button: "right" });
+    await page.waitForTimeout(150);
+    await page.mouse.click(bx - 150 + 85, by - 40 + 70);
+    await wait(
+      () => page.evaluate(() => location.hash.endsWith("/-27.5/4.5")),
+      "Center here missed the block",
     );
 
     await switchView(1020, false);

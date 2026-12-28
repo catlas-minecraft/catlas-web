@@ -106,6 +106,7 @@ struct Catlas {
     slug: String,
     view_mode: ViewMode,
     map: gpui::Entity<Map>,
+    bluemap_menu: Option<context_menu::BlueMapMenu>,
     bluemap: gpui::Entity<BlueMapView>,
     world_json_bluemap: Option<BlueMapSource>,
     bluemap_status: Option<String>,
@@ -188,6 +189,7 @@ impl Catlas {
             return;
         }
         self.flush_inspector_drafts(cx);
+        self.close_bluemap_menu(cx);
         match mode {
             ViewMode::BlueMap(projection) => {
                 if self.panel == Panel::History {
@@ -328,9 +330,11 @@ impl Catlas {
         map.update(cx, |m, cx| m.clear_tile_layer(cx));
         cx.subscribe(&map, |this, _, ev, cx| this.handle_map(*ev, cx))
             .detach();
-        cx.subscribe(&bluemap, |this, _, ev: &BlueMapEvent, cx| {
-            this.handle_bluemap(ev.clone(), cx)
-        })
+        cx.subscribe_in(
+            &bluemap,
+            window,
+            |this, _, ev: &BlueMapEvent, window, cx| this.handle_bluemap(ev.clone(), window, cx),
+        )
         .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
@@ -348,6 +352,7 @@ impl Catlas {
             locale: browser_locale(),
             view_mode: ViewMode::Tiles2D,
             map,
+            bluemap_menu: None,
             bluemap,
             world_json_bluemap: None,
             bluemap_status: None,

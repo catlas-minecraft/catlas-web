@@ -203,7 +203,12 @@ impl Catlas {
             .update(cx, |view, cx| view.set_overlay(overlay, cx));
     }
 
-    pub(crate) fn handle_bluemap(&mut self, event: BlueMapEvent, cx: &mut Context<Self>) {
+    pub(crate) fn handle_bluemap(
+        &mut self,
+        event: BlueMapEvent,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
         match event {
             BlueMapEvent::ViewChanged(cam3d) => {
                 if !self.view_mode.is_bluemap() {
@@ -228,6 +233,9 @@ impl Catlas {
                 }
             }
             BlueMapEvent::CursorLeft => {}
+            BlueMapEvent::ContextMenu(position, block, hit) => {
+                self.open_bluemap_menu(position, block, hit, window, cx);
+            }
             BlueMapEvent::Click(_, hit) => {
                 if self.busy || self.drafts.picker {
                     return;
