@@ -1,0 +1,60 @@
+{
+  "cli_version": "0.13.6",
+  "checkpoint_id": "01MAY136DAJX7B91FX34DYXPDP",
+  "session_id": "01a2bb35-407f-7d71-86cd-75c0488222ca",
+  "strategy": "manual-commit",
+  "created_at": "2026-12-28T09:53:23.703762Z",
+  "branch": "feat/bluemap",
+  "checkpoints_count": 1,
+  "save_step_count": 1,
+  "files_touched": [
+    "packages/catlas-bluemap/src/lib.rs",
+    "packages/catlas-bluemap/src/tiles.rs",
+    "packages/catlas-bluemap/src/widget.rs",
+    "packages/catlas-bluemap/tests/bluemap.rs",
+    "packages/gpui/README.md",
+    "packages/gpui/crates/catlas-app/src/lib.rs",
+    "packages/gpui/crates/catlas-app/src/settings.rs",
+    "packages/gpui/crates/catlas-app/src/ui.rs",
+    "packages/gpui/e2e/bluemap.cjs",
+    "packages/gpui/e2e/editor.cjs",
+    "packages/gpui/e2e/standalone.cjs"
+  ],
+  "agent": "Codex",
+  "model": "gpt-6.3-astra",
+  "turn_id": "da9d71829a6f",
+  "checkpoint_transcript_start": 649,
+  "transcript_lines_at_start": 649,
+  "compact_transcript_start": 112,
+  "token_usage": {
+    "input_tokens": 31846,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 3708500,
+    "output_tokens": 7553,
+    "api_call_count": 33
+  },
+  "session_token_usage": {
+    "input_tokens": 113259,
+    "cache_creation_tokens": 0,
+    "cache_read_tokens": 8990714,
+    "output_tokens": 22739,
+    "api_call_count": 124
+  },
+  "redaction": {
+    "replacements": 9,
+    "layers": {
+      "betterleaks": 0,
+      "connection_string": 0,
+      "credential_key": 0,
+      "credential_value": 0,
+      "credentialed_uri": 0,
+      "entropy": 12,
+      "key_context": 1,
+      "provider_token": 0,
+      "shell_stdin": 0
+    }
+  },
+  "session_metrics": {
+    "turn_count": 4
+  }
+}

@@ -1,0 +1,6 @@
+3D Flatに変更。
+
+あと設定画面にBlueMapの描画についての画面追加して。
+
+描画 > (BlueMap, catlas)の二項目で。
+Grid表示も移動して
