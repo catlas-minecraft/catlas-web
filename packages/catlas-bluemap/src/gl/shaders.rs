@@ -50,9 +50,8 @@ uniform float u_alpha_test;
 out vec4 o_color;
 
 void main() {
+    // BlueMap v3 UVs and the uploaded PNG rows both start at the top.
     vec2 local_uv = clamp(fract(v_uv), vec2(0.002), vec2(0.998));
-    // Flip V within tile because PNG rows are top-down while Three.js BufferGeometry UVs are bottom-up.
-    local_uv.y = 1.0 - local_uv.y;
     vec2 atlas_uv = v_uv_rect.xy + local_uv * v_uv_rect.zw;
     vec4 tex = texture(u_atlas, atlas_uv);
     if (u_alpha_test > 0.5 && tex.a < 0.5) {

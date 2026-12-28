@@ -17,11 +17,14 @@ module.exports = async function testBlueMap(browser, origin) {
   // Build tiny valid PNG fixtures inside the browser context.
   const { texDataUrl, lowresPng } = await page.evaluate(() => {
     const c1 = document.createElement("canvas");
-    c1.width = 4;
-    c1.height = 4;
+    c1.width = 16;
+    c1.height = 16;
     const ctx1 = c1.getContext("2d");
-    ctx1.fillStyle = "#5aa84f";
-    ctx1.fillRect(0, 0, 4, 4);
+    // A torch cap uses rows 6–7. Flipping V samples the brown handle instead.
+    ctx1.fillStyle = "#ffdd00";
+    ctx1.fillRect(7, 6, 2, 2);
+    ctx1.fillStyle = "#805030";
+    ctx1.fillRect(7, 8, 2, 8);
     const texDataUrl = c1.toDataURL("image/png");
 
     // 4x8 lowres PNG (top 4x4 color, bottom 4x4 blocklight=8 + height=64 => G=0, B=64)
@@ -142,8 +145,8 @@ module.exports = async function testBlueMap(browser, origin) {
       return route.fulfill({
         json: [
           {
-            resourcePath: "minecraft:block/grass_block_top",
-            color: [0.35, 0.66, 0.31, 1.0],
+            resourcePath: "minecraft:block/torch",
+            color: [0.5, 0.31, 0.19, 1.0],
             halfTransparent: false,
             texture: texDataUrl,
           },
@@ -160,7 +163,7 @@ module.exports = async function testBlueMap(browser, origin) {
                 position: { array: [0, 65, 0, 0, 65, 16, 16, 65, 0] },
                 normal: { array: [0, 1, 0, 0, 1, 0, 0, 1, 0] },
                 color: { array: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
-                uv: { array: [0, 0, 0, 1, 1, 0] },
+                uv: { array: [7 / 16, 6 / 16, 7 / 16, 8 / 16, 9 / 16, 6 / 16] },
                 ao: { array: [1, 1, 1] },
                 blocklight: { array: [0, 0, 0] },
                 sunlight: { array: [15, 15, 15] },
@@ -177,12 +180,12 @@ module.exports = async function testBlueMap(browser, origin) {
     return route.fulfill({ status: 404, body: "" });
   });
 
-  const wait = async (check) => {
+  const wait = async (check, message = "Timed out waiting for BlueMap state") => {
     for (let i = 0; i < 80; i++) {
       if (await check()) return;
       await page.waitForTimeout(100);
     }
-    assert.fail("Timed out waiting for BlueMap state");
+    assert.fail(message);
   };
 
   try {
@@ -217,27 +220,26 @@ module.exports = async function testBlueMap(browser, origin) {
     assert.equal(canvasInfo.zIndex, "0");
     assert.ok(canvasInfo.width > 0 && canvasInfo.height > 0);
 
-    // Ensure the GPUI Root surface is transparent over the 3D viewport (not occluded by #191e24).
-    const shot = await page.screenshot();
-    const centerPixel = await page.evaluate(async (b64) => {
-      const img = new Image();
-      img.src = "data:image/png;base64," + b64;
-      await img.decode();
-      const c = document.createElement("canvas");
-      c.width = img.width;
-      c.height = img.height;
-      const ctx = c.getContext("2d");
-      ctx.drawImage(img, 0, 0);
-      return [...ctx.getImageData(580, 380, 1, 1).data];
-    }, shot.toString("base64"));
-    const isOccludedDark =
-      Math.abs(centerPixel[0] - 25) < 8 &&
-      Math.abs(centerPixel[1] - 30) < 8 &&
-      Math.abs(centerPixel[2] - 36) < 8;
-    assert.ok(
-      !isOccludedDark,
-      `3D viewport was occluded by opaque GPUI background: ${centerPixel}`,
-    );
+    // Check the visible composite so an opaque GPUI surface also fails this test.
+    await wait(async () => {
+      const shot = await page.screenshot({ clip: { x: 380, y: 180, width: 400, height: 400 } });
+      return page.evaluate(async (b64) => {
+        const img = new Image();
+        img.src = "data:image/png;base64," + b64;
+        await img.decode();
+        const c = document.createElement("canvas");
+        c.width = img.width;
+        c.height = img.height;
+        const ctx = c.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        const pixels = ctx.getImageData(0, 0, c.width, c.height).data;
+        let yellow = 0;
+        for (let i = 0; i < pixels.length; i += 4) {
+          if (pixels[i] > 180 && pixels[i + 1] > 150 && pixels[i + 2] < 40) yellow++;
+        }
+        return yellow > 100;
+      }, shot.toString("base64"));
+    }, "Expected the yellow torch cap to be visible in the 3D viewport");
 
     // Drag to pan in 3D and ensure hash updates cleanly.
     const hashBefore = await page.evaluate(() => location.hash);
