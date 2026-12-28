@@ -840,6 +840,8 @@ fn openapi_and_serde_json_representations_match() {
         slug: "alpha".into(),
         name: "Alpha".into(),
         config_url: Some("/tiles/alpha/world.json".into()),
+        bluemap_url: Some("/bluemap".into()),
+        bluemap_map: Some("world".into()),
         created_at: ts,
         created_by: user.clone(),
     });
@@ -848,6 +850,8 @@ fn openapi_and_serde_json_representations_match() {
         slug: "beta".into(),
         name: "Beta".into(),
         config_url: None,
+        bluemap_url: None,
+        bluemap_map: None,
         created_at: ts,
         created_by: user.clone(),
     });
@@ -855,9 +859,13 @@ fn openapi_and_serde_json_representations_match() {
         slug: "alpha".into(),
         name: "Alpha".into(),
         config_url: "/tiles/alpha/world.json".into(),
+        bluemap_url: Some("/bluemap".into()),
+        bluemap_map: Some("world".into()),
     });
     assert_parity(&WorldConfigUpdate {
-        config_url: "https://example.org/world.json".into(),
+        config_url: Some("https://example.org/world.json".into()),
+        bluemap_url: Some("/bluemap".into()),
+        bluemap_map: Some("world".into()),
     });
     assert_parity(&Viewport {
         nodes: vec![ViewportNode {

@@ -10,6 +10,10 @@ struct StandaloneWorld {
     name: String,
     #[serde(default)]
     config_url: String,
+    #[serde(default)]
+    bluemap_url: Option<String>,
+    #[serde(default)]
+    bluemap_map: Option<String>,
 }
 
 pub fn enabled() -> bool {
@@ -40,10 +44,20 @@ async fn worlds() -> Result<(Vec<WorldEntry>, bool), String> {
         if !matches!(url.protocol().as_str(), "http:" | "https:") {
             return Err("Invalid configUrl protocol".into());
         }
+        let bluemap_url = world
+            .bluemap_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+            .and_then(|s| web_sys::Url::new_with_base(s, &base).ok())
+            .filter(|u| matches!(u.protocol().as_str(), "http:" | "https:"))
+            .map(|u| u.href());
         list.push(WorldEntry {
             slug: world.slug,
             name: world.name,
             config_url: Some(url.href()),
+            bluemap_url,
+            bluemap_map: world.bluemap_map,
             created_by: None,
             creator_id: None,
             created_date: None,

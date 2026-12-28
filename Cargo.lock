@@ -942,6 +942,7 @@ name = "catlas-app"
 version = "0.1.0"
 dependencies = [
  "catlas-api-client",
+ "catlas-bluemap",
  "catlas-core",
  "catlas-map",
  "gpui",
@@ -952,6 +953,24 @@ dependencies = [
  "js-sys",
  "serde",
  "serde_json",
+ "wasm-bindgen",
+ "wasm-bindgen-futures",
+ "web-sys",
+]
+
+[[package]]
+name = "catlas-bluemap"
+version = "0.1.0"
+dependencies = [
+ "base64 0.22.1",
+ "catlas-map",
+ "gpui",
+ "js-sys",
+ "lru",
+ "png",
+ "serde",
+ "serde_json",
+ "thiserror 2.0.18",
  "wasm-bindgen",
  "wasm-bindgen-futures",
  "web-sys",

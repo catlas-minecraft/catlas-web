@@ -157,18 +157,67 @@ fn custom_layer_is_addressable_by_id() {
 fn world_config_layer() {
     let config = |version, min_zoom| WorldConfig {
         version,
-        tiles: TileConfig {
+        tiles: Some(TileConfig {
             path: "{z}/{x}/{y}.gif".into(),
             size: 512,
             min_zoom,
             max_zoom: 17,
-        },
+        }),
+        bluemap: None,
     };
     let layer = config(1, 12).into_layer().unwrap();
     assert_eq!(layer.native, 12..=17);
     assert_eq!(layer.url(Tile { z: 12, x: -1, y: 2 }), "12/-1/2.gif");
     assert!(config(2, 8).into_layer().is_err());
     assert!(config(1, 18).into_layer().is_err());
+
+    let both = WorldConfig {
+        version: 1,
+        tiles: Some(TileConfig {
+            path: "{z}/{x}/{y}.png".into(),
+            size: 512,
+            min_zoom: 8,
+            max_zoom: 17,
+        }),
+        bluemap: Some(BlueMapConfig {
+            url: "/bluemap".into(),
+            map: Some("world".into()),
+        }),
+    };
+    let (tiles, bm) = both.into_sources().unwrap();
+    assert!(tiles.is_some());
+    assert_eq!(
+        bm,
+        Some(BlueMapConfig {
+            url: "/bluemap".into(),
+            map: Some("world".into()),
+        })
+    );
+
+    let bluemap_only = WorldConfig {
+        version: 1,
+        tiles: None,
+        bluemap: Some(BlueMapConfig {
+            url: "https://bluemap.example/".into(),
+            map: None,
+        }),
+    };
+    let (tiles, bm) = bluemap_only.into_sources().unwrap();
+    assert!(tiles.is_none());
+    assert_eq!(
+        bm,
+        Some(BlueMapConfig {
+            url: "https://bluemap.example/".into(),
+            map: None,
+        })
+    );
+
+    let empty = WorldConfig {
+        version: 1,
+        tiles: None,
+        bluemap: None,
+    };
+    assert!(empty.into_sources().is_err());
 }
 
 #[test]

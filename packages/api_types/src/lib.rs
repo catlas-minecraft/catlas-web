@@ -37,6 +37,8 @@ mod tests {
             slug: "alpha".into(),
             name: "Alpha".into(),
             config_url: None,
+            bluemap_url: None,
+            bluemap_map: None,
             created_at,
             created_by: User {
                 id: 7,

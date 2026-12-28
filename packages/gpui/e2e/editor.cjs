@@ -778,6 +778,7 @@ async function exercise(browser, backend, origin) {
     }
     await require("./drafts.cjs")(browser, url);
     await require("./history.cjs")(browser, url);
+    await require("./bluemap.cjs")(browser, url);
     for (const backend of ["", "?webgl"]) await exercise(browser, backend, url);
   } finally {
     await browser.close();

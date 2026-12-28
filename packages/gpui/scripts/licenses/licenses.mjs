@@ -64,7 +64,7 @@ async function generate(output) {
   const pending = new Set(
     tree
       .split("\n")
-      .filter((line) => !/^catlas-(app|core|map|api-types|api-client) /.test(line))
+      .filter((line) => !/^catlas-(app|bluemap|core|map|api-types|api-client) /.test(line))
       .map((line) => line.split(" ").slice(0, 2).join(" ")),
   );
   const groups = new Map();

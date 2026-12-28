@@ -59,11 +59,16 @@ digits separated by single hyphens and are used in API and editor URLs.
 
 `GET /api/worlds` and `GET /api/worlds/{worldSlug}` are public. Authenticated
 users create worlds with `POST /api/worlds` and
-`{ "slug": "alpha", "name": "Alpha", "configUrl": "/tiles/alpha/world.json" }`.
-The creator can update the required public HTTP(S) URL or root-relative path with
-`PATCH /api/worlds/{worldSlug}` and `{"configUrl":"/other/world.json"}`.
-Existing worlds have no background until configured. Register URLs after migration.
-Clients resolve tiles.path relative to the fetched document. Cross-origin hosts must allow CORS for both files.
+`{ "slug": "alpha", "name": "Alpha", "configUrl": "/tiles/alpha/world.json", "bluemapUrl": "/bluemap", "bluemapMap": "world" }`
+(`bluemapUrl` and `bluemapMap` are optional).
+The creator can update the public HTTP(S) URL or root-relative path with
+`PATCH /api/worlds/{worldSlug}` using any subset of `configUrl`, `bluemapUrl`,
+and `bluemapMap` (pass an empty string for `bluemapUrl` or `bluemapMap` to clear
+the override). Existing worlds have no background until configured. Register URLs
+after migration. Clients resolve `tiles.path` and `bluemap.url` in `world.json`
+relative to the fetched document; API `bluemapUrl` / `bluemapMap` fields take
+precedence over `world.json`'s `bluemap` object when set. Cross-origin hosts must
+allow CORS for both files.
 
 ## Coordinates
 

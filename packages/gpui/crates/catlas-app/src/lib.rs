@@ -16,12 +16,15 @@ mod standalone;
 mod ui;
 mod view_url;
 use catlas_api_client::{User, World};
+use catlas_bluemap::{BlueMapEvent, BlueMapSource, BlueMapView};
 use catlas_core::{Editor, Id, Kind, Point3D, Vertex};
 use catlas_map::{
     Camera, CircleMarker, LayerGroup, Map, MapEvent, Marker, Point, Polygon, Polyline, Projection,
     Shape, TileLayer,
 };
-use gpui::{App, Context, FocusHandle, Window, WindowOptions, prelude::*};
+use gpui::{
+    App, Context, FocusHandle, Window, WindowBackgroundAppearance, WindowOptions, prelude::*,
+};
 use std::borrow::Cow;
 use wasm_bindgen::prelude::*;
 
@@ -50,12 +53,23 @@ enum Panel {
     Review,
     History,
 }
-struct Coordinates(Point);
+#[derive(Clone, Copy, PartialEq, Eq, Default)]
+pub(crate) enum ViewMode {
+    #[default]
+    Tiles2D,
+    BlueMap3D,
+}
+struct Coordinates {
+    pos: Point,
+    y: Option<f64>,
+}
 #[derive(Clone, Debug)]
 pub(crate) struct WorldEntry {
     pub slug: String,
     pub name: String,
     pub config_url: Option<String>,
+    pub bluemap_url: Option<String>,
+    pub bluemap_map: Option<String>,
     pub created_by: Option<String>,
     pub creator_id: Option<i64>,
     pub created_date: Option<String>,
@@ -66,6 +80,8 @@ impl From<World> for WorldEntry {
             slug: world.slug,
             name: world.name,
             config_url: world.config_url,
+            bluemap_url: world.bluemap_url,
+            bluemap_map: world.bluemap_map,
             creator_id: Some(world.created_by.id),
             created_by: (!world.created_by.username.is_empty())
                 .then_some(world.created_by.username),
@@ -83,7 +99,12 @@ struct Catlas {
     review: review::ReviewState,
     locale: String,
     slug: String,
+    view_mode: ViewMode,
     map: gpui::Entity<Map>,
+    bluemap: gpui::Entity<BlueMapView>,
+    world_json_bluemap: Option<BlueMapSource>,
+    bluemap_status: Option<String>,
+    window_transparent: bool,
     editor: Editor,
     drafts: drafts::Drafts,
     targets: Vec<Target>,
@@ -127,7 +148,76 @@ fn slug_ok(s: &str) -> bool {
         })
 }
 impl Catlas {
+    pub(crate) fn resolved_bluemap(&self) -> Option<BlueMapSource> {
+        if let Some(world) = self.worlds.first()
+            && let Some(raw_url) = world
+                .bluemap_url
+                .as_deref()
+                .map(str::trim)
+                .filter(|u| !u.is_empty())
+        {
+            let base_url = web_sys::Url::new_with_base(raw_url, &page_url().href())
+                .ok()
+                .filter(|u| matches!(u.protocol().as_str(), "http:" | "https:"))
+                .map(|u| u.href())
+                .unwrap_or_else(|| raw_url.to_owned());
+            return Some(BlueMapSource::new(base_url, world.bluemap_map.clone()));
+        }
+        self.world_json_bluemap.clone()
+    }
+
+    pub(crate) fn sync_bluemap_source(&mut self, cx: &mut Context<Self>) {
+        let source = self.resolved_bluemap();
+        if source.is_none() && self.view_mode == ViewMode::BlueMap3D {
+            self.view_mode = ViewMode::Tiles2D;
+        }
+        self.bluemap
+            .update(cx, |view, cx| view.set_source(source, cx));
+    }
+
+    pub(crate) fn set_view_mode(&mut self, mode: ViewMode, cx: &mut Context<Self>) {
+        if self.view_mode == mode {
+            return;
+        }
+        if mode == ViewMode::BlueMap3D && self.resolved_bluemap().is_none() {
+            return;
+        }
+        self.flush_inspector_drafts(cx);
+        match mode {
+            ViewMode::BlueMap3D => {
+                if self.panel == Panel::History {
+                    self.leave_history(cx);
+                }
+                if self.editor.mode.is_some() {
+                    self.editor.set_mode(None);
+                }
+                self.panel = Panel::Inspect;
+                let cam2d = self.map.read(cx).camera;
+                self.bluemap.update(cx, |v, cx| v.sync_from_2d(cam2d, cx));
+                self.view_mode = ViewMode::BlueMap3D;
+                self.sync_bluemap_overlay(cx);
+                self.viewport(cx);
+            }
+            ViewMode::Tiles2D => {
+                let (center, zoom) = self
+                    .bluemap
+                    .read(cx)
+                    .camera()
+                    .to_2d_center_and_zoom(self.camera.projection.reference_zoom);
+                self.view_mode = ViewMode::Tiles2D;
+                self.coords.update(cx, |c, cx| {
+                    c.y = None;
+                    cx.notify();
+                });
+                self.map.update(cx, |m, cx| m.set_view(center, zoom, cx));
+                self.layers(cx);
+            }
+        }
+        cx.notify();
+    }
+
     fn refresh_tile_layer(&mut self, cx: &mut Context<Self>) {
+        self.sync_bluemap_source(cx);
         self.fetch_layer(false, cx)
     }
     fn apply_layer(&mut self, layer: TileLayer, reload: bool, cx: &mut Context<Self>) {
@@ -145,24 +235,35 @@ impl Catlas {
         self.config_generation += 1;
         let generation = self.config_generation;
         if !reload {
+            self.world_json_bluemap = None;
             self.map.update(cx, |m, cx| m.clear_tile_layer(cx));
+            self.sync_bluemap_source(cx);
             if self.settings.open && self.settings.page == settings::SettingsPage::Cache {
                 self.cache_action("stats", cx);
             }
         }
         let Some(url) = self.worlds.first().and_then(|w| w.config_url.clone()) else {
+            if !reload && self.resolved_bluemap().is_some() {
+                self.set_view_mode(ViewMode::BlueMap3D, cx);
+            }
             return;
         };
         let slug = self.slug.clone();
         cx.spawn(async move |this, cx| {
-            let result = api::load_layer(&url, &slug).await;
+            let result = api::load_world_config(&url, &slug).await;
             let _ = this.update(cx, |s, cx| {
                 if generation != s.config_generation {
                     return;
                 }
                 match result {
-                    Ok(layer) => {
-                        s.apply_layer(layer, reload, cx);
+                    Ok(loaded) => {
+                        s.world_json_bluemap = loaded.bluemap;
+                        s.sync_bluemap_source(cx);
+                        if let Some(layer) = loaded.tiles {
+                            s.apply_layer(layer, reload, cx);
+                        } else if s.resolved_bluemap().is_some() {
+                            s.set_view_mode(ViewMode::BlueMap3D, cx);
+                        }
                         s.resuming = false;
                         s.remember_view(cx);
                     }
@@ -207,14 +308,22 @@ impl Catlas {
                 drafts::listen(cx);
             }
         }
+        let bluemap = cx.new(|_| BlueMapView::new());
         map.update(cx, |m, cx| m.set_debug_grid(preferences.debug_grid, cx));
         map.update(cx, |m, cx| m.clear_tile_layer(cx));
         cx.subscribe(&map, |this, _, ev, cx| this.handle_map(*ev, cx))
             .detach();
+        cx.subscribe(&bluemap, |this, _, ev: &BlueMapEvent, cx| {
+            this.handle_bluemap(ev.clone(), cx)
+        })
+        .detach();
         let focus = cx.focus_handle();
         focus.focus(window, cx);
         let mut app = Self {
-            coords: cx.new(|_| Coordinates(Point::default())),
+            coords: cx.new(|_| Coordinates {
+                pos: Point::default(),
+                y: None,
+            }),
             focus,
             input: None,
             home: home::HomeState::new(window, cx),
@@ -222,7 +331,12 @@ impl Catlas {
             inspector: inspector::InspectorState::new(window, cx),
             review: review::ReviewState::new(window, cx),
             locale: browser_locale(),
+            view_mode: ViewMode::Tiles2D,
             map,
+            bluemap,
+            world_json_bluemap: None,
+            bluemap_status: None,
+            window_transparent: false,
             slug,
             editor: Editor::default(),
             drafts: Default::default(),

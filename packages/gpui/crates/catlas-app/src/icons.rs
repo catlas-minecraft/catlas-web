@@ -57,6 +57,8 @@ icons! {
     Undo2 => "undo-2.svg",
     Redo2 => "redo-2.svg",
     Layers => "layers.svg",
+    Box => "box.svg",
+    Compass => "compass.svg",
     Clock => "clock.svg",
     Sun => "sun.svg",
     Moon => "moon.svg",

@@ -1,0 +1,263 @@
+const assert = require("node:assert/strict");
+
+module.exports = async function testBlueMap(browser, origin) {
+  const page = await browser.newPage({
+    serviceWorkers: "block",
+    viewport: { width: 1160, height: 730 },
+  });
+  page.setDefaultTimeout(15000);
+  const errors = [];
+  const bluemapRequests = [];
+
+  page.on("pageerror", (e) => errors.push(e.message));
+  page.on("console", (m) => {
+    if (m.text().includes("panicked at")) errors.push(m.text());
+  });
+
+  // Build tiny valid PNG fixtures inside the browser context.
+  const { texDataUrl, lowresPng } = await page.evaluate(() => {
+    const c1 = document.createElement("canvas");
+    c1.width = 4;
+    c1.height = 4;
+    const ctx1 = c1.getContext("2d");
+    ctx1.fillStyle = "#5aa84f";
+    ctx1.fillRect(0, 0, 4, 4);
+    const texDataUrl = c1.toDataURL("image/png");
+
+    // 4x8 lowres PNG (top 4x4 color, bottom 4x4 blocklight=8 + height=64 => G=0, B=64)
+    const c2 = document.createElement("canvas");
+    c2.width = 4;
+    c2.height = 8;
+    const ctx2 = c2.getContext("2d");
+    const img = ctx2.createImageData(4, 8);
+    for (let z = 0; z < 4; z++) {
+      for (let x = 0; x < 4; x++) {
+        const top = (z * 4 + x) * 4;
+        img.data[top] = 75;
+        img.data[top + 1] = 155;
+        img.data[top + 2] = 65;
+        img.data[top + 3] = 255;
+
+        const bot = ((z + 4) * 4 + x) * 4;
+        img.data[bot] = 8;
+        img.data[bot + 1] = 0;
+        img.data[bot + 2] = 64;
+        img.data[bot + 3] = 255;
+      }
+    }
+    ctx2.putImageData(img, 0, 0);
+    const lowresPng = c2.toDataURL("image/png").split(",")[1];
+    return { texDataUrl, lowresPng };
+  });
+  const lowresBody = Buffer.from(lowresPng, "base64");
+
+  const mockUser = { id: 7, userId: "tester", username: "Tester" };
+  const world = {
+    id: 2,
+    slug: "bm-world",
+    name: "BlueMap World",
+    configUrl: "/tiles/bm-world/world.json",
+    bluemapUrl: "/bluemap",
+    bluemapMap: "world",
+    createdAt: "2026-01-01T00:00:00Z",
+    createdBy: mockUser,
+  };
+
+  let worldLoaded = false;
+  await page.route("**/api/**", async (route) => {
+    const path = new URL(route.request().url()).pathname.slice(4);
+    if (path === "/auth/config")
+      return route.fulfill({ json: { oidcEnabled: false, developerAuthEnabled: false } });
+    if (path === "/auth/session")
+      return route.fulfill({ json: { user: null, usernameSetupPending: false } });
+    if (path === "/worlds") return route.fulfill({ json: [world] });
+    if (path === "/worlds/bm-world") {
+      worldLoaded = true;
+      return route.fulfill({ json: world });
+    }
+    if (path === "/worlds/bm-world/viewport") {
+      return route.fulfill({
+        json: {
+          nodes: [
+            {
+              id: 10,
+              version: 1,
+              geom: { x: 10, y: 0, z: 10 },
+              tags: { place: "base", name: "Central Base" },
+              deletedAt: null,
+              changesetId: 1,
+            },
+          ],
+          ways: [],
+          wayNodes: [],
+          relations: [],
+          relationMembers: [],
+        },
+      });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+
+  await page.route("**/tiles/**", async (route) => {
+    if (route.request().url().endsWith("/world.json")) {
+      return route.fulfill({
+        json: {
+          version: 1,
+          tiles: { path: "{z}/{x}/{y}.png", size: 512, minZoom: 8, maxZoom: 17 },
+          bluemap: { url: "/bluemap", map: "world" },
+        },
+      });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+
+  await page.route("**/bluemap/**", async (route) => {
+    const path = new URL(route.request().url()).pathname;
+    bluemapRequests.push(path);
+    if (path === "/bluemap/settings.json") {
+      return route.fulfill({
+        json: {
+          version: "3.16",
+          maps: ["world"],
+          minZoomDistance: 5,
+          maxZoomDistance: 100000,
+          hiresSliderDefault: 100,
+          lowresSliderDefault: 1000,
+        },
+      });
+    }
+    if (path === "/bluemap/maps/world/settings.json") {
+      return route.fulfill({
+        json: {
+          name: "world",
+          hires: { tileSize: [32, 32], scale: [1, 1], translate: [2, 2] },
+          lowres: { tileSize: [3, 3], lodFactor: 5, lodCount: 1 },
+          startPos: [10, 10],
+          skyColor: [0.49, 0.67, 1.0, 1.0],
+          ambientLight: 0.1,
+        },
+      });
+    }
+    if (path === "/bluemap/maps/world/textures.json") {
+      return route.fulfill({
+        json: [
+          {
+            resourcePath: "minecraft:block/grass_block_top",
+            color: [0.35, 0.66, 0.31, 1.0],
+            halfTransparent: false,
+            texture: texDataUrl,
+          },
+        ],
+      });
+    }
+    if (path.endsWith(".json") && path.includes("/tiles/0/")) {
+      return route.fulfill({
+        json: {
+          tileGeometry: {
+            type: "BufferGeometry",
+            data: {
+              attributes: {
+                position: { array: [0, 65, 0, 0, 65, 16, 16, 65, 0] },
+                normal: { array: [0, 1, 0, 0, 1, 0, 0, 1, 0] },
+                color: { array: [1, 1, 1, 1, 1, 1, 1, 1, 1] },
+                uv: { array: [0, 0, 0, 1, 1, 0] },
+                ao: { array: [1, 1, 1] },
+                blocklight: { array: [0, 0, 0] },
+                sunlight: { array: [15, 15, 15] },
+              },
+              groups: [{ materialIndex: 0, start: 0, count: 3 }],
+            },
+          },
+        },
+      });
+    }
+    if (path.endsWith(".png") && path.includes("/tiles/1/")) {
+      return route.fulfill({ contentType: "image/png", body: lowresBody });
+    }
+    return route.fulfill({ status: 404, body: "" });
+  });
+
+  const wait = async (check) => {
+    for (let i = 0; i < 80; i++) {
+      if (await check()) return;
+      await page.waitForTimeout(100);
+    }
+    assert.fail("Timed out waiting for BlueMap state");
+  };
+
+  try {
+    await page.goto(`${origin}/worlds/bm-world#17.5/10/10`);
+    await page.waitForFunction(() => document.querySelector("#boot")?.textContent === "");
+    await wait(() => worldLoaded);
+    await page.waitForTimeout(300);
+
+    // Click the "3D" button in the top-right floating view switcher (x~1112, y~84).
+    await page.mouse.click(1112, 84);
+
+    await wait(
+      () =>
+        bluemapRequests.includes("/bluemap/settings.json") &&
+        bluemapRequests.includes("/bluemap/maps/world/textures.json") &&
+        bluemapRequests.some((p) => p.includes("/tiles/0/")),
+    );
+
+    // Verify dedicated WebGL2 canvas is mounted behind GPUI and visible.
+    const canvasInfo = await page.evaluate(() => {
+      const el = document.getElementById("catlas-bluemap-canvas");
+      if (!el) return null;
+      return {
+        display: el.style.display,
+        width: el.width,
+        height: el.height,
+        zIndex: el.style.zIndex,
+      };
+    });
+    assert.ok(canvasInfo, "Expected #catlas-bluemap-canvas to be mounted");
+    assert.equal(canvasInfo.display, "block");
+    assert.equal(canvasInfo.zIndex, "0");
+    assert.ok(canvasInfo.width > 0 && canvasInfo.height > 0);
+
+    // Ensure the GPUI Root surface is transparent over the 3D viewport (not occluded by #191e24).
+    const shot = await page.screenshot();
+    const centerPixel = await page.evaluate(async (b64) => {
+      const img = new Image();
+      img.src = "data:image/png;base64," + b64;
+      await img.decode();
+      const c = document.createElement("canvas");
+      c.width = img.width;
+      c.height = img.height;
+      const ctx = c.getContext("2d");
+      ctx.drawImage(img, 0, 0);
+      return [...ctx.getImageData(580, 380, 1, 1).data];
+    }, shot.toString("base64"));
+    const isOccludedDark =
+      Math.abs(centerPixel[0] - 25) < 8 &&
+      Math.abs(centerPixel[1] - 30) < 8 &&
+      Math.abs(centerPixel[2] - 36) < 8;
+    assert.ok(
+      !isOccludedDark,
+      `3D viewport was occluded by opaque GPUI background: ${centerPixel}`,
+    );
+
+    // Drag to pan in 3D and ensure hash updates cleanly.
+    const hashBefore = await page.evaluate(() => location.hash);
+    await page.mouse.move(580, 380);
+    await page.mouse.down();
+    await page.mouse.move(480, 340, { steps: 6 });
+    await page.mouse.up();
+    await wait(async () => (await page.evaluate(() => location.hash)) !== hashBefore);
+
+    // Switch back to 2D (x~1050, y~84) and verify WebGL2 canvas hides cleanly.
+    await page.mouse.click(1050, 84);
+    await wait(async () => {
+      return page.evaluate(
+        () => document.getElementById("catlas-bluemap-canvas")?.style.display === "none",
+      );
+    });
+
+    assert.deepEqual(errors, []);
+    console.log("bluemap e2e passed");
+  } finally {
+    await page.close();
+  }
+};

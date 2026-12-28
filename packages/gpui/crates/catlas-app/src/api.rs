@@ -184,14 +184,18 @@ impl Catlas {
             || self.standalone
             || self.slug.is_empty()
             || self.busy
-            || self.camera.size.x == 0.
+            || (self.view_mode == ViewMode::Tiles2D && self.camera.size.x == 0.)
         {
             return;
         }
         self.request_id += 1;
         self.pending_viewport = None;
         let id = self.request_id;
-        let bbox = self.camera.bbox();
+        let bbox = if self.view_mode == ViewMode::BlueMap3D {
+            self.bluemap.read(cx).camera().visible_xz_bbox()
+        } else {
+            self.camera.bbox()
+        };
         let slug = self.slug.clone();
         let delay = cx.background_executor().timer(Duration::from_millis(140));
         self.load = Some(cx.spawn(async move |this, cx| {
@@ -291,7 +295,15 @@ impl Catlas {
         .detach()
     }
 
-    pub fn create(&mut self, name: String, slug: String, tiles: String, cx: &mut Context<Self>) {
+    pub fn create(
+        &mut self,
+        name: String,
+        slug: String,
+        tiles: String,
+        bluemap_url: String,
+        bluemap_map: String,
+        cx: &mut Context<Self>,
+    ) {
         if !(1..=128).contains(&name.chars().count()) {
             self.status = "Enter a world name of 1–128 characters.".into();
             return;
@@ -301,23 +313,54 @@ impl Catlas {
                 "Use 1–64 lowercase letters or digits, separated by single hyphens.".into();
             return;
         }
+        let valid_url = |raw: &str| {
+            let valid_path = raw.starts_with('/') && !raw.starts_with("//");
+            let valid_http = web_sys::Url::new(raw).is_ok_and(|u| {
+                matches!(u.protocol().as_str(), "http:" | "https:") && !u.host().is_empty()
+            });
+            (valid_path || valid_http)
+                && raw.len() <= 2048
+                && !raw.contains(['{', '}', '\\'])
+                && !raw.contains(char::is_whitespace)
+        };
         let config_url = tiles.trim().to_owned();
-        let valid_path = config_url.starts_with('/') && !config_url.starts_with("//");
-        let valid_http = web_sys::Url::new(&config_url).is_ok_and(|u| {
-            matches!(u.protocol().as_str(), "http:" | "https:") && !u.host().is_empty()
-        });
-        if !(valid_path || valid_http)
-            || tiles.len() > 2048
-            || config_url.contains(['{', '}', '\\'])
-            || config_url.contains(char::is_whitespace)
-        {
+        if !valid_url(&config_url) {
             self.status = "Enter an HTTP(S) URL or a path starting with / (max 2048 bytes).".into();
             return;
         }
+        let bm_url_trimmed = bluemap_url.trim().to_owned();
+        let bluemap_url = if bm_url_trimmed.is_empty() {
+            None
+        } else {
+            if !valid_url(&bm_url_trimmed) {
+                self.status =
+                    "BlueMap URL must be an HTTP(S) URL or a path starting with /.".into();
+                return;
+            }
+            Some(bm_url_trimmed)
+        };
+        let bm_map_trimmed = bluemap_map.trim().to_owned();
+        let bluemap_map = if bm_map_trimmed.is_empty() {
+            None
+        } else {
+            if bm_map_trimmed.len() > 128
+                || bm_map_trimmed.contains(['/', '\\'])
+                || bm_map_trimmed.contains("..")
+                || bm_map_trimmed
+                    .chars()
+                    .any(|c| c.is_control() || c.is_whitespace())
+            {
+                self.status = "BlueMap map ID must not contain slashes, spaces, or '..'.".into();
+                return;
+            }
+            Some(bm_map_trimmed)
+        };
         let input = WorldInput {
             name,
             slug: slug.clone(),
             config_url,
+            bluemap_url,
+            bluemap_map,
         };
         self.status.clear();
         self.busy = true;
@@ -442,16 +485,38 @@ pub(super) async fn public_json<T: DeserializeOwned>(
     ))
 }
 
-pub(super) async fn load_layer(url: &str, slug: &str) -> Result<TileLayer, String> {
+pub(super) struct LoadedWorldConfig {
+    pub(super) tiles: Option<TileLayer>,
+    pub(super) bluemap: Option<BlueMapSource>,
+}
+
+pub(super) async fn load_world_config(url: &str, slug: &str) -> Result<LoadedWorldConfig, String> {
     let (config, base, _) = public_json::<catlas_map::WorldConfig>(url, Some(slug)).await?;
-    let mut layer = config.into_layer().map_err(str::to_owned)?;
-    let resolved =
-        web_sys::Url::new_with_base(&layer.template, &base).map_err(|_| "Invalid tile URL")?;
-    if !matches!(resolved.protocol().as_str(), "http:" | "https:") {
-        return Err("Invalid tile protocol".into());
-    }
-    layer.template = resolved.href().replace("%7B", "{").replace("%7D", "}");
-    Ok(layer)
+    let (tiles, bluemap) = config.into_sources().map_err(str::to_owned)?;
+    let tiles = match tiles {
+        Some(mut layer) => {
+            let resolved = web_sys::Url::new_with_base(&layer.template, &base)
+                .map_err(|_| "Invalid tile URL")?;
+            if !matches!(resolved.protocol().as_str(), "http:" | "https:") {
+                return Err("Invalid tile protocol".into());
+            }
+            layer.template = resolved.href().replace("%7B", "{").replace("%7D", "}");
+            Some(layer)
+        }
+        None => None,
+    };
+    let bluemap = match bluemap {
+        Some(bm) => {
+            let resolved =
+                web_sys::Url::new_with_base(&bm.url, &base).map_err(|_| "Invalid BlueMap URL")?;
+            if !matches!(resolved.protocol().as_str(), "http:" | "https:") {
+                return Err("Invalid BlueMap protocol".into());
+            }
+            Some(BlueMapSource::new(resolved.href(), bm.map))
+        }
+        None => None,
+    };
+    Ok(LoadedWorldConfig { tiles, bluemap })
 }
 
 impl Catlas {

@@ -9,9 +9,20 @@ use crate::{
     schema::core,
     tags::CatlasTags,
 };
-use diesel::{ExpressionMethods, JoinOnDsl, OptionalExtension, QueryDsl, RunQueryDsl, insert_into};
+use diesel::{
+    AsChangeset, ExpressionMethods, JoinOnDsl, OptionalExtension, QueryDsl, RunQueryDsl,
+    insert_into,
+};
 use poem::{Result, http::StatusCode, session::Session, web::Data};
 use poem_openapi::{OpenApi, param::Path, payload::Json};
+
+#[derive(AsChangeset)]
+#[diesel(table_name = core::worlds)]
+struct WorldPatchRow {
+    config_url: Option<String>,
+    bluemap_url: Option<Option<String>>,
+    bluemap_map: Option<Option<String>>,
+}
 
 #[OpenApi(prefix_path = "/", tag = CatlasTags::Entities)]
 impl WorldsModule {
@@ -28,6 +39,8 @@ impl WorldsModule {
                     core::worlds::slug,
                     core::worlds::name,
                     core::worlds::config_url,
+                    core::worlds::bluemap_url,
+                    core::worlds::bluemap_map,
                     core::worlds::created_at,
                     core::users::id,
                     core::users::user_id,
@@ -64,6 +77,8 @@ impl WorldsModule {
     ) -> Result<Json<World>> {
         let user = session_user(session, pool).await?;
         let config_url = validate_config_url(input.config_url)?;
+        let bluemap_url = validate_optional_bluemap_url(input.bluemap_url)?;
+        let bluemap_map = validate_optional_bluemap_map(input.bluemap_map)?;
         let slug = input.slug;
         let name = input.name.trim().to_owned();
         if !valid_slug(&slug) || name.chars().count() == 0 || name.chars().count() > 128 {
@@ -75,6 +90,8 @@ impl WorldsModule {
                     core::worlds::slug.eq(&slug),
                     core::worlds::name.eq(name),
                     core::worlds::config_url.eq(config_url),
+                    core::worlds::bluemap_url.eq(bluemap_url),
+                    core::worlds::bluemap_map.eq(bluemap_map),
                     core::worlds::created_by_user_id.eq(user),
                 ))
                 .execute(c)?;
@@ -96,14 +113,31 @@ impl WorldsModule {
         Data(pool): Data<&DatabasePool>,
     ) -> Result<Json<World>> {
         let user = session_user(session, pool).await?;
-        let config_url = validate_config_url(input.config_url)?;
+        if input.config_url.is_none() && input.bluemap_url.is_none() && input.bluemap_map.is_none()
+        {
+            return Err(poem::Error::from_status(StatusCode::BAD_REQUEST));
+        }
+        let config_url = input.config_url.map(validate_config_url).transpose()?;
+        let bluemap_url = input
+            .bluemap_url
+            .map(validate_patch_bluemap_url)
+            .transpose()?;
+        let bluemap_map = input
+            .bluemap_map
+            .map(validate_patch_bluemap_map)
+            .transpose()?;
+        let patch = WorldPatchRow {
+            config_url,
+            bluemap_url,
+            bluemap_map,
+        };
         let row = database::blocking(pool, move |c| {
             let updated = diesel::update(
                 core::worlds::table
                     .filter(core::worlds::slug.eq(&slug))
                     .filter(core::worlds::created_by_user_id.eq(user)),
             )
-            .set(core::worlds::config_url.eq(config_url))
+            .set(&patch)
             .execute(c)?;
             if updated == 0 {
                 return Ok(None);
@@ -131,6 +165,43 @@ fn validate_config_url(value: String) -> Result<String> {
     Ok(template.to_owned())
 }
 
+fn validate_optional_bluemap_url(value: Option<String>) -> Result<Option<String>> {
+    match value {
+        None => Ok(None),
+        Some(raw) => validate_patch_bluemap_url(raw),
+    }
+}
+
+fn validate_patch_bluemap_url(value: String) -> Result<Option<String>> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    validate_config_url(trimmed.to_owned()).map(Some)
+}
+
+fn validate_optional_bluemap_map(value: Option<String>) -> Result<Option<String>> {
+    match value {
+        None => Ok(None),
+        Some(raw) => validate_patch_bluemap_map(raw),
+    }
+}
+
+fn validate_patch_bluemap_map(value: String) -> Result<Option<String>> {
+    let trimmed = value.trim();
+    if trimmed.is_empty() {
+        return Ok(None);
+    }
+    if trimmed.len() > 128
+        || trimmed.contains(['/', '\\'])
+        || trimmed.contains("..")
+        || trimmed.chars().any(|c| c.is_control() || c.is_whitespace())
+    {
+        return Err(poem::Error::from_status(StatusCode::BAD_REQUEST));
+    }
+    Ok(Some(trimmed.to_owned()))
+}
+
 fn valid_slug(value: &str) -> bool {
     let length = value.len();
     (1..=64).contains(&length)
@@ -155,6 +226,8 @@ type WorldRow = (
     String,
     String,
     Option<String>,
+    Option<String>,
+    Option<String>,
     chrono::DateTime<chrono::Utc>,
     i64,
     String,
@@ -172,6 +245,8 @@ fn world_query(
             core::worlds::slug,
             core::worlds::name,
             core::worlds::config_url,
+            core::worlds::bluemap_url,
+            core::worlds::bluemap_map,
             core::worlds::created_at,
             core::users::id,
             core::users::user_id,
@@ -184,41 +259,51 @@ fn world_query(
 fn world_from_row(row: WorldRow) -> World {
     World {
         id: row.0,
-        config_url: row.3,
         slug: row.1,
         name: row.2,
-        created_at: row.4,
+        config_url: row.3,
+        bluemap_url: row.4,
+        bluemap_map: row.5,
+        created_at: row.6,
         created_by: User {
-            id: row.5,
-            user_id: row.6,
-            username: row.7,
+            id: row.7,
+            user_id: row.8,
+            username: row.9,
         },
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{valid_slug, validate_config_url, world_from_row};
+    use super::{
+        valid_slug, validate_config_url, validate_patch_bluemap_map, validate_patch_bluemap_url,
+        world_from_row,
+    };
 
     #[test]
     fn world_tiles_are_independent() {
-        let world = |slug: &str, url: Option<&str>| {
+        let world = |slug: &str, url: Option<&str>, bm: Option<&str>| {
             world_from_row((
                 1,
                 slug.into(),
                 "World".into(),
                 url.map(str::to_owned),
+                bm.map(str::to_owned),
+                bm.map(|_| "world".into()),
                 chrono::Utc::now(),
                 2,
                 "user".into(),
                 "User".into(),
             ))
         };
-        assert_eq!(
-            world("alpha", Some("/world.json")).config_url.as_deref(),
-            Some("/world.json")
-        );
-        assert_eq!(world("beta", None).config_url, None);
+        let alpha = world("alpha", Some("/world.json"), Some("/bluemap"));
+        assert_eq!(alpha.config_url.as_deref(), Some("/world.json"));
+        assert_eq!(alpha.bluemap_url.as_deref(), Some("/bluemap"));
+        assert_eq!(alpha.bluemap_map.as_deref(), Some("world"));
+        let beta = world("beta", None, None);
+        assert_eq!(beta.config_url, None);
+        assert_eq!(beta.bluemap_url, None);
+        assert_eq!(beta.bluemap_map, None);
     }
 
     #[test]
@@ -234,6 +319,25 @@ mod tests {
             "relative",
         ] {
             assert!(validate_config_url(url.into()).is_err());
+        }
+    }
+
+    #[test]
+    fn validates_bluemap_fields() {
+        assert_eq!(
+            validate_patch_bluemap_url("/bluemap".into()).unwrap(),
+            Some("/bluemap".into())
+        );
+        assert_eq!(validate_patch_bluemap_url("  ".into()).unwrap(), None);
+        assert!(validate_patch_bluemap_url("ftp://example.org".into()).is_err());
+
+        assert_eq!(
+            validate_patch_bluemap_map("world_nether".into()).unwrap(),
+            Some("world_nether".into())
+        );
+        assert_eq!(validate_patch_bluemap_map("".into()).unwrap(), None);
+        for bad in ["../secret", "a/b", "has space", "bad\nid"] {
+            assert!(validate_patch_bluemap_map(bad.into()).is_err(), "{bad}");
         }
     }
 

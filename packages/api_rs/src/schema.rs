@@ -146,6 +146,8 @@ pub mod core {
             created_by_user_id -> Int8,
             created_at -> Timestamptz,
             config_url -> Nullable<Text>,
+            bluemap_url -> Nullable<Text>,
+            bluemap_map -> Nullable<Text>,
         }
     }
 

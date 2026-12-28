@@ -389,6 +389,14 @@ impl Catlas {
         controls
     }
     pub(super) fn command(&mut self, key: &str, cx: &mut Context<Self>) {
+        if self.view_mode == ViewMode::BlueMap3D {
+            if key == "escape" && self.editor.selected.is_some() {
+                self.editor.selected = None;
+                self.sync_bluemap_overlay(cx);
+                cx.notify();
+            }
+            return;
+        }
         if self.panel == Panel::History {
             if key == "escape" {
                 self.history_back(cx);
@@ -519,8 +527,58 @@ impl Catlas {
         stack.child(dock)
     }
 
+    fn floating_view_switcher(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+        let t = self.theme();
+        let in_3d = self.view_mode == ViewMode::BlueMap3D;
+        let btn_2d = Button::new("view-mode-2d")
+            .icon(I::Layers)
+            .label("2D")
+            .h(px(30.))
+            .px_2p5()
+            .rounded_lg()
+            .toggled(!in_3d)
+            .tooltip("2D Tiles view")
+            .accessibility_label("Switch to 2D tiles")
+            .on_click(cx.listener(|s, _, _, cx| {
+                if !s.busy {
+                    s.set_view_mode(ViewMode::Tiles2D, cx);
+                }
+            }));
+        let btn_3d = Button::new("view-mode-3d")
+            .icon(I::Box)
+            .label("3D")
+            .h(px(30.))
+            .px_2p5()
+            .rounded_lg()
+            .toggled(in_3d)
+            .tooltip("BlueMap 3D view (read-only)")
+            .accessibility_label("Switch to BlueMap 3D")
+            .on_click(cx.listener(|s, _, _, cx| {
+                if !s.busy {
+                    s.set_view_mode(ViewMode::BlueMap3D, cx);
+                }
+            }));
+        floating_surface("view-mode-switcher", t, self.light)
+            .p_1()
+            .rounded_xl()
+            .flex()
+            .items_center()
+            .gap_1()
+            .child(if !in_3d {
+                btn_2d.primary()
+            } else {
+                btn_2d.ghost()
+            })
+            .child(if in_3d {
+                btn_3d.primary()
+            } else {
+                btn_3d.ghost()
+            })
+    }
+
     fn floating_map_controls(&self, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme();
+        let in_3d = self.view_mode == ViewMode::BlueMap3D;
         let make_btn = |name: &'static str, delta: f64, icon: I, cx: &mut Context<Self>| {
             Button::new(name)
                 .icon(icon)
@@ -534,7 +592,16 @@ impl Catlas {
                     if s.busy {
                         return;
                     }
-                    if delta == 0. {
+                    if s.view_mode == ViewMode::BlueMap3D {
+                        if delta == 0. {
+                            s.status.clear();
+                            s.bluemap.update(cx, |v, cx| v.reload(cx));
+                            s.viewport(cx);
+                        } else {
+                            let factor = if delta > 0. { 0.72 } else { 1.38 };
+                            s.bluemap.update(cx, |v, cx| v.zoom_by(factor, cx));
+                        }
+                    } else if delta == 0. {
                         s.status.clear();
                         if s.offline || s.standalone {
                             return s.refresh(cx);
@@ -547,7 +614,7 @@ impl Catlas {
                     }
                 }))
         };
-        floating_surface("map-controls", t, self.light)
+        let mut box_div = floating_surface("map-controls", t, self.light)
             .p_1()
             .rounded_xl()
             .flex()
@@ -556,12 +623,34 @@ impl Catlas {
             .gap_1()
             .child(make_btn("Zoom in", 1., I::Plus, cx))
             .child(make_btn("Zoom out", -1., I::Minus, cx))
-            .child(div().w(px(22.)).h(px(1.)).bg(rgb(t.line)))
-            .child(make_btn("Reload", 0., I::RefreshCw, cx))
+            .child(div().w(px(22.)).h(px(1.)).bg(rgb(t.line)));
+        if in_3d {
+            box_div = box_div.child(
+                Button::new("reset-north")
+                    .icon(I::Compass)
+                    .accessibility_label("Reset camera orientation")
+                    .tooltip("Reset north & tilt")
+                    .w(px(34.))
+                    .h(px(34.))
+                    .rounded_lg()
+                    .ghost()
+                    .on_click(cx.listener(|s, _, _, cx| {
+                        if !s.busy {
+                            s.bluemap.update(cx, |v, cx| v.reset_orientation(cx));
+                        }
+                    })),
+            );
+        }
+        box_div.child(make_btn("Reload", 0., I::RefreshCw, cx))
     }
 
-    fn floating_telemetry(&self) -> Stateful<Div> {
+    fn floating_telemetry(&self, cx: &Context<Self>) -> Stateful<Div> {
         let t = self.theme();
+        let metric = if self.view_mode == ViewMode::BlueMap3D {
+            format!("Dist {:.0}", self.bluemap.read(cx).camera().distance)
+        } else {
+            format!("Zoom {:.2}", self.camera.zoom)
+        };
         floating_surface("map-telemetry", t, self.light)
             .h(px(30.))
             .px_2p5()
@@ -571,13 +660,13 @@ impl Catlas {
             .gap_2()
             .child(self.coords.clone())
             .child(div().w(px(1.)).h(px(12.)).flex_none().bg(rgb(t.line)))
-            .child(label(t, format!("Zoom {:.2}", self.camera.zoom)).flex_none())
+            .child(label(t, metric).flex_none())
     }
 
-    fn floating_status_banner(&self, cx: &mut Context<Self>) -> Stateful<Div> {
+    fn floating_status_banner(&self, message: &str, cx: &mut Context<Self>) -> Stateful<Div> {
         let t = self.theme();
-        let positive = self.status == "Changes published";
-        let in_progress = self.status == "Publishing…";
+        let positive = message == "Changes published";
+        let in_progress = message == "Publishing…" || message == "Loading BlueMap…";
         let (icon, icon_color) = if positive {
             (I::Check, t.accent)
         } else if in_progress {
@@ -605,7 +694,7 @@ impl Catlas {
                     .text_xs()
                     .text_color(rgb(t.text))
                     .truncate()
-                    .child(self.status.clone()),
+                    .child(message.to_owned()),
             )
             .child(
                 Button::new("dismiss-workspace-status")
@@ -618,6 +707,7 @@ impl Catlas {
                     .accessibility_label("Dismiss message")
                     .on_click(cx.listener(|s, _, _, cx| {
                         s.status.clear();
+                        s.bluemap_status = None;
                         cx.notify();
                     })),
             )
@@ -642,8 +732,12 @@ impl Catlas {
         let show_history_label = width >= 900.;
         let show_header_draft = width >= 860.;
         let editing = self.user.is_some();
+        let in_3d = self.view_mode == ViewMode::BlueMap3D;
+        let has_bluemap = self.resolved_bluemap().is_some();
         let browsing = self.panel == Panel::History;
-        let visible = browsing || (editing && self.show_sidebar.unwrap_or(!compact));
+        let visible = browsing
+            || (in_3d && self.editor.selected.is_some() && self.show_sidebar.unwrap_or(true))
+            || (editing && self.show_sidebar.unwrap_or(!compact));
         let sidebar_w = self.sidebar_width(width, compact);
         let map_width = if visible && !compact {
             (width - sidebar_w - 5.).max(0.)
@@ -849,8 +943,8 @@ impl Catlas {
 
         let header = app_header(t, brand, right_header);
 
-        let telemetry = self.floating_telemetry();
-        let telemetry_positioned = if editing && compact_map {
+        let telemetry = self.floating_telemetry(cx);
+        let telemetry_positioned = if editing && !in_3d && compact_map {
             telemetry.absolute().top_3().left_3()
         } else if compact {
             telemetry.absolute().bottom_3().left_3()
@@ -859,7 +953,7 @@ impl Catlas {
         };
 
         let map_controls = self.floating_map_controls(cx);
-        let controls_positioned = if editing && tight_map {
+        let controls_positioned = if editing && !in_3d && tight_map {
             map_controls.absolute().bottom(px(62.)).right_3()
         } else if compact {
             map_controls.absolute().bottom_3().right_3()
@@ -867,27 +961,39 @@ impl Catlas {
             map_controls.absolute().bottom_4().right_4()
         };
 
-        let has_notifications = !self.status.is_empty() || floating_draft_alert.is_some();
+        let banner_message: Option<String> = if !self.status.is_empty() {
+            Some(self.status.clone())
+        } else if in_3d {
+            self.bluemap_status.clone()
+        } else {
+            None
+        };
+        let has_notifications = banner_message.is_some() || floating_draft_alert.is_some();
+        let surface_wrapper = div()
+            .size_full()
+            .on_mouse_down(
+                MouseButton::Left,
+                cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
+            )
+            .on_mouse_down(
+                MouseButton::Right,
+                cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
+            );
         let map_stage = div()
             .flex_1()
             .min_w_0()
             .min_h_0()
             .relative()
-            .child(
-                self.map_surface(
-                    div()
-                        .size_full()
-                        .on_mouse_down(
-                            MouseButton::Left,
-                            cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
-                        )
-                        .on_mouse_down(
-                            MouseButton::Right,
-                            cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
-                        ),
-                    cx,
-                ),
-            )
+            .child(if in_3d {
+                surface_wrapper
+                    .child(self.bluemap.clone())
+                    .into_any_element()
+            } else {
+                self.map_surface(surface_wrapper, cx).into_any_element()
+            })
+            .when(has_bluemap, |d| {
+                d.child(self.floating_view_switcher(cx).absolute().top_3().right_3())
+            })
             .when(has_notifications, |d| {
                 d.child(
                     div()
@@ -899,8 +1005,8 @@ impl Catlas {
                         .flex_col()
                         .items_center()
                         .gap_2()
-                        .when(!self.status.is_empty(), |stack| {
-                            stack.child(self.floating_status_banner(cx))
+                        .when_some(banner_message, |stack, msg| {
+                            stack.child(self.floating_status_banner(&msg, cx))
                         })
                         .when_some(floating_draft_alert, |stack, alert| {
                             stack.child(
@@ -913,7 +1019,7 @@ impl Catlas {
                 )
             })
             .child(telemetry_positioned)
-            .when(editing && !browsing, |d| {
+            .when(editing && !browsing && !in_3d, |d| {
                 d.child(
                     div()
                         .absolute()
@@ -1084,12 +1190,38 @@ impl Render for Catlas {
             }
             self.workspace(window.viewport_size().width.into(), cx)
         };
+        let in_3d_stage = !self.slug.is_empty()
+            && self.view_mode == ViewMode::BlueMap3D
+            && self.input.is_none()
+            && self.world_form.is_none()
+            && !self.drafts.picker;
+        if self.window_transparent != in_3d_stage {
+            self.window_transparent = in_3d_stage;
+            window.set_background_appearance(if in_3d_stage {
+                WindowBackgroundAppearance::Transparent
+            } else {
+                WindowBackgroundAppearance::Opaque
+            });
+            let bg: gpui::Hsla = if in_3d_stage {
+                gpui::transparent_black()
+            } else {
+                rgb(t.panel).into()
+            };
+            KitTheme::update(cx, |kit| {
+                kit.colors.background = bg;
+            });
+        }
+        if self.bluemap.read(cx).is_visible() != in_3d_stage {
+            self.bluemap
+                .update(cx, |v, cx| v.set_visible(in_3d_stage, cx));
+        }
+
         div()
             .size_full()
             .font_family("IBM Plex Sans")
             .text_sm()
             .text_color(rgb(t.text))
-            .bg(rgb(t.bg))
+            .when(!in_3d_stage, |d| d.bg(rgb(t.bg)))
             .track_focus(&self.focus)
             .on_key_down(cx.listener(|s, e: &KeyDownEvent, w, cx| {
                 if s.name_dialog.is_some() {
@@ -1194,9 +1326,11 @@ impl Render for Catlas {
 // Cursor events should not rebuild panels or revalidate the graph.
 impl Render for Coordinates {
     fn render(&mut self, _: &mut Window, _: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .text_xs()
-            .child(format!("X {:.1}    Z {:.1}", self.0.x, self.0.y))
+        let text = match self.y {
+            Some(y) => format!("X {:.1}  Y {:.1}  Z {:.1}", self.pos.x, y, self.pos.y),
+            None => format!("X {:.1}    Z {:.1}", self.pos.x, self.pos.y),
+        };
+        div().text_xs().child(text)
     }
 }
 

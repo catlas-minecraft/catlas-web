@@ -398,6 +398,11 @@ impl Catlas {
         }
         self.light = light;
         apply_theme(self.light, cx);
+        if self.window_transparent {
+            gpui_kit::component::Theme::update(cx, |kit| {
+                kit.colors.background = gpui::transparent_black();
+            });
+        }
         self.save_preferences(cx);
         cx.notify();
     }

@@ -87,18 +87,25 @@ Service Worker は公開ワールドの一覧・詳細、`worlds.json` と公開
 CLI と Paper が出力する設定の例です。
 
 ```json
-{ "version": 1, "tiles": { "path": "{z}/{x}/{y}.gif", "size": 512, "minZoom": 8, "maxZoom": 17 } }
+{
+  "version": 1,
+  "tiles": { "path": "{z}/{x}/{y}.gif", "size": 512, "minZoom": 8, "maxZoom": 17 },
+  "bluemap": { "url": "/bluemap", "map": "world" }
+}
 ```
 
-画像パスは設定ファイルの URL を基準に解決します。配信元が異なる場合は JSON と画像の両方で CORS を許可してください。取得失敗時はマップの更新ボタンで再試行できます。
+`bluemap` は任意です。API のワールド設定に `bluemapUrl` / `bluemapMap` が登録されている場合は API 側の設定が優先されます。BlueMap が設定されているワールドでは、地図右上の `2D / 3D` 切り替えボタンでタイル表示と BlueMap 3D 表示（閲覧専用・カメラ座標同期・地物オーバーレイ表示）を切り替えられます。
+
+画像パスおよび BlueMap の相対 URL は設定ファイルの URL を基準に解決します。配信元が異なる場合は JSON と画像の両方で CORS を許可してください。取得失敗時はマップの更新ボタンで再試行できます。
 
 ## 配信と設定
 
 `vp run gpui:build` が出力する `packages/gpui/dist` を HTTPS で配信し、Wasm の MIME タイプを `application/wasm` にします。アプリの各ルートは index.html にフォールバックし、`/api` と `/tiles` は各サービスに転送します。ブラウザは WebGPU を優先し WebGL2 にフォールバックします。URL 末尾の `?webgl` で WebGL2 を指定できます。GPUI の WebPlatform をシングルスレッドで初期化し、ブラウザの日本語フォントを併用します。
 
-| 環境変数          | 既定値と用途                                      |
-| ----------------- | ------------------------------------------------- |
-| CATLAS_API_ORIGIN | 開発用の API 転送先。既定は http://127.0.0.1:3000 |
+| 環境変数              | 既定値と用途                                                      |
+| --------------------- | ----------------------------------------------------------------- |
+| CATLAS_API_ORIGIN     | 開発用の API 転送先。既定は http://127.0.0.1:3000                 |
+| CATLAS_BLUEMAP_ORIGIN | 開発用の `/bluemap` 転送先。既定は https://bluemap.freeserver.pro |
 
 ワールドの X が右、Z が下です。タイル URL の z はズーム、y はワールド Z 方向の符号付きインデックスです。各画像は 512px 四方で、z17 では 1 ブロックが 1 論理ピクセルです。z22 までの拡大は z17 の画像を使います。404 は透明として扱います。別オリジンから直接画像を読む場合はタイル側で CORS を許可してください。
 

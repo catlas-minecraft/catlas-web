@@ -6,6 +6,8 @@ interface World {
   slug: string;
   name: string;
   configUrl: string;
+  bluemapUrl?: string;
+  bluemapMap?: string;
   source?: string;
 }
 
@@ -22,7 +24,17 @@ function readWorlds(base: string, output: string): World[] {
   const seen = new Set<string>();
   return worlds.map((world: unknown) => {
     if (!world || typeof world !== "object") throw new Error("Invalid world entry");
-    const { slug, name, tileDir, configUrl } = world as Record<string, unknown>;
+    const { slug, name, tileDir, configUrl, bluemapUrl, bluemapMap } = world as Record<
+      string,
+      unknown
+    >;
+    const bluemapFields: { bluemapUrl?: string; bluemapMap?: string } = {};
+    if (typeof bluemapUrl === "string" && bluemapUrl.trim()) {
+      bluemapFields.bluemapUrl = bluemapUrl.trim();
+    }
+    if (typeof bluemapMap === "string" && bluemapMap.trim()) {
+      bluemapFields.bluemapMap = bluemapMap.trim();
+    }
     if (
       typeof slug !== "string" ||
       slug.length > 64 ||
@@ -41,7 +53,7 @@ function readWorlds(base: string, output: string): World[] {
         !URL.canParse(configUrl)
       )
         throw new Error("Invalid configUrl for " + slug);
-      return { slug, name, configUrl };
+      return { slug, name, configUrl, ...bluemapFields };
     }
     if (typeof tileDir !== "string" || !tileDir.trim())
       throw new Error("Invalid tileDir for " + slug);
@@ -52,7 +64,7 @@ function readWorlds(base: string, output: string): World[] {
     const config = resolve(source, "world.json");
     if (!lstatSync(config).isFile()) throw new Error("Expected file: " + config);
     JSON.parse(readFileSync(config, "utf8"));
-    return { slug, name, source, configUrl: "./tiles/" + slug + "/world.json" };
+    return { slug, name, source, configUrl: "./tiles/" + slug + "/world.json", ...bluemapFields };
   });
 }
 
@@ -67,7 +79,7 @@ export function standaloneData(base: string): Plugin {
       worlds = readWorlds(base, output);
     },
     writeBundle() {
-      const list = worlds.map(({ source, slug, name, configUrl }) => {
+      const list = worlds.map(({ source, slug, name, configUrl, bluemapUrl, bluemapMap }) => {
         if (source) {
           cpSync(source, resolve(output, "tiles", slug), {
             recursive: true,
@@ -82,7 +94,13 @@ export function standaloneData(base: string): Plugin {
             },
           });
         }
-        return { slug, name, configUrl };
+        return {
+          slug,
+          name,
+          configUrl,
+          ...(bluemapUrl ? { bluemapUrl } : {}),
+          ...(bluemapMap ? { bluemapMap } : {}),
+        };
       });
       writeFileSync(resolve(output, "worlds.json"), JSON.stringify(list, null, 2) + "\n");
     },
