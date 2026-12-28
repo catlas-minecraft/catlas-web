@@ -212,7 +212,18 @@ pub(super) fn button(
         }
     }))
 }
+const COMPACT_WIDTH: f32 = 720.;
+const SPLITTER_WIDTH: f32 = 5.;
+
 impl Catlas {
+    pub(super) fn desktop_sidebar_space(&self, width: f32) -> f32 {
+        if width < COMPACT_WIDTH {
+            0.
+        } else {
+            self.sidebar_width(width, false) + SPLITTER_WIDTH
+        }
+    }
+
     pub(super) fn theme(&self) -> &'static Theme {
         if self.light { &LIGHT } else { &DARK }
     }
@@ -731,7 +742,7 @@ impl Catlas {
     }
     fn workspace(&self, width: f32, cx: &mut Context<Self>) -> Div {
         let t = self.theme();
-        let compact = width < 720.;
+        let compact = width < COMPACT_WIDTH;
         let narrow_header = width < 520.;
         let show_review_label = width >= 600.;
         let show_history_label = width >= 900.;
@@ -744,8 +755,8 @@ impl Catlas {
             || (in_3d && self.editor.selected.is_some() && self.show_sidebar.unwrap_or(true))
             || (editing && self.show_sidebar.unwrap_or(!compact));
         let sidebar_w = self.sidebar_width(width, compact);
-        let map_width = if visible && !compact {
-            (width - sidebar_w - 5.).max(0.)
+        let map_width = if visible {
+            width - self.desktop_sidebar_space(width)
         } else {
             width
         };
@@ -974,8 +985,14 @@ impl Catlas {
             None
         };
         let has_notifications = banner_message.is_some() || floating_draft_alert.is_some();
+        // Keep both camera viewports fixed under the sidebar. Only the
+        // floating controls follow the unobstructed part of the map.
         let surface_wrapper = div()
-            .size_full()
+            .absolute()
+            .left_0()
+            .top_0()
+            .w(px(width))
+            .h_full()
             .on_mouse_down(
                 MouseButton::Left,
                 cx.listener(|s, _, w, cx| s.focus.focus(w, cx)),
@@ -1066,7 +1083,7 @@ impl Catlas {
                         ),
                 };
                 let splitter = div()
-                    .w(px(5.))
+                    .w(px(SPLITTER_WIDTH))
                     .flex_none()
                     .cursor_col_resize()
                     .bg(rgb(t.panel))
@@ -1099,7 +1116,7 @@ impl Catlas {
                             .occlude(),
                     )
                 } else {
-                    d.child(splitter).child(sidebar)
+                    d.child(splitter.occlude()).child(sidebar.occlude())
                 }
             });
 

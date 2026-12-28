@@ -354,14 +354,14 @@ async function exercise(browser, backend, origin) {
     await frame();
     await capture("workspace");
     // First zoom out, with the replacement deliberately withheld.
-    await expectMap([335, 215, "detail"], [135, 215, "detail"]);
+    await expectMap([487, 215, "detail"], [287, 215, "detail"]);
     await click(817, 649);
     await wait(() => tiles.includes("/tiles/world/16/-1/-1.png"));
-    await expectMap([335, 215, "detail"], [135, 215, "empty"]);
+    await expectMap([487, 215, "detail"], [287, 215, "empty"]);
     release();
-    await expectMap([335, 215, "overview"], [135, 215, "overview"]);
+    await expectMap([487, 215, "overview"], [287, 215, "overview"]);
     await click(817, 611);
-    await expectMap([335, 215, "detail"], [135, 215, "detail"]);
+    await expectMap([487, 215, "detail"], [287, 215, "detail"]);
     // A near miss on the draft start closes only after three vertices.
     await page.keyboard.press("3");
     await frame();
@@ -382,33 +382,33 @@ async function exercise(browser, backend, origin) {
     for (let i = 0; i < 5; i++) await click(817, 611);
     await page.keyboard.press("3");
     await frame();
-    await page.mouse.move(313, 231);
-    await expectMap([300, 231, "selected"], [313, 231, "detail"]);
-    await click(313, 231);
-    await click(396, 231);
-    await click(396, 327);
-    await click(313, 231);
-    await expectMap([300, 231, "selected"]);
-    await click(308, 231);
-    await expectMap([300, 231, "vertex"]);
+    await page.mouse.move(465, 231);
+    await expectMap([452, 231, "selected"], [465, 231, "detail"]);
+    await click(465, 231);
+    await click(548, 231);
+    await click(548, 327);
+    await click(465, 231);
+    await expectMap([452, 231, "selected"]);
+    await click(460, 231);
+    await expectMap([452, 231, "vertex"]);
     // Both midpoint insertion and vertex movement follow the grid before release.
-    await page.mouse.move(348, 231);
+    await page.mouse.move(500, 231);
     await page.mouse.down();
-    await page.mouse.move(345, 169, { steps: 4 });
-    await expectMap([332, 167, "selected"], [345, 169, "detail"]);
+    await page.mouse.move(497, 169, { steps: 4 });
+    await expectMap([484, 167, "selected"], [497, 169, "detail"]);
     await page.mouse.up();
-    await expectMap([332, 167, "selected"], [345, 169, "detail"]);
+    await expectMap([484, 167, "selected"], [497, 169, "detail"]);
     await click(492, 691);
-    await expectMap([332, 167, "detail"]);
-    await page.mouse.move(300, 231);
+    await expectMap([484, 167, "detail"]);
+    await page.mouse.move(452, 231);
     await page.mouse.down();
-    await page.mouse.move(281, 212, { steps: 4 });
-    await expectMap([268, 199, "vertex"], [300, 206, "area"]);
+    await page.mouse.move(433, 212, { steps: 4 });
+    await expectMap([420, 199, "vertex"], [452, 206, "area"]);
     await capture("snapped-drag");
     await page.mouse.up();
-    await expectMap([268, 199, "selected"], [300, 206, "area"]);
+    await expectMap([420, 199, "selected"], [452, 206, "area"]);
     await click(492, 691);
-    await expectMap([300, 231, "selected"]);
+    await expectMap([452, 231, "selected"]);
     await click(492, 691);
     for (let i = 0; i < 5; i++) await click(817, 649);
     await page.keyboard.press("2");
@@ -703,41 +703,41 @@ async function exercise(browser, backend, origin) {
         relationMembers: [],
       };
       await page.goto(origin + "/worlds/test-map" + backend + "#17/0/0");
-      await expectMap([348, 291, "vertex"]);
+      await expectMap([500, 291, "vertex"], [700, 291, "vertex"]);
       await click(1132, 26);
       await click(1020, 158);
       await wait(() => !signedIn);
-      // Closing the sidebar shifts the map center from x=427.5 to x=580.
+      // Hiding the sidebar leaves the same vertex at x=500.
       await expectMap([500, 291, "line"], [700, 291, "vertex"]);
       signedIn = true;
       await page.reload();
-      await expectMap([348, 291, "vertex"]);
-      await rightClick(273, 291);
-      await click(328, 361);
+      await expectMap([500, 291, "vertex"], [700, 291, "vertex"]);
+      await rightClick(425, 291);
+      await click(480, 361);
       assert.equal(await page.evaluate(() => window.copied), "way/11");
-      await rightClick(273, 291);
-      await click(328, 333);
-      await expectMap([273, 291, "selected"]);
+      await rightClick(425, 291);
+      await click(480, 333);
+      await expectMap([425, 291, "selected"]);
       // Dismissing the menu must preserve the selected line.
-      await rightClick(273, 291);
+      await rightClick(425, 291);
       await page.keyboard.press("Escape");
       await frame();
-      await rightClick(348, 291);
+      await rightClick(500, 291);
       await capture("split-menu");
-      await click(408, 361);
-      await expectMap([373, 291, "line"]);
-      await rightClick(373, 291);
-      await click(438, 361);
-      await expectMap([373, 291, "selected"]);
+      await click(560, 361);
+      await expectMap([525, 291, "line"]);
+      await rightClick(525, 291);
+      await click(590, 361);
+      await expectMap([525, 291, "selected"]);
       for (const accept of [false, true]) {
-        await rightClick(478, 291);
+        await rightClick(630, 291);
         const dialog = page.waitForEvent("dialog").then(async (prompt) => {
           const message = prompt.message();
           await (accept ? prompt.accept() : prompt.dismiss());
           assert.match(message, /selected line \(#11\)/);
         });
-        await Promise.all([dialog, click(533, 361)]);
-        await expectMap([478, 291, accept ? "selected" : "line"]);
+        await Promise.all([dialog, click(685, 361)]);
+        await expectMap([630, 291, accept ? "selected" : "line"]);
       }
     }
     assert.deepEqual(errors, []);

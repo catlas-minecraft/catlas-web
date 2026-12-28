@@ -295,6 +295,28 @@ module.exports = async function testBlueMap(browser, origin) {
     await expectGrid();
     await switchView(1105, true);
     await expectGrid();
+    // Selecting Central Base must not resize or shift the BlueMap viewport.
+    const viewport = () => page.locator("#catlas-bluemap-canvas").boundingBox();
+    const original = await viewport();
+    const sidebar = () => page.screenshot({ clip: { x: 940, y: 150, width: 160, height: 180 } });
+    const closed = await sidebar();
+    await page.mouse.click(580, 391);
+    await wait(async () => !(await sidebar()).equals(closed), "Inspector did not open");
+    if (process.env.CATLAS_TEST_ARTIFACTS) {
+      await page.screenshot({ path: process.env.CATLAS_TEST_ARTIFACTS + "/bluemap-inspector.png" });
+    }
+    assert.deepEqual(await viewport(), original);
+    // Expand the inspector over the map without resizing the camera.
+    await page.mouse.move(857, 310);
+    await page.mouse.down();
+    await page.mouse.move(780, 310, { steps: 5 });
+    await page.mouse.up();
+    await page.waitForTimeout(150);
+    assert.deepEqual(await viewport(), original);
+    await page.mouse.click(450, 310);
+    await wait(async () => (await sidebar()).equals(closed), "Inspector did not close");
+    assert.deepEqual(await viewport(), original);
+
     // Pick a block inside the translated triangle, away from the center marker.
     const [bx, by] = await page.evaluate(() => {
       Object.defineProperty(navigator, "clipboard", {

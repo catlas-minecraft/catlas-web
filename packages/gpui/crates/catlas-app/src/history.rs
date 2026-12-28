@@ -681,12 +681,16 @@ impl Catlas {
                     Point::new(hi.x.max(p.x), hi.y.max(p.y)),
                 )
             });
-            let size = self.camera.size;
-            let scale = ((size.x * 0.78) / (max.x - min.x).max(1.))
-                .min((size.y * 0.78) / (max.y - min.y).max(1.));
-            let zoom = self.camera.projection.reference_zoom + scale.log2();
+            // Fit explicit history selections in the visible area of the full-width map.
+            let mut camera = self.camera;
+            let covered = self.desktop_sidebar_space(camera.size.x as f32) as f64;
+            let scale = (((camera.size.x - covered) * 0.78) / (max.x - min.x).max(1.))
+                .min((camera.size.y * 0.78) / (max.y - min.y).max(1.));
+            camera.zoom = (camera.projection.reference_zoom + scale.log2()).clamp(0., 22.);
+            camera.center = (min + max) * 0.5;
+            camera.pan(Point::new(-covered * 0.5, 0.));
             self.map
-                .update(cx, |m, cx| m.set_view((min + max) * 0.5, zoom, cx));
+                .update(cx, |m, cx| m.set_view(camera.center, camera.zoom, cx));
         }
     }
 
