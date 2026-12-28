@@ -102,9 +102,9 @@ impl Catlas {
                                 world.created_by = Some(user.username.clone());
                             }
                         }
-                        for change in &mut s.history {
-                            if change.created_by.id == user.id {
-                                change.created_by = user.clone();
+                        for change in &mut s.history.entries {
+                            if change.editor_id == user.id {
+                                change.editor = user.username.clone();
                             }
                         }
                         s.user = Some(user);

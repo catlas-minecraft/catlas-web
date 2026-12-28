@@ -389,6 +389,12 @@ impl Catlas {
         controls
     }
     pub(super) fn command(&mut self, key: &str, cx: &mut Context<Self>) {
+        if self.panel == Panel::History {
+            if key == "escape" {
+                self.history_back(cx);
+            }
+            return;
+        }
         if self.busy || self.user.is_none() {
             return;
         }
@@ -617,172 +623,6 @@ impl Catlas {
             )
     }
 
-    fn render_history_sidebar(&self, sidebar_w: f32, cx: &mut Context<Self>) -> Div {
-        let t = self.theme();
-        let count = self.history.len();
-        let subtitle = match count {
-            0 => "No changesets yet".to_owned(),
-            1 => "1 changeset".to_owned(),
-            n => format!("{n} changesets"),
-        };
-
-        let header = row()
-            .flex_none()
-            .gap_2p5()
-            .px_4()
-            .pt_4()
-            .pb_3()
-            .border_b_1()
-            .border_color(rgb(t.line))
-            .child(
-                Button::new("history-back")
-                    .icon(I::ArrowLeft)
-                    .ghost()
-                    .bg(rgb(t.control))
-                    .border_1()
-                    .border_color(rgb(t.line))
-                    .w(px(30.))
-                    .h(px(30.))
-                    .tooltip("Back to inspector")
-                    .accessibility_label("Back to inspector")
-                    .on_click(cx.listener(|s, _, w, cx| {
-                        s.panel = Panel::Inspect;
-                        s.focus.focus(w, cx);
-                        cx.notify();
-                    })),
-            )
-            .child(
-                col()
-                    .gap_0()
-                    .flex_1()
-                    .min_w_0()
-                    .child(
-                        div()
-                            .text_base()
-                            .font_weight(FontWeight::SEMIBOLD)
-                            .truncate()
-                            .child("History"),
-                    )
-                    .child(label(t, subtitle).truncate()),
-            )
-            .child(
-                Button::new("refresh-history")
-                    .icon(I::RefreshCw)
-                    .ghost()
-                    .w(px(30.))
-                    .h(px(30.))
-                    .disabled(self.busy)
-                    .tooltip("Refresh history")
-                    .accessibility_label("Refresh history")
-                    .on_click(cx.listener(|s, _, _, cx| {
-                        if !s.busy {
-                            s.changesets(cx);
-                        }
-                    })),
-            );
-
-        let mut body = col().gap_2p5().p_4();
-        if self.history.is_empty() {
-            body = body.child(
-                col()
-                    .items_center()
-                    .gap_2p5()
-                    .p_5()
-                    .rounded_xl()
-                    .bg(rgb(t.control))
-                    .border_1()
-                    .border_color(rgb(t.line))
-                    .child(
-                        div()
-                            .w(px(36.))
-                            .h(px(36.))
-                            .rounded_lg()
-                            .bg(rgb(t.panel))
-                            .border_1()
-                            .border_color(rgb(t.line))
-                            .flex()
-                            .items_center()
-                            .justify_center()
-                            .text_color(rgb(t.muted))
-                            .child(I::Clock),
-                    )
-                    .child(
-                        col()
-                            .items_center()
-                            .gap_0p5()
-                            .child(
-                                div()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .child("No published changesets"),
-                            )
-                            .child(label(t, "Published edits for this world appear here.")),
-                    ),
-            );
-        } else {
-            for h in &self.history {
-                let comment = h.comment.as_deref().unwrap_or_default().trim();
-                let author = h.created_by.username.trim();
-                let timestamp = h.created_at.format("%Y-%m-%d %H:%M").to_string();
-                let mut item = col()
-                    .gap_1p5()
-                    .p_3()
-                    .rounded_xl()
-                    .bg(rgb(t.control))
-                    .border_1()
-                    .border_color(rgb(t.line))
-                    .child(
-                        row()
-                            .justify_between()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(rgb(t.accent))
-                                    .child(format!("#{}", h.id)),
-                            )
-                            .child(label(t, timestamp)),
-                    );
-                if !comment.is_empty() {
-                    item = item.child(
-                        div()
-                            .text_sm()
-                            .text_color(rgb(t.text))
-                            .child(comment.to_owned()),
-                    );
-                } else {
-                    item = item.child(label(t, "No comment"));
-                }
-                if !author.is_empty() {
-                    item = item.child(
-                        row()
-                            .gap_1p5()
-                            .text_xs()
-                            .text_color(rgb(t.muted))
-                            .child(I::UserRound)
-                            .child(author.to_owned()),
-                    );
-                }
-                body = body.child(item);
-            }
-        }
-
-        col()
-            .gap_0()
-            .w(px(sidebar_w))
-            .flex_none()
-            .bg(rgb(t.panel))
-            .child(header)
-            .child(
-                div()
-                    .id("panel")
-                    .overflow_y_scroll()
-                    .flex_1()
-                    .min_h_0()
-                    .child(body),
-            )
-    }
-
     pub(super) fn tag(&mut self, id: Id, k: String, v: String, cx: &mut Context<Self>) {
         self.editor.edit(|g| {
             let tags = &mut g.0.get_mut(&id).unwrap().tags;
@@ -802,7 +642,8 @@ impl Catlas {
         let show_history_label = width >= 900.;
         let show_header_draft = width >= 860.;
         let editing = self.user.is_some();
-        let visible = editing && self.show_sidebar.unwrap_or(!compact);
+        let browsing = self.panel == Panel::History;
+        let visible = browsing || (editing && self.show_sidebar.unwrap_or(!compact));
         let sidebar_w = self.sidebar_width(width, compact);
         let map_width = if visible && !compact {
             (width - sidebar_w - 5.).max(0.)
@@ -873,9 +714,8 @@ impl Catlas {
                     }
                     s.flush_inspector_drafts(cx);
                     if history_active {
-                        s.panel = Panel::Inspect;
+                        s.leave_history(cx);
                     } else {
-                        s.show_sidebar = Some(true);
                         s.changesets(cx);
                     }
                     cx.notify();
@@ -912,6 +752,9 @@ impl Catlas {
                         s.focus.focus(w, cx);
                     } else {
                         s.show_sidebar = Some(true);
+                        if history_active {
+                            s.leave_history(cx);
+                        }
                         s.panel = Panel::Review;
                     }
                     cx.notify();
@@ -965,6 +808,9 @@ impl Catlas {
                 .accessibility_label(label)
                 .tooltip(label)
                 .on_click(cx.listener(move |s, _, _, cx| {
+                    if history_active {
+                        s.leave_history(cx);
+                    }
                     s.show_sidebar = Some(!visible);
                     cx.notify()
                 }));
@@ -993,14 +839,11 @@ impl Catlas {
             .when_some(header_draft, |d, status| {
                 d.child(div().mr_1().child(status))
             })
+            .when(!self.standalone && !self.offline, |d| d.child(history_btn))
             .when(editing, |d| {
-                d.child(
-                    header_group()
-                        .child(history_btn)
-                        .child(review_btn)
-                        .child(sidebar_btn),
-                )
-                .child(header_divider(t))
+                d.child(review_btn)
+                    .child(sidebar_btn)
+                    .child(header_divider(t))
             })
             .child(self.header_utilities(!dirty, narrow_header, cx));
 
@@ -1070,7 +913,7 @@ impl Catlas {
                 )
             })
             .child(telemetry_positioned)
-            .when(editing, |d| {
+            .when(editing && !browsing, |d| {
                 d.child(
                     div()
                         .absolute()
@@ -1090,6 +933,7 @@ impl Catlas {
             .flex_1()
             .min_h_0()
             .relative()
+            .when(compact && browsing, |d| d.flex_col())
             .child(map_stage)
             .when(visible, |d| {
                 let sidebar = match self.panel {
@@ -1122,7 +966,15 @@ impl Catlas {
                         cx.listener(|s, _, _, _| s.resizing = true),
                     );
 
-                if compact {
+                if compact && browsing {
+                    d.child(
+                        sidebar
+                            .w_full()
+                            .h(gpui::relative(0.48))
+                            .border_t_1()
+                            .border_color(rgb(t.line)),
+                    )
+                } else if compact {
                     d.child(
                         sidebar
                             .absolute()

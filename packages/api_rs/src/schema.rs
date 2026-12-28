@@ -13,6 +13,7 @@ pub mod core {
             published_at -> Nullable<Timestamptz>,
             created_by_user_id -> Int8,
             world_id -> Int8,
+            publication_order -> Nullable<Int8>,
         }
     }
 

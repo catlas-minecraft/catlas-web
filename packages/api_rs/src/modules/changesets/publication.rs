@@ -745,6 +745,9 @@ pub(crate) fn publish_sync(
     .set((
         core::changesets::status.eq("published"),
         core::changesets::published_at.eq(diesel::dsl::now),
+        core::changesets::publication_order.eq(diesel::dsl::sql::<
+            diesel::sql_types::Nullable<diesel::sql_types::BigInt>,
+        >("nextval('history.publication_seq')")),
     ))
     .returning((
         core::changesets::id,

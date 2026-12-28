@@ -96,6 +96,8 @@ world.
 - `PATCH /api/worlds/{worldSlug}`
 - `GET /api/worlds/{worldSlug}/viewport`
 - `GET /api/worlds/{worldSlug}/changesets`
+- `GET /api/worlds/{worldSlug}/history?before={id}`
+- `GET /api/worlds/{worldSlug}/changesets/{id}/diff`
 - `POST /api/worlds/{worldSlug}/changesets`
 - `POST /api/worlds/{worldSlug}/changesets/{id}/upload`
 - `POST /api/worlds/{worldSlug}/changesets/{id}/publish`
@@ -117,6 +119,24 @@ JSON fields use camelCase. Entity mutations include `changesetId`; patches and
 deletes also include `expectedVersion`. Node geometry is `{x,y,z}`. Ways use an
 ordered `nodeRefs` array. Relations currently support strict multipolygons made
 from area ways with `outer`, `inner`, or null roles.
+
+The public history endpoint returns up to 50 published entries in descending ID
+order. The optional exclusive `before` cursor is the last ID on the previous
+page. Counts include only directly versioned entities. The diff endpoint returns
+404 for unpublished or out-of-world IDs. Its flat graph is keyed by
+`(kind, id, after)`. Each row represents a live version on that side. Added
+entities lack a before row and deleted entities lack an after row. Ordered
+`members` reference other rows on the same side. A `direct` row was versioned
+by this publication. An `affected` row is a direct edit or a candidate parent
+whose resolved paths should be compared. Other rows supply geometry only.
+
+Publication assigns a sequence number under the world lock. ID order and
+transaction timestamps do not establish publication order. For legacy entries
+(`ordered: false`), only direct edits and uniquely resolvable dependencies
+are included. Missing references indicate incomplete geometry. Never substitute
+current coordinates or join across a missing vertex.
+
+![Published changes in the map viewer using sample data](changeset-viewer.png)
 
 The changeset upload endpoint uses the changeset path parameter instead of
 including `changesetId` in each item.

@@ -24,6 +24,8 @@ pub const CLIENT_ROUTES: &[RouteSpec] = &[
     RouteSpec::new("patch", "/worlds/{worldSlug}"),
     RouteSpec::new("get", "/worlds/{worldSlug}/viewport"),
     RouteSpec::new("get", "/worlds/{worldSlug}/changesets"),
+    RouteSpec::new("get", "/worlds/{worldSlug}/history"),
+    RouteSpec::new("get", "/worlds/{worldSlug}/changesets/{id}/diff"),
     RouteSpec::new("post", "/worlds/{worldSlug}/changesets"),
     RouteSpec::new("post", "/worlds/{worldSlug}/changesets/{id}/upload"),
     RouteSpec::new("post", "/worlds/{worldSlug}/changesets/{id}/publish"),

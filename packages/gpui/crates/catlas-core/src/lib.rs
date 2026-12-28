@@ -56,17 +56,7 @@ impl Entity {
         }
     }
     pub fn feature(&self) -> Option<&'static Feature> {
-        FEATURES
-            .iter()
-            .filter(|f| {
-                f.applies_to.contains(&self.geometry_kind)
-                    && f.matcher
-                        .tags
-                        .iter()
-                        .all(|(k, v)| self.tags.get(k) == Some(v))
-            })
-            .rev()
-            .max_by_key(|f| (f.matcher.priority, f.matcher.tags.len()))
+        match_feature(self.geometry_kind, &self.tags)
     }
     pub fn assign(&mut self, feature: &Feature) {
         if !feature.applies_to.contains(&self.geometry_kind) {
@@ -198,6 +188,17 @@ pub fn localized_text<'a>(map: &'a Tags, locale: &str, default_locale: &str) -> 
     }
     map.values().next().map(String::as_str)
 }
+pub fn match_feature(kind: Kind, tags: &Tags) -> Option<&'static Feature> {
+    FEATURES
+        .iter()
+        .filter(|f| {
+            f.applies_to.contains(&kind)
+                && f.matcher.tags.iter().all(|(k, v)| tags.get(k) == Some(v))
+        })
+        .rev()
+        .max_by_key(|f| (f.matcher.priority, f.matcher.tags.len()))
+}
+
 pub fn parse_hex_color(value: &str) -> Option<u32> {
     let hex = value.trim().strip_prefix('#')?;
     match hex.len() {

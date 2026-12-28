@@ -437,6 +437,129 @@ fn publishes_and_queries_a_spatial_graph() {
         assert_eq!(viewport.relation_members.len(), 1);
         assert!(viewport.ways[0].deleted_at.is_null());
         assert_eq!(viewport.ways[0].changeset_id, changeset_id);
+        use super::changesets::history::{diff, summary};
+        let initial = diff(connection, world_id, changeset_id)?;
+        assert_eq!(initial.len(), 6);
+        assert!(initial.iter().all(|e| e.direct && e.after));
+        assert_eq!(summary(connection, world_id, None)?[0].added, 6);
+
+        // These share transaction timestamps and are published in reverse ID order.
+        let open = |c: &mut database::DatabaseConnection| {
+            insert_into(core::changesets::table)
+                .values((
+                    core::changesets::status.eq("open"),
+                    core::changesets::created_by_user_id.eq(user_id),
+                    core::changesets::world_id.eq(world_id),
+                ))
+                .returning(core::changesets::id)
+                .get_result::<i64>(c)
+        };
+        let last = open(connection)?;
+        let moved = open(connection)?;
+        assert!(diff(connection, world_id, last).is_err());
+        assert_eq!(summary(connection, world_id, None)?.len(), 1);
+        let move_node = |c: &mut database::DatabaseConnection,
+                         id,
+                         version,
+                         x|
+         -> Result<(), database::DatabaseError> {
+            insert_into(draft::nodes::table)
+                .values(NewDraftNode {
+                    changeset_id: id,
+                    id: node_ids[0],
+                    operation: "update",
+                    base_version: Some(version),
+                    mc_x: Some(x),
+                    mc_y: Some(0.),
+                    mc_z: Some(0.),
+                    tags: Some(serde_json::json!({"name":format!("version {}",version+1)})),
+                    staged_by_user_id: user_id,
+                })
+                .execute(c)?;
+            publish_sync(c, id, user_id, world_id)?;
+            Ok(())
+        };
+        move_node(connection, moved, 1, 2.)?;
+        let second = diff(connection, world_id, moved)?;
+        assert_eq!(second.len(), 12);
+        for e in &second {
+            match e.kind.as_str() {
+                "node" if e.id == node_ids[0] => {
+                    assert!(e.direct);
+                    assert_eq!(e.geom.unwrap().x, if e.after { 2. } else { 0. });
+                    if e.after {
+                        assert_eq!(e.tags["name"], "version 2");
+                    }
+                }
+                "way" => {
+                    assert!(e.affected && !e.direct);
+                    assert_eq!(
+                        e.members.iter().map(|m| m.member_id).collect::<Vec<_>>(),
+                        ring
+                    );
+                }
+                "relation" => {
+                    assert!(e.affected && !e.direct);
+                    assert_eq!(e.members[0].role.as_deref(), Some("outer"));
+                }
+                _ => assert!(!e.affected),
+            }
+        }
+        move_node(connection, last, 2, 4.)?;
+        assert_eq!(diff(connection, world_id, moved)?, second);
+        assert_eq!(diff(connection, world_id, changeset_id)?, initial);
+        assert_eq!(summary(connection, world_id, None)?[0].modified, 1);
+        assert_eq!(summary(connection, world_id, Some(moved))?[0].id, last);
+
+        let delete = open(connection)?;
+        insert_into(draft::relations::table)
+            .values(NewDraftRelation {
+                changeset_id: delete,
+                id: relation_id,
+                operation: "delete",
+                base_version: Some(1),
+                relation_type: None,
+                tags: None,
+                staged_by_user_id: user_id,
+            })
+            .execute(connection)?;
+        publish_sync(connection, delete, user_id, world_id)?;
+        let removed = diff(connection, world_id, delete)?;
+        assert_eq!(summary(connection, world_id, None)?[0].deleted, 1);
+        assert_eq!(removed.len(), 6);
+        assert!(removed.iter().all(|e| !e.after));
+        assert_eq!(
+            removed
+                .iter()
+                .find(|e| e.kind == "node" && e.id == node_ids[0])
+                .unwrap()
+                .geom
+                .unwrap()
+                .x,
+            4.
+        );
+        assert_eq!(diff(connection, world_id, moved)?, second);
+
+        // Legacy publications have reliable per-entity versions, but the
+        // relation deletion cannot order the three edits of its first vertex.
+        diesel::update(core::changesets::table.filter(core::changesets::world_id.eq(world_id)))
+            .set(core::changesets::publication_order.eq(None::<i64>))
+            .execute(connection)?;
+        let legacy = diff(connection, world_id, delete)?;
+        assert!(
+            !legacy
+                .iter()
+                .any(|e| e.kind == "node" && e.id == node_ids[0])
+        );
+        assert!(
+            legacy
+                .iter()
+                .any(|e| e.kind == "way" && e.members.len() == 5)
+        );
+        let legacy_move = diff(connection, world_id, moved)?;
+        assert_eq!(legacy_move.len(), 2);
+        assert_eq!(legacy_move[0].geom.unwrap().x, 0.);
+        assert_eq!(legacy_move[1].geom.unwrap().x, 2.);
 
         Ok(())
     });
@@ -506,8 +629,9 @@ fn isolates_two_worlds_and_rejects_cross_world_references() {
             Ok((changeset_id, node_id))
         };
 
-        let (_, node_a) = publish_node(connection, world_a)?;
+        let (published_a, node_a) = publish_node(connection, world_a)?;
         let (_, node_b) = publish_node(connection, world_b)?;
+        assert!(super::changesets::history::diff(connection, world_b, published_a).is_err());
         let viewport_a = viewport_typed(connection, world_a, [0.0, 0.0, 2.0, 2.0], false)?;
         let viewport_b = viewport_typed(connection, world_b, [0.0, 0.0, 2.0, 2.0], false)?;
         assert_eq!(

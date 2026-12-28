@@ -18,11 +18,16 @@ impl Catlas {
         if let Some(data) = self.pending_viewport.take() {
             self.editor.rebase(catlas_core::Graph::from(data));
         }
+        if self.panel == Panel::History && self.history.detail.is_some() {
+            self.targets.clear();
+            self.history_layers(cx);
+            return;
+        }
         let graph = self.editor.graph();
         let mut group = LayerGroup::default();
         self.drag_snap = None;
         self.targets.clear();
-        let editing = self.user.is_some();
+        let editing = self.user.is_some() && self.panel != Panel::History;
         let can_drag = editing && self.editor.mode.is_none();
         for kind in [Kind::Area, Kind::Line, Kind::Node] {
             for (id, e) in graph.0.iter().filter(|(_, e)| e.geometry_kind == kind) {
@@ -81,7 +86,13 @@ impl Catlas {
             m.cancel_press();
             m.set_layers(group, cx)
         });
-        self.overlay(cx)
+        if self.panel == Panel::History {
+            self.targets.clear();
+            self.map
+                .update(cx, |m, _| m.overlay = LayerGroup::default());
+        } else {
+            self.overlay(cx)
+        }
     }
     fn placement(&self, p: Point, target: Option<Target>, snap: catlas_core::Snap) -> Placement {
         let editor = &self.editor;
@@ -290,7 +301,11 @@ impl Catlas {
             if self.drafts.saved {
                 self.schedule_draft(cx);
             }
-            if self.editor.mode.is_some() {
+            if self.panel == Panel::History && self.history.detail.is_some() {
+                cx.notify();
+                return;
+            }
+            if self.panel != Panel::History && self.editor.mode.is_some() {
                 self.overlay(cx);
             }
             self.viewport(cx);
@@ -298,6 +313,19 @@ impl Catlas {
             return;
         }
         if self.busy || self.drafts.picker {
+            return;
+        }
+        if self.panel == Panel::History {
+            match event {
+                MapEvent::Click(_, Some(i)) if self.history.detail.is_some() => {
+                    self.select_history(Some(i as usize), cx)
+                }
+                MapEvent::Cursor(p) => self.coords.update(cx, |c, cx| {
+                    c.0 = p;
+                    cx.notify()
+                }),
+                _ => {}
+            }
             return;
         }
         let target = |i: u64| self.targets.get(i as usize).copied();

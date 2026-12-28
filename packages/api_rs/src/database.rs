@@ -1,4 +1,4 @@
-#![expect(
+#![allow(
     clippy::redundant_field_names,
     reason = "Diesel's QueryableByName derive generates explicit field initializers"
 )]
@@ -340,6 +340,21 @@ mod tests {
                     .data(pool.clone())
                     .data(AuthState::for_tests());
                 let client = TestClient::new(app);
+                // Even legacy drafts with history rows are private.
+                client
+                    .get("/api/worlds/default/history?before=100")
+                    .send()
+                    .await
+                    .assert_json(serde_json::json!([]))
+                    .await;
+                client
+                    .get(format!(
+                        "/api/worlds/default/changesets/{}/diff",
+                        changeset.id
+                    ))
+                    .send()
+                    .await
+                    .assert_status(StatusCode::NOT_FOUND);
                 client
                     .get("/api/auth/config")
                     .send()
